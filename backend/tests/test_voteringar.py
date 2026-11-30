@@ -236,6 +236,17 @@ def test_rostord_i_listan():
     assert (kranz.rost, kranz.ersatt) == ("franvarande", "Anders Nordström")
 
 
+def test_numrerad_lista_utan_rubrik_over_rosterna():
+    # KF 2026-11-23 § 195: "#  Namn och parti" utan "Röst", och listan fortsätter på nästa sida.
+    v, avvikelser = voteringar("kf-2026-11-23-urval.pdf")
+    assert avvikelser == []
+    assert antal(v[195][0]) == (35, 8, 0, 0)
+    assert roster_for(v[195][0], "Glenn Sehlin").rost == "nej"
+    assert roster_for(v[195][0], "Olle Löfgren").rost == "ja"
+    lina = roster_for(v[195][0], "Lina Norberg Juuso")
+    assert (lina.rost, lina.ersatt) == ("ja", "Malin Lövkvist")
+
+
 def test_namndernas_listor():
     # Samhällsnämnden 2024-09-26: "Med 6 stycken ja-röster mot 4 stycken nej-röster", och "§ 121 Ja Nej"
     # i tabellhuvudet som inte är ett antal. Texten nämner inte den som avstod.
