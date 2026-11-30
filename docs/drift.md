@@ -41,6 +41,61 @@ ssh kommunkollen "cd /opt/kommunkollen && TAG=\$(docker inspect kommunkollen-bac
 
 `TAG` måste anges när tjänsterna skapas på nytt med `docker compose up`. Utan den letar compose efter taggen `latest`, som inte finns på servern, och försöker bygga från källkod som inte heller finns där. Kommandot ovan hämtar taggen från den backend som körs. `docker compose restart` och `stop` behöver ingen tagg.
 
+## Sluten testlansering
+
+Inbjudna testpersoner når appen på `https://kommunkollen.mattiastech.se` via en Cloudflare Tunnel (#220). Ingen port öppnas i routern. Bara Google-konton i `AUTH_ANVANDARE` kan logga in, och ingenting går att läsa utan inloggning, förutom inloggningen och `/api/halsa`.
+
+**Hur det fungerar**
+
+- Tjänsten `cloudflared` i `docker-compose.yaml` kopplar upp sig mot Cloudflare och skickar trafiken till `http://frontend:80`. Den startar bara med profilen `tunnel` (`COMPOSE_PROFILES=tunnel` i `.env`) och tunnelns token i `CLOUDFLARE_TUNNEL_TOKEN`. Lokalt och i CI är båda tomma.
+- Med `ANONYM_LASNING=false` kräver alla läsande endpoints inloggning, även kalenderflödena och `/api/status`. Testet `backend/tests/test_oppna_routes.py` anropar varje route utan inloggning och fallerar om en ny route är öppen. Kalenderappar kan inte logga in, så prenumerationen i kalendern döljs. Ett enskilt sammanträde går fortfarande att ladda ner som `.ics`-fil.
+- nginx skickar `X-Robots-Tag: noindex, nofollow` och `robots.txt` med `Disallow: /` medan läsningen är stängd. Värdet kommer från `ANONYM_LASNING`, som compose ger både backend och frontend.
+- Inloggningssidan säger: "Testversion för inbjudna. Vi sparar din e-postadress och ditt namn från Google för inloggningen."
+- Testpersonerna får rollen `lasare`. Redaktionsarbetet kräver två olika Google-konton, ett med rollen `redaktor` och ett med `utgivare` (ADR-0002). E-postadresserna står bara i `.env` på servern.
+
+**Före lanseringen (i Cloudflare och Google)**
+
+1. Cloudflare Zero Trust → Networks → Tunnels: skapa en tunnel av typen Cloudflared. Lägg till det publika hostnamnet `kommunkollen.mattiastech.se` med tjänsten `http://frontend:80`. Kopiera token.
+2. Cloudflare → `mattiastech.se` → SSL/TLS → Edge Certificates: slå på *Always Use HTTPS* och HSTS.
+3. Google Cloud Console: skapa en OAuth-klient av typen *Webbapplikation* med återkomstadressen `https://kommunkollen.mattiastech.se/api/auth/google/callback` (se README, Inloggning).
+4. Bestäm platsen för säkerhetskopian utanför servern (se Säkerhetskopiering nedan).
+
+**På servern**
+
+1. Installera säkerhetskopieringen (se Säkerhetskopiering nedan) och ta en säkerhetskopia: `ssh kommunkollen "systemctl start kommunkollen-backup"`.
+2. Fyll i `/opt/kommunkollen/.env`:
+
+   ```
+   COMPOSE_PROFILES=tunnel
+   CLOUDFLARE_TUNNEL_TOKEN=<token>
+   GOOGLE_CLIENT_ID=<id>
+   GOOGLE_CLIENT_SECRET=<hemlighet>
+   AUTH_ANVANDARE=<epost>=redaktor; <epost>=utgivare; <epost>=lasare
+   PUBLIK_URL=https://kommunkollen.mattiastech.se
+   SESSION_HTTPS_ONLY=true
+   ANONYM_LASNING=false
+   TESTENV=false
+   BACKUP_MAL=<plats utanför servern>
+   ```
+
+   Använd domänen även på hemnätverket: med `SESSION_HTTPS_ONLY=true` skickas sessionskakan bara över https, så inloggningen fungerar inte på `http://192.168.1.11`.
+3. Starta om med taggen som körs. Tjänsten `cloudflared` skapas, eftersom profilen är på:
+
+   ```bash
+   ssh kommunkollen "cd /opt/kommunkollen && TAG=\$(docker inspect kommunkollen-backend-1 --format '{{.Config.Image}}' | cut -d: -f2) docker compose up -d --no-build"
+   ```
+
+4. Kontrollera:
+   - `ssh kommunkollen "cd /opt/kommunkollen && docker compose logs --tail 20 cloudflared"` visar *Registered tunnel connection*.
+   - Inloggning med Google fungerar, och ett konto som inte står i listan får beskedet att det saknar åtkomst.
+   - Utan inloggning: `curl -s -o /dev/null -w '%{http_code}\n' https://kommunkollen.mattiastech.se/api/status` ger 401, liksom `/kalender/alla.ics`. `/api/halsa` ger 200.
+   - `curl -sI https://kommunkollen.mattiastech.se/ | grep -i x-robots-tag` ger `noindex, nofollow`, och `/robots.txt` innehåller `Disallow: /`.
+   - Säkerhetsheaders: `curl -sI https://kommunkollen.mattiastech.se/` har bland annat `content-security-policy` och `strict-transport-security` (från Cloudflare).
+   - Testinloggningen finns inte: `curl -s -o /dev/null -w '%{http_code}\n' -X POST https://kommunkollen.mattiastech.se/api/auth/test/lasare` ger 404.
+   - Säkerhetskopian körs och går att läsa tillbaka (se nedan).
+
+**Öppna sidan för alla:** sätt `ANONYM_LASNING=true` och starta om. Om-sidan och integritetspolicyn (#197–#199) ska finnas innan dess.
+
 ## Schemalagd insamling
 
 Tjänsten `insamlare` (samma image som backend) startar insamlingen den 1:a och 15:e varje månad kl 03:00 svensk tid. Schemat ändras med `INSAMLING_DAGAR` och `INSAMLING_KLOCKAN` i `.env`, följt av `docker compose up -d` med `TAG` (se ovan). Tomt `INSAMLING_DAGAR` stänger av schemat.
@@ -184,6 +239,46 @@ Den nya bilden bygger på Debian i stället för Alpine. Sorteringsreglerna för
 **Tillbaka till den gamla databasen:** ta bort raderna `DB_IMAGE` och `DB_VOLYM` ur `.env` och kör `docker compose up -d --no-build` med `TAG`. Det som ändrats efter bytet finns då bara i den nya volymen.
 
 ## Säkerhetskopiering
+
+Databasen säkerhetskopieras varje natt kl 02:15 med `pg_dump` i custom format (#220). Skripten och systemd-filerna finns i `deploy/backup/` och provas i CI (jobbet *Säkerhetskopia och återläsning*).
+
+- `kommunkollen-backup.sh` dumpar databasen till `BACKUP_KATALOG` (standard `/opt/kommunkollen/backup`) som `kommunkollen-ÅÅÅÅ-MM-DD.dump`, kontrollerar dumpen med `pg_restore --list` och kopierar den till `BACKUP_MAL` utanför servern. Dumpar äldre än `BACKUP_DAGAR` dagar (standard 14) tas bort på båda ställena.
+- `BACKUP_MAL` är en monterad katalog (`/mnt/nas/kommunkollen`) eller `värd:katalog` över SSH (`backup@nas:/volume1/kommunkollen`, med nyckeln i `BACKUP_SSH_NYCKEL`). Saknas `BACKUP_MAL` misslyckas körningen, så att det syns i `systemctl status`.
+- Inställningarna läses ur `/opt/kommunkollen/.env`.
+
+**Installera på servern** (från en utcheckning av repot):
+
+```bash
+scp deploy/backup/kommunkollen-backup.sh kommunkollen:/usr/local/bin/kommunkollen-backup
+scp deploy/backup/kommunkollen-aterlas.sh kommunkollen:/usr/local/bin/kommunkollen-aterlas
+scp deploy/backup/kommunkollen-backup.service deploy/backup/kommunkollen-backup.timer kommunkollen:/etc/systemd/system/
+ssh kommunkollen "chmod 755 /usr/local/bin/kommunkollen-backup /usr/local/bin/kommunkollen-aterlas && systemctl daemon-reload && systemctl enable --now kommunkollen-backup.timer"
+```
+
+Med `BACKUP_MAL` över SSH: skapa en nyckel på servern (`ssh-keygen -t ed25519 -f /root/.ssh/kommunkollen-backup -N ''`), lägg den publika nyckeln hos mottagaren och kör `ssh -i /root/.ssh/kommunkollen-backup <värd>` en gång så att värdnyckeln sparas.
+
+**Kör och kontrollera:**
+
+```bash
+ssh kommunkollen "systemctl start kommunkollen-backup && journalctl -u kommunkollen-backup -n 20 --no-pager"
+ssh kommunkollen "systemctl list-timers kommunkollen-backup.timer"
+```
+
+**Prova återläsningen** (läser in den senaste dumpen i en tillfällig databas, räknar tabeller och rader och tar bort den; den riktiga databasen rörs inte):
+
+```bash
+ssh kommunkollen "/usr/local/bin/kommunkollen-aterlas --prov"
+```
+
+En annan dump, till exempel en kopia från platsen utanför servern: `kommunkollen-aterlas --prov /sökväg/kommunkollen-ÅÅÅÅ-MM-DD.dump`.
+
+**Läs tillbaka på riktigt** (stoppar backend och insamlaren, sparar först den nuvarande databasen som `fore-aterlasning-*.dump` i `BACKUP_KATALOG`, ersätter databasen och startar dem igen):
+
+```bash
+ssh kommunkollen "/usr/local/bin/kommunkollen-aterlas --utfor /opt/kommunkollen/backup/kommunkollen-ÅÅÅÅ-MM-DD.dump"
+```
+
+Dumpen har samma version av databasschemat som när den togs. Kör den version av appen som var i drift då, eller en senare, som migrerar vidare när backend startar.
 
 Containern ingår **inte** i Proxmox nattliga backupjobb `nattlig-backup` än. Lägg till den på Proxmox-värden:
 

@@ -1691,7 +1691,8 @@ export async function hamtaSammantradesplaner(): Promise<Sammantradesplan[]> {
   return svar.json()
 }
 
-// Kalendern över sammanträden (#68). Flödena ligger på /kalender/<flode>.ics och är öppna utan inloggning.
+// Kalendern över sammanträden (#68). Flödena ligger på /kalender/<flode>.ics och följer läsningen: öppna med
+// ANONYM_LASNING, annars bara för inloggade (#220).
 export interface Kalenderhandelse {
   id: number
   uid: string

@@ -238,3 +238,29 @@ test('ett okänt organ får neutral markering och sitt id i versaler (#166)', as
   })
   expect(kant).toBe(muted)
 })
+
+// Sluten testlansering (#220): med ANONYM_LASNING=false kräver allt inloggning. Backend i e2e har öppen läsning,
+// så svaret från /api/auth/metod byts ut.
+async function stangdLasning(page: Page) {
+  await page.route('**/api/auth/metod', (route) =>
+    route.fulfill({ json: { google: true, test: true, anonym_lasning: false } }),
+  )
+}
+
+test('inloggningssidan säger att det är en testversion när läsningen är stängd (#220)', async ({ page }) => {
+  await stangdLasning(page)
+  await page.goto('/politik/kalender')
+  await expect(page.getByTestId('inloggningstext')).toHaveText(
+    'Testversion för inbjudna. Vi sparar din e-postadress och ditt namn från Google för inloggningen.',
+  )
+  await expect(page.getByRole('link', { name: 'Logga in med Google' })).toBeVisible()
+})
+
+test('prenumerationen döljs medan läsningen är stängd, men ett sammanträde går att ladda ner (#220)', async ({ page }) => {
+  await stangdLasning(page)
+  expect((await page.request.post('/api/auth/test/lasare')).ok()).toBeTruthy()
+  await page.goto('/politik/kalender?organ=KF')
+  await expect(page.getByRole('heading', { name: 'Kalender', level: 1 })).toBeVisible()
+  await expect(page.locator('[data-testid="kalenderhandelse"][data-datum="2026-12-14"]').getByTestId('ladda-ner-ics')).toBeVisible()
+  await expect(page.getByTestId('prenumerera')).toHaveCount(0)
+})

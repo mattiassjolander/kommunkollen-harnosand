@@ -1,9 +1,10 @@
 <script setup lang="ts">
 // Kalendern över sammanträden (#68): kommande sammanträden för de fem organen, i en lista och i en månadsvy.
 // Inställda sammanträden är överstrukna. Flödena går att prenumerera på i telefonen, i Google Kalender eller
-// med en kopierad länk, och varje sammanträde går att ladda ner som en .ics-fil.
+// med en kopierad länk, och varje sammanträde går att ladda ner som en .ics-fil. Medan läsningen kräver inloggning
+// döljs prenumerationen, eftersom kalenderappar inte kan logga in (#220).
 // Organ, vy, månad och valt sammanträde står i URL:en (design.md, Filter).
-import { computed, inject, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, inject, nextTick, onMounted, onUnmounted, ref, watch, type Ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { EjInloggad, hamtaKalender, type Kalender, type Kalenderhandelse } from '../api'
 import { sammantradesdatum } from '../format'
@@ -12,6 +13,7 @@ import { organfarg, organforkortning } from '../organ'
 const route = useRoute()
 const router = useRouter()
 const utloggad = inject<() => void>('utloggad', () => {})
+const oppenLasning = inject<Ref<boolean>>('oppenLasning', ref(false))
 
 function fraga(namn: string) {
   return computed<string>({
@@ -195,7 +197,7 @@ watch(valt, async (id) => {
       </nav>
     </div>
 
-    <section class="prenumerera" aria-labelledby="pren-rubrik" data-testid="prenumerera" :data-flode="flode">
+    <section v-if="oppenLasning" class="prenumerera" aria-labelledby="pren-rubrik" data-testid="prenumerera" :data-flode="flode">
       <h2 id="pren-rubrik">Prenumerera på {{ flodesnamn }}</h2>
       <ul class="alternativ">
         <li>

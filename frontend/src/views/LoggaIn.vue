@@ -39,7 +39,9 @@ async function loggaInSom(roll: string) {
       <p v-if="metod.anonym_lasning" class="text">
         Allt innehåll går att läsa utan inloggning. Inloggning behövs bara för redaktörer och utgivare.
       </p>
-      <p v-else class="text">Plattformen är under uppbyggnad och kräver inloggning.</p>
+      <p v-else class="text" data-testid="inloggningstext">
+        Testversion för inbjudna. Vi sparar din e-postadress och ditt namn från Google för inloggningen.
+      </p>
 
       <p v-if="felmeddelande" class="fel" role="alert" data-testid="inloggningsfel">{{ felmeddelande }}</p>
 

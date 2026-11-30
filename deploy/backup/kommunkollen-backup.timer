@@ -1,0 +1,12 @@
+# Dagligen kl 02:15 svensk tid, före den schemalagda insamlingen kl 03:00.
+# Var servern avstängd vid den tiden körs säkerhetskopian när den startar (Persistent).
+[Unit]
+Description=Kommunkollen: daglig säkerhetskopia av databasen
+
+[Timer]
+OnCalendar=*-*-* 02:15:00 Europe/Stockholm
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target
