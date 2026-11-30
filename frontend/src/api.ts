@@ -2128,6 +2128,8 @@ export interface Personuppgift {
   publicerad_av: string | null
   publicerad: string | null
   aterkallelse: string | null
+  aterkallad_av: string | null
+  aterkallad: string | null
 }
 
 export interface Sammansattningsperson {
@@ -2167,6 +2169,9 @@ export const granskaPersonuppgift = (id: number) =>
   skrivSammansattning<Personuppgift>(`/api/sammansattning/uppgifter/${id}/granskning`)
 export const publiceraPersonuppgift = (id: number) =>
   skrivSammansattning<Personuppgift>(`/api/sammansattning/uppgifter/${id}/publicering`)
+/** En utgivare kasserar ett utkast eller en granskad uppgift som inte ska publiceras (#205). */
+export const kasseraPersonuppgift = (id: number, motivering: string) =>
+  skrivSammansattning<Personuppgift>(`/api/sammansattning/uppgifter/${id}/kassering`, 'POST', { motivering })
 
 // Rankningar (#66): externa aktörers jämförelser av kommunerna, t.ex. företagsklimat och miljöbästa kommun.
 

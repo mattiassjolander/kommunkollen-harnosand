@@ -1028,6 +1028,11 @@ def create_app(
     def aterkalla_personuppgift(uppgift_id: int, data: dict, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
         return _sammansattning(sammansattning.aterkalla_uppgift, uppgift_id, data, anv.epost)
 
+    @app.post("/api/sammansattning/uppgifter/{uppgift_id}/kassering")
+    def kassera_personuppgift(uppgift_id: int, data: dict, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
+        """Kasserar ett utkast eller en granskad uppgift (#205): {motivering}."""
+        return _sammansattning(sammansattning.kassera_uppgift, uppgift_id, data, anv.epost)
+
     @app.get("/api/styrande-dokument", dependencies=[Depends(krav_roll("lasare"))])
     def styrande_dokument_lista() -> dict:
         """Kommunens styrande dokument (#63) med kategori, fastställt av och giltighet."""
