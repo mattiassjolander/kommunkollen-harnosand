@@ -889,6 +889,11 @@ def create_app(
         """En utgivare återkallar en publicerad uppföljning direkt, med motivering."""
         return _budget(uppfoljning.aterkalla, id_, data, anv.epost, datetime.now(timezone.utc))
 
+    @app.post("/api/uppfoljning/{id_}/kassering")
+    def kassera_uppfoljning(id_: int, data: dict, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
+        """Kasserar ett utkast eller en granskad uppföljning (#207): {motivering}."""
+        return _budget(uppfoljning.kassera, id_, data, anv.epost, datetime.now(timezone.utc))
+
     @app.post("/api/planforutsattningar/{pf_id}/aterkallelse")
     def aterkalla_planforutsattningar(pf_id: int, data: dict, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
         """En utgivare återkallar publicerade planförutsättningar direkt, med motivering (#76)."""
