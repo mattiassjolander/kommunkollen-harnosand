@@ -87,7 +87,6 @@ Hur SKR:s skatteunderlagsprognos hämtas och räknas om för Härnösand står i
 | `PUBLIK_URL` | Adressen användarna når appen på, om den skiljer sig från förfrågans (styr Googles redirect-adress). |
 | `ANONYM_LASNING` | Standard `true`: läsning är öppen utan inloggning. `false` stänger allt läsande bakom inloggning, även kalenderflödena (`/kalender/*.ics`) och `/api/status`. Bara inloggningen och `/api/halsa` är öppna, och prenumerationen i kalendern döljs. nginx skickar då `X-Robots-Tag: noindex, nofollow` och `robots.txt` med `Disallow: /`. Skrivning kräver alltid inloggning. |
 | `TESTENV` | `true` ger testinloggning utan lösenord. På som standard i `npm run dev`, aldrig på en publik server. |
-| `COMPOSE_PROFILES`, `CLOUDFLARE_TUNNEL_TOKEN` | Cloudflare Tunnel: `COMPOSE_PROFILES=tunnel` och tunnelns token startar tjänsten `cloudflared`. Tomma lokalt och i CI. |
 | `BACKUP_MAL` | Plats utanför servern för den dagliga säkerhetskopian: monterad katalog eller `värd:katalog` över SSH. Se [docs/drift.md](docs/drift.md). |
 | `BACKUP_KATALOG`, `BACKUP_DAGAR`, `BACKUP_SSH_NYCKEL` | Lokal katalog för dumparna (standard `/opt/kommunkollen/backup`), antal dagar de sparas (standard 14) och SSH-nyckel för `BACKUP_MAL`. |
 
@@ -110,7 +109,7 @@ Så skapas Google-klienten:
 3. Lägg till den auktoriserade omdirigerings-URI:n där appen nås, följt av `/api/auth/google/callback`, till exempel:
    - `http://localhost:5173/api/auth/google/callback` (`npm run dev`)
    - `http://localhost:8080/api/auth/google/callback` (servern via SSH-tunnel, se [docs/drift.md](docs/drift.md))
-   - `https://kommunkollen.mattiastech.se/api/auth/google/callback` (servern via Cloudflare Tunnel)
+   - `https://kommunkollen.mattiastech.se/api/auth/google/callback` (servern via Cloudflare-tunneln)
 
    Google tillåter bara `localhost` eller https, inte en lokal IP-adress som `http://192.168.1.11`.
 4. Lägg in id, hemlighet och tillåtelselistan i `.env`.

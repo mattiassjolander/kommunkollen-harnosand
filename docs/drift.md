@@ -43,11 +43,10 @@ ssh kommunkollen "cd /opt/kommunkollen && TAG=\$(docker inspect kommunkollen-bac
 
 ## Sluten testlansering
 
-Inbjudna testpersoner når appen på `https://kommunkollen.mattiastech.se` via en Cloudflare Tunnel (#220). Ingen port öppnas i routern. Bara Google-konton i `AUTH_ANVANDARE` kan logga in, och ingenting går att läsa utan inloggning, förutom inloggningen och `/api/halsa`.
+Inbjudna testpersoner når appen på `https://kommunkollen.mattiastech.se` via en Cloudflare-tunnel (#220). Tunneln körs redan på en annan maskin i hemnätverket och pekar på servern via `http://192.168.1.11:80`. Ingen port öppnas i routern, och ingen tunnel körs i appens compose-fil. Bara Google-konton i `AUTH_ANVANDARE` kan logga in, och ingenting går att läsa utan inloggning, förutom inloggningen och `/api/halsa`.
 
 **Hur det fungerar**
 
-- Tjänsten `cloudflared` i `docker-compose.yaml` kopplar upp sig mot Cloudflare och skickar trafiken till `http://frontend:80`. Den startar bara med profilen `tunnel` (`COMPOSE_PROFILES=tunnel` i `.env`) och tunnelns token i `CLOUDFLARE_TUNNEL_TOKEN`. Lokalt och i CI är båda tomma.
 - Med `ANONYM_LASNING=false` kräver alla läsande endpoints inloggning, även kalenderflödena och `/api/status`. Testet `backend/tests/test_oppna_routes.py` anropar varje route utan inloggning och fallerar om en ny route är öppen. Kalenderappar kan inte logga in, så prenumerationen i kalendern döljs. Ett enskilt sammanträde går fortfarande att ladda ner som `.ics`-fil.
 - nginx skickar `X-Robots-Tag: noindex, nofollow` och `robots.txt` med `Disallow: /` medan läsningen är stängd. Värdet kommer från `ANONYM_LASNING`, som compose ger både backend och frontend.
 - Inloggningssidan säger: "Testversion för inbjudna. Vi sparar din e-postadress och ditt namn från Google för inloggningen."
@@ -55,7 +54,7 @@ Inbjudna testpersoner når appen på `https://kommunkollen.mattiastech.se` via e
 
 **Före lanseringen (i Cloudflare och Google)**
 
-1. Cloudflare Zero Trust → Networks → Tunnels: skapa en tunnel av typen Cloudflared. Lägg till det publika hostnamnet `kommunkollen.mattiastech.se` med tjänsten `http://frontend:80`. Kopiera token.
+1. Cloudflare Zero Trust → Networks → Tunnels: lägg till det publika hostnamnet `kommunkollen.mattiastech.se` i den befintliga tunneln, med tjänsten `http://192.168.1.11:80`.
 2. Cloudflare → `mattiastech.se` → SSL/TLS → Edge Certificates: slå på *Always Use HTTPS* och HSTS.
 3. Google Cloud Console: skapa en OAuth-klient av typen *Webbapplikation* med återkomstadressen `https://kommunkollen.mattiastech.se/api/auth/google/callback` (se README, Inloggning).
 4. Bestäm platsen för säkerhetskopian utanför servern (se Säkerhetskopiering nedan).
@@ -66,8 +65,6 @@ Inbjudna testpersoner når appen på `https://kommunkollen.mattiastech.se` via e
 2. Fyll i `/opt/kommunkollen/.env`:
 
    ```
-   COMPOSE_PROFILES=tunnel
-   CLOUDFLARE_TUNNEL_TOKEN=<token>
    GOOGLE_CLIENT_ID=<id>
    GOOGLE_CLIENT_SECRET=<hemlighet>
    AUTH_ANVANDARE=<epost>=redaktor; <epost>=utgivare; <epost>=lasare
@@ -79,14 +76,14 @@ Inbjudna testpersoner når appen på `https://kommunkollen.mattiastech.se` via e
    ```
 
    Använd domänen även på hemnätverket: med `SESSION_HTTPS_ONLY=true` skickas sessionskakan bara över https, så inloggningen fungerar inte på `http://192.168.1.11`.
-3. Starta om med taggen som körs. Tjänsten `cloudflared` skapas, eftersom profilen är på:
+3. Starta om med taggen som körs, så att backend och frontend får de nya värdena:
 
    ```bash
    ssh kommunkollen "cd /opt/kommunkollen && TAG=\$(docker inspect kommunkollen-backend-1 --format '{{.Config.Image}}' | cut -d: -f2) docker compose up -d --no-build"
    ```
 
 4. Kontrollera:
-   - `ssh kommunkollen "cd /opt/kommunkollen && docker compose logs --tail 20 cloudflared"` visar *Registered tunnel connection*.
+   - `https://kommunkollen.mattiastech.se/api/halsa` svarar via tunneln.
    - Inloggning med Google fungerar, och ett konto som inte står i listan får beskedet att det saknar åtkomst.
    - Utan inloggning: `curl -s -o /dev/null -w '%{http_code}\n' https://kommunkollen.mattiastech.se/api/status` ger 401, liksom `/kalender/alla.ics`. `/api/halsa` ger 200.
    - `curl -sI https://kommunkollen.mattiastech.se/ | grep -i x-robots-tag` ger `noindex, nofollow`, och `/robots.txt` innehåller `Disallow: /`.

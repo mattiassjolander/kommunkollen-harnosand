@@ -70,21 +70,6 @@ services:
     restart: unless-stopped
     # Ingen port öppnas: bara backend når databasen via det interna nätverket
 
-  # Cloudflare Tunnel (#220): gör appen nåbar på den publika adressen utan att någon port öppnas i routern.
-  # Tunneln pekar på http://frontend:80 (ställs in i Cloudflare Zero Trust). Tjänsten startar bara med
-  # profilen "tunnel", som servern slår på med COMPOSE_PROFILES=tunnel i .env tillsammans med
-  # CLOUDFLARE_TUNNEL_TOKEN. Lokalt och i CI startar den inte.
-  cloudflared:
-    image: cloudflare/cloudflared:2026.11.2
-    profiles: [tunnel]
-    command: ["tunnel", "--no-autoupdate", "run"]
-    environment:
-      # Tomt värde här, så att compose-filen fungerar utan token. Utan token avslutas cloudflared med ett fel.
-      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
-    depends_on:
-      - frontend
-    restart: unless-stopped
-
 volumes:
   db-data:
   db-data-pgvector:
