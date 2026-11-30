@@ -21,6 +21,10 @@ En granskad eller publicerad rättelse ändras inte på plats. Redaktören skapa
 igenom granskning och publicering som vanligt och ersätter den gamla när den publiceras. En utgivare kan
 återkalla en publicerad rättelse direkt, med motivering, och då gäller tolkningen igen. De gamla
 versionerna bevaras som historik (#74, del 3).
+
+Ett utkast eller en granskad rättelse som inte ska publiceras, till exempel en dubblett, kasseras av en utgivare
+med motivering och finns kvar som historik (#204). En ny rättelse av samma förekomst och fält som en väntande
+rättelse avvisas. En ny version räknas inte.
 """
 
 from __future__ import annotations
@@ -32,7 +36,7 @@ from typing import Any
 import psycopg
 from psycopg.types.json import Jsonb
 
-from . import motionarer
+from . import kassering, motionarer
 from .behandlingstyper import TYPER, klassa
 
 FALT = {"behandling": ("rubrik", "beslut", "diarienummer", "typ", "motionarer"), "rost": ("rost", "parti"), "narvaro": ("parti",)}
@@ -164,8 +168,36 @@ def _felet_i(data: dict) -> str:
     return data["felet_i"]
 
 
+_VANTANDE = {"utkast": "ett utkast", "granskad": "en granskad rättelse"}
+
+
+def _visat(v: Any) -> str:
+    if v is None or v == []:
+        return "inget"
+    return ", ".join(str(x) for x in v) if isinstance(v, list) else str(v)
+
+
+def _dubblett(conn: psycopg.Connection, m: dict) -> None:
+    """Avvisar en rättelse av samma förekomst och fält som en väntande rättelse (#204), så att samma rättelse inte
+    registreras två gånger medan den första väntar. En ny version skapas med ny_version och räknas inte."""
+    rad = conn.execute(
+        """
+        SELECT id, status, nytt FROM rattelse
+        WHERE status IN ('utkast', 'granskad') AND sammantrade_id = %(sammantrade_id)s AND objekt = %(objekt)s
+          AND paragraf IS NOT DISTINCT FROM %(paragraf)s AND votering IS NOT DISTINCT FROM %(votering)s
+          AND namn = %(namn)s AND falt = %(falt)s
+        ORDER BY status = 'granskad' DESC, id LIMIT 1
+        """,
+        m,
+    ).fetchone()
+    if rad:
+        raise Konflikt(f"Det finns redan {_VANTANDE[rad['status']]} av uppgiften: {_visat(rad['nytt'])} "
+                       f"(rättelse {rad['id']})")
+
+
 def skapa(conn: psycopg.Connection, data: dict, redaktor: str) -> dict:
     m = _mal(data)
+    _dubblett(conn, m)
     ursprungligt = _ursprungligt(conn, m)
     nytt = _nytt(m["falt"], data.get("nytt"), conn)
     if nytt == ursprungligt:
@@ -298,6 +330,15 @@ def aterkalla(conn: psycopg.Connection, rattelse_id: int, data: dict, utgivare: 
         (utgivare, datetime.now(timezone.utc), motivering, rattelse_id),
     )
     _rakna_om(conn, r)
+    return las(conn, rattelse_id)
+
+
+def kassera(conn: psycopg.Connection, rattelse_id: int, data: dict, utgivare: str) -> dict:
+    """En utgivare kasserar ett utkast eller en granskad rättelse som inte ska publiceras, till exempel en dubblett
+    (#204). Den blir återkallad med motivering, vem och när, och finns kvar som historik. Den har aldrig lagts på
+    uppgiften, så inget behöver räknas om. Ersätter den en publicerad version gäller den versionen som förut."""
+    kassering.kassera(conn, "rattelse", _hamta(conn, rattelse_id), data, utgivare, vad="en granskad rättelse",
+                      uppgiften="rättelsen", konflikt=Konflikt, ogiltig=Ogiltig)
     return las(conn, rattelse_id)
 
 

@@ -1,13 +1,15 @@
 <script setup lang="ts">
 // Redaktionella rättelser (#33): utkast → granskad → publicerad. En utgivare granskar och
 // publicerar, men aldrig sin egen rättelse. En granskad eller publicerad rättelse ändras genom en ny version, och
-// en utgivare kan återkalla en publicerad. Ersatta och återkallade versioner visas som historik (#74).
+// en utgivare kan återkalla en publicerad. En utgivare kan också kassera ett utkast eller en granskad rättelse som inte
+// ska publiceras, till exempel en dubblett (#204). Ersatta, återkallade och kasserade versioner visas som historik (#74).
 import { computed, inject, nextTick, onMounted, ref, type Ref } from 'vue'
 import { useRoute } from 'vue-router'
 import {
   EjInloggad,
   granskaRattelse,
   hamtaRattelser,
+  kasseraRattelse,
   publiceraRattelse,
   taBortRattelse,
   type Jag,
@@ -17,6 +19,7 @@ import {
 import { FELET_I } from '../../api'
 import { datum, rattelseuppgift, rattelsevarde } from '../../format'
 import Rattelseandring from '../../components/Rattelseandring.vue'
+import Kasseringsformular from '../../components/Kasseringsformular.vue'
 
 const route = useRoute()
 const utloggad = inject<() => void>('utloggad', () => {})
@@ -25,8 +28,8 @@ const roller = computed(() => jag.value?.roller ?? [])
 const behorig = computed(() => roller.value.includes('redaktor') || roller.value.includes('utgivare'))
 const arUtgivare = computed(() => roller.value.includes('utgivare'))
 const arRedaktor = computed(() => roller.value.includes('redaktor'))
-// Formuläret för en ny version eller en återkallelse, för en rättelse i taget.
-const andras = ref<{ id: number; lage: 'version' | 'aterkalla' } | null>(null)
+// Formuläret för en ny version, en återkallelse eller en kassering, för en rättelse i taget.
+const andras = ref<{ id: number; lage: 'version' | 'aterkalla' | 'kassera' } | null>(null)
 const vantar = (r: Rattelse) => alla.value.some((x) => x.ersatter_id === r.id && ['utkast', 'granskad'].includes(x.status))
 const kanNyVersion = (r: Rattelse) =>
   ['granskad', 'publicerad'].includes(r.status) && !vantar(r) && (arRedaktor.value || r.falt === 'motionarer')
@@ -41,7 +44,11 @@ const STATUS: { status: Rattelsestatus; titel: string; text: string }[] = [
   { status: 'granskad', titel: 'Granskade', text: 'Väntar på att en utgivare publicerar dem.' },
   { status: 'publicerad', titel: 'Publicerade', text: 'Visas för läsarna med markering.' },
   { status: 'ersatt', titel: 'Ersatta versioner', text: 'Har ersatts av en nyare version. Bevaras som historik.' },
-  { status: 'aterkallad', titel: 'Återkallade', text: 'Gäller inte längre. Tolkningen gäller igen.' },
+  {
+    status: 'aterkallad',
+    titel: 'Återkallade och kasserade',
+    text: 'Gäller inte längre eller publicerades aldrig. Tolkningen gäller.',
+  },
 ]
 
 async function ladda() {
@@ -63,6 +70,7 @@ async function steg(r: Rattelse, gor: (id: number) => Promise<unknown>) {
   fel.value = null
   try {
     await gor(r.id)
+    andras.value = null
     await ladda()
   } catch (e) {
     if (e instanceof EjInloggad) return utloggad()
@@ -127,7 +135,7 @@ function lank(r: Rattelse): string {
             <dt>Felet finns</dt>
             <dd data-testid="felet-i" :data-felet-i="r.felet_i ?? 'ej_angivet'">{{ FELET_I[r.felet_i ?? 'ej_angivet'] }}</dd>
             <template v-if="r.aterkallad">
-              <dt>Återkallad</dt>
+              <dt>{{ r.publicerad ? 'Återkallad' : 'Kasserad' }}</dt>
               <dd data-testid="aterkallelse">{{ r.aterkallelse }} ({{ r.aterkallad_av }} {{ datum(r.aterkallad) }})</dd>
             </template>
           </dl>
@@ -172,6 +180,15 @@ function lank(r: Rattelse): string {
               Din egen rättelse. En annan utgivare godkänner den.
             </p>
             <button
+              v-if="arUtgivare && ['utkast', 'granskad'].includes(r.status) && andras?.id !== r.id"
+              type="button"
+              class="knapp"
+              data-testid="kassera"
+              @click="andras = { id: r.id, lage: 'kassera' }"
+            >
+              Kassera
+            </button>
+            <button
               v-if="egen(r) && r.status === 'utkast'"
               type="button"
               class="knapp"
@@ -201,8 +218,15 @@ function lank(r: Rattelse): string {
               Återkalla
             </button>
           </div>
+          <Kasseringsformular
+            v-if="andras?.id === r.id && andras.lage === 'kassera'"
+            uppgiften="rättelsen"
+            :arbetar="arbetar === r.id"
+            @kassera="(m) => steg(r, (id) => kasseraRattelse(id, m))"
+            @avbryt="andras = null"
+          />
           <Rattelseandring
-            v-if="andras?.id === r.id"
+            v-else-if="andras?.id === r.id && andras.lage !== 'kassera'"
             :rattelse="r"
             :lage="andras.lage"
             @klar="andras = null; ladda()"

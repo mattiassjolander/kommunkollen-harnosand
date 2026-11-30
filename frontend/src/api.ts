@@ -1301,6 +1301,9 @@ export const nyVersionAvRattelse = (id: number, data: { nytt?: unknown; motiveri
 /** En utgivare återkallar en publicerad rättelse direkt. Tolkningen gäller igen. */
 export const aterkallaRattelse = (id: number, motivering: string) =>
   skrivRattelse(`/api/rattelser/${id}/aterkallelse`, 'POST', { motivering }) as Promise<Rattelse>
+/** En utgivare kasserar ett utkast eller en granskad rättelse som inte ska publiceras, till exempel en dubblett (#204). */
+export const kasseraRattelse = (id: number, motivering: string) =>
+  skrivRattelse(`/api/rattelser/${id}/kassering`, 'POST', { motivering }) as Promise<Rattelse>
 
 // Granskade protokoll (#176): en redaktör eller utgivare granskar hela protokollet.
 

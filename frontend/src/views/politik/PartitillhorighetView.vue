@@ -25,6 +25,7 @@ import Krocklista from '../../components/Krocklista.vue'
 import Periodforslag from '../../components/Periodforslag.vue'
 import Periodpersoner from '../../components/Periodpersoner.vue'
 import Periodformular from '../../components/Periodformular.vue'
+import Kasseringsformular from '../../components/Kasseringsformular.vue'
 
 const utloggad = inject<() => void>('utloggad', () => {})
 const jag = inject<Ref<Jag | null>>('jag', ref(null))
@@ -265,26 +266,13 @@ const ersatter = (t: Partitillhorighet) => alla.value.find((x) => x.id === t.ers
             @avbryt="andras = null"
             @utloggad="utloggad"
           />
-          <form
+          <Kasseringsformular
             v-else-if="andras?.id === t.id && andras.lage === 'kassera'"
-            class="aterkalla"
-            data-testid="kassera-formular"
-            @submit.prevent="steg(t, (id) => kasseraPartitillhorighet(id, aterkallelse))"
-          >
-            <label>
-              Varför perioden kasseras
-              <textarea v-model="aterkallelse" rows="2" required data-testid="kassera-motivering" />
-            </label>
-            <p class="anteckning">
-              Perioden publiceras inte. Den finns kvar under Återkallade och kasserade, med motiveringen.
-            </p>
-            <div class="knappar">
-              <button type="submit" class="knapp primar" :disabled="arbetar === t.id" data-testid="spara-kassering">
-                Kassera perioden
-              </button>
-              <button type="button" class="knapp" @click="andras = null">Avbryt</button>
-            </div>
-          </form>
+            uppgiften="perioden"
+            :arbetar="arbetar === t.id"
+            @kassera="(m) => steg(t, (id) => kasseraPartitillhorighet(id, m))"
+            @avbryt="andras = null"
+          />
           <form
             v-else-if="andras?.id === t.id"
             class="aterkalla"

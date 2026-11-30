@@ -148,3 +148,55 @@ test('en redaktör rättar partiet i närvarolistan från sammanträdet', async 
   await formular.getByTestId('spara-rattelse').click()
   await expect(formular.getByTestId('rattelse-sparad')).toBeVisible()
 })
+
+// Söm 2 (#204): en granskad rättelse som är en dubblett kasseras av en utgivare med motivering. Den syns i
+// historiken men inte bland de väntande, och samma rättelse går att registrera igen.
+test('en utgivare kasserar en granskad rättelse', async ({ page, request }) => {
+  const sammantrade = (await (await request.get(`${api}/api/sammantraden?organ=KF`)).json()).find(
+    (s: { datum: string }) => s.datum === '2026-03-23',
+  )
+  const { behandlingar } = await (await request.get(`${api}/api/sammantraden/${sammantrade.id}`)).json()
+  const data = {
+    sammantrade_id: sammantrade.id,
+    objekt: 'behandling',
+    paragraf: behandlingar[2].paragraf,
+    falt: 'rubrik',
+    nytt: 'Rubrik som ska kasseras',
+    motivering: 'Prov.',
+    felet_i: 'inlasningen',
+  }
+  await request.post(`${api}/api/auth/test/redaktor`)
+  const rattelse = await (await request.post(`${api}/api/rattelser`, { data })).json()
+  await request.post(`${api}/api/auth/test/utgivare`)
+  expect((await request.post(`${api}/api/rattelser/${rattelse.id}/granskning`)).ok()).toBeTruthy()
+  // Samma rättelse kan inte registreras igen medan den första väntar.
+  await request.post(`${api}/api/auth/test/redaktor`)
+  const dubblett = await request.post(`${api}/api/rattelser`, { data })
+  expect(dubblett.status()).toBe(409)
+  expect((await dubblett.json()).detail).toBe(
+    `Det finns redan en granskad rättelse av uppgiften: Rubrik som ska kasseras (rättelse ${rattelse.id})`,
+  )
+
+  await page.request.post('/api/auth/test/utgivare')
+  await page.goto('/redaktion/rattelser')
+  const granskad = page.locator(`[data-testid="rattelser-granskad"] [data-testid="rattelse"][data-id="${rattelse.id}"]`)
+  await expect(granskad.getByTestId('publicera')).toBeVisible()
+  await granskad.getByTestId('kassera').click()
+  // Motiveringen krävs.
+  await granskad.getByTestId('spara-kassering').click()
+  await expect(granskad.getByTestId('kassera-formular')).toBeVisible()
+  await granskad.getByTestId('kassera-motivering').fill('Registrerad två gånger.')
+  await granskad.getByTestId('spara-kassering').click()
+
+  await expect(page.getByTestId('rattelser-granskad').locator(`[data-id="${rattelse.id}"]`)).toHaveCount(0)
+  const kasserad = page.locator(`[data-testid="rattelser-aterkallad"] [data-testid="rattelse"][data-id="${rattelse.id}"]`)
+  await expect(kasserad).toContainText('Kasserad')
+  await expect(kasserad.getByTestId('aterkallelse')).toContainText('Registrerad två gånger.')
+  await expect(kasserad.getByTestId('aterkallelse')).toContainText('test-utgivare@kommunkollen.test')
+
+  // Den kasserade rättelsen hindrar inte en ny. Den nya tas bort så att följande tester inte påverkas.
+  await request.post(`${api}/api/auth/test/redaktor`)
+  const ny = await request.post(`${api}/api/rattelser`, { data })
+  expect(ny.status()).toBe(201)
+  expect((await request.delete(`${api}/api/rattelser/${(await ny.json()).id}`)).ok()).toBeTruthy()
+})

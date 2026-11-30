@@ -194,3 +194,108 @@ def test_saknat_parti_harleds_och_rattelsen_gar_fore(api):
     ledamot = api.get(f"/api/ledamoter/{glenn['ledamot_id']}").json()
     [rad] = [r for r in ledamot["sammantraden"] if r["sammantrade"]["id"] == s]
     assert (rad["parti"], rad["parti_harlett"], rad["rattelser"]["parti"]["nytt"]) == ("-", None, "-")
+
+
+def test_en_utgivare_kasserar_ett_utkast_eller_en_granskad_rattelse(api):
+    """#204: en rättelse som väntar på granskning går att få bort, och historiken finns kvar."""
+    s = sammantrade_id(api, "2026-06-15")
+    tolkat = behandling(api, "2026-06-15", 109)["beslut"]
+    logga_in(api, "redaktor")
+    utkast = skapa(api, sammantrade_id=s, objekt="behandling", paragraf=109, falt="diarienummer",
+                   nytt=["KS/2026-200"], motivering="Fel nummer")
+    granskad = skapa(api, sammantrade_id=s, objekt="behandling", paragraf=109, falt="beslut",
+                     nytt="Kommunfullmäktige antar planprogrammet.", motivering="Sidan 12.")
+    logga_in(api, "utgivare")
+    assert api.post(f"/api/rattelser/{granskad['id']}/granskning").status_code == 200
+
+    # Redaktören kan inte kassera, och en motivering krävs.
+    logga_in(api, "redaktor")
+    assert api.post(f"/api/rattelser/{utkast['id']}/kassering", json={"motivering": "Dubblett."}).status_code == 403
+    logga_in(api, "utgivare")
+    svar = api.post(f"/api/rattelser/{granskad['id']}/kassering", json={"motivering": " "})
+    assert (svar.status_code, svar.json()["detail"]) == (422, "Ange varför rättelsen kasseras")
+    assert api.post("/api/rattelser/999999/kassering", json={"motivering": "x"}).status_code == 404
+
+    for r in (utkast, granskad):
+        svar = api.post(f"/api/rattelser/{r['id']}/kassering", json={"motivering": "Registrerad två gånger."})
+        assert svar.status_code == 200, svar.text
+        k = svar.json()
+        assert (k["status"], k["aterkallelse"], k["aterkallad_av"]) == ("aterkallad", "Registrerad två gånger.",
+                                                                        "test-utgivare@kommunkollen.test")
+        assert k["aterkallad"] is not None and k["publicerad"] is None
+    # En kasserad rättelse kan inte kasseras igen, publiceras eller få en ny version.
+    svar = api.post(f"/api/rattelser/{granskad['id']}/kassering", json={"motivering": "x"})
+    assert (svar.status_code, svar.json()["detail"]) == (
+        409, "Bara ett utkast eller en granskad rättelse kan kasseras, den här är aterkallad")
+    assert api.post(f"/api/rattelser/{granskad['id']}/publicering").status_code == 409
+    logga_in(api, "redaktor")
+    assert api.post(f"/api/rattelser/{granskad['id']}/versioner", json={"motivering": "x"}).status_code == 409
+
+    # Rättelserna finns kvar som historik, men inte bland de väntande, och läsaren ser tolkningen.
+    logga_in(api, "utgivare")
+    status = {r["id"]: r["status"] for r in api.get("/api/rattelser").json()}
+    assert (status[utkast["id"]], status[granskad["id"]]) == ("aterkallad", "aterkallad")
+    assert not api.get("/api/rattelser?status=granskad").json()
+    logga_in(api, None)
+    assert behandling(api, "2026-06-15", 109)["beslut"] == tolkat
+    # En kasserad rättelse hindrar inte en ny av samma uppgift.
+    logga_in(api, "redaktor")
+    skapa(api, sammantrade_id=s, objekt="behandling", paragraf=109, falt="beslut", nytt="Antas.", motivering="Ny.")
+
+
+def test_en_publicerad_rattelse_aterkallas_i_stallet_och_en_kasserad_ny_version_lamnar_den_kvar(api):
+    s = sammantrade_id(api, "2026-06-15")
+    r = publicerad(api, sammantrade_id=s, objekt="behandling", paragraf=109, falt="beslut", nytt="Antas.",
+                   motivering="Sidan 12.")
+    logga_in(api, "utgivare")
+    assert api.post(f"/api/rattelser/{r['id']}/kassering", json={"motivering": "x"}).status_code == 409
+    logga_in(api, "redaktor")
+    ny = api.post(f"/api/rattelser/{r['id']}/versioner", json={"nytt": "Antas inte.", "motivering": "Fel."}).json()
+    logga_in(api, "utgivare")
+    assert api.post(f"/api/rattelser/{ny['id']}/kassering", json={"motivering": "Fel version."}).status_code == 200
+    # Den publicerade versionen gäller som förut och kan få en ny version igen.
+    logga_in(api, None)
+    assert behandling(api, "2026-06-15", 109)["beslut"] == "Antas."
+    logga_in(api, "redaktor")
+    assert api.post(f"/api/rattelser/{r['id']}/versioner", json={"nytt": "Antas ej.", "motivering": "Fel."}).status_code == 201
+
+
+def test_utgivaren_kasserar_sin_egen_rattelse(api):
+    """Att kassera är inget godkännande, så ADR-0002 hindrar det inte. Redaktören kan fortfarande ta bort sitt utkast."""
+    s = sammantrade_id(api, "2026-06-15")
+    logga_in(api, "redaktor+utgivare")
+    egen = skapa(api, sammantrade_id=s, objekt="behandling", paragraf=109, falt="beslut", nytt="Antas.", motivering="m")
+    svar = api.post(f"/api/rattelser/{egen['id']}/kassering", json={"motivering": "Fel paragraf."})
+    assert svar.json()["status"] == "aterkallad"
+    logga_in(api, "redaktor")
+    utkast = skapa(api, sammantrade_id=s, objekt="behandling", paragraf=109, falt="beslut", nytt="Antas.", motivering="m")
+    assert api.delete(f"/api/rattelser/{utkast['id']}").status_code == 204
+
+
+def test_en_rattelse_av_samma_uppgift_som_en_vantande_avvisas(api):
+    """#204: samma rättelse kan inte registreras två gånger medan den första väntar."""
+    s = sammantrade_id(api, "2026-06-15")
+    logga_in(api, "redaktor")
+    rost = {"sammantrade_id": s, "objekt": "rost", "paragraf": 109, "votering": 2, "namn": "Glenn Sehlin",
+            "falt": "rost", "motivering": "m"}
+    r = skapa(api, **rost, nytt="avstar")
+    svar = api.post("/api/rattelser", json=rost | {"nytt": "franvarande", "felet_i": "protokollet"})
+    assert (svar.status_code, svar.json()["detail"]) == (409, f"Det finns redan ett utkast av uppgiften: avstar (rättelse {r['id']})")
+    logga_in(api, "utgivare")
+    assert api.post(f"/api/rattelser/{r['id']}/granskning").status_code == 200
+    logga_in(api, "redaktor")
+    svar = api.post("/api/rattelser", json=rost | {"nytt": "franvarande", "felet_i": "protokollet"})
+    assert (svar.status_code, svar.json()["detail"]) == (
+        409, f"Det finns redan en granskad rättelse av uppgiften: avstar (rättelse {r['id']})")
+    # Ett annat fält, en annan person eller en annan votering är en annan uppgift.
+    skapa(api, **rost | {"falt": "parti"}, nytt="KD")
+    assert api.post("/api/rattelser", json=rost | {"namn": "Annan Person", "nytt": "ja", "felet_i": "inlasningen"}
+                    ).status_code == 404
+    # En ny version av en publicerad rättelse räknas inte, men bara en ny version åt gången.
+    logga_in(api, "utgivare")
+    assert api.post(f"/api/rattelser/{r['id']}/publicering").status_code == 200
+    logga_in(api, "redaktor")
+    ny = api.post(f"/api/rattelser/{r['id']}/versioner", json={"nytt": "ja", "motivering": "Fel."})
+    assert ny.status_code == 201, ny.text
+    svar = api.post("/api/rattelser", json=rost | {"nytt": "franvarande", "felet_i": "protokollet"})
+    assert (svar.status_code, svar.json()["detail"]) == (409, f"Det finns redan ett utkast av uppgiften: ja (rättelse {ny.json()['id']})")
