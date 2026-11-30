@@ -427,7 +427,7 @@ Att en utgivare tar bort en publicerad uppgift från visning, med en motivering,
 _Avoid_: Avpublicera, dra tillbaka (som begrepp)
 
 **Kassera**:
-Att en utgivare tar bort ett utkast eller en granskad uppgift ur flödet, med en motivering, till exempel därför att den är en dubblett. Uppgiften publiceras aldrig, men finns kvar i redaktionens historik med motivering, vem och när. Det är inget godkännande, så utgivaren får kassera sin egen registrering. Det gäller fastställd partitillhörighet, rättelser, redaktionens uppgifter om kön och födelseår och budgetförslag. En kasserad inläsning ger ingen notis till läsaren, och nästa inläsning av filen skapar ett nytt utkast. Statusen är *återkallad*, som för en återkallad uppgift.
+Att en utgivare tar bort ett utkast eller en granskad uppgift ur flödet, med en motivering, till exempel därför att den är en dubblett. Uppgiften publiceras aldrig, men finns kvar i redaktionens historik med motivering, vem och när. Det är inget godkännande, så utgivaren får kassera sin egen registrering. Det gäller fastställd partitillhörighet, rättelser, redaktionens uppgifter om kön och födelseår, budgetförslag, uppföljningar av budget och utfall och planförutsättningar. En kasserad inläsning ger ingen notis till läsaren, och nästa inläsning av filen skapar ett nytt utkast. Statusen är *återkallad*, som för en återkallad uppgift.
 _Avoid_: Radera, ta bort (om en granskad uppgift)
 
 **Ändrad efter publicering**:

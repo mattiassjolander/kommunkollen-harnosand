@@ -100,7 +100,23 @@ class Votering:
             return re.sub(r"\s+", "", s).casefold()
 
         res = re.sub(r"\s+", "", self.resultat).casefold()
-        ja, nej = karna(self.ja_forslag) in res, karna(self.nej_forslag) in res
+
+        def traff(forslag: str) -> str | None:
+            # "kommunstyrelsens förslag att avslå motionen": konstaterandet kan nämna bara beslutet
+            # ("beslutat att avslå motionen").
+            varianter = [karna(forslag)]
+            if m := re.search(r"\bförslag\s+(att\s+.+)$", forslag, re.I):
+                varianter.append(karna(m[1]))
+            return max((k for k in varianter if k and k in res), key=len, default=None)
+
+        ja, nej = traff(self.ja_forslag), traff(self.nej_forslag)
+        if ja and nej and ja != nej:
+            # "avslå motionen" innehåller "motionen" (nej = "att bifalla motionen"): den längre träffen
+            # är den som konstaterandet anger.
+            if nej in ja:
+                nej = None
+            elif ja in nej:
+                ja = None
         return "ja" if ja and not nej else "nej" if nej and not ja else None
 
 
@@ -1514,11 +1530,13 @@ def _utfall(text: str) -> Votering:
 
 
 def _tabellhuvud(s: str) -> bool:
-    return bool(re.match(_KOLUMNHUVUD, s) or re.match(r"#\s+Namn och parti\s+Röst$", s)
+    return bool(re.match(_KOLUMNHUVUD, s) or _NUMRERAT_HUVUD.fullmatch(s)
                 or _NAMNKOLUMN_HUVUD.fullmatch(s) or _NAMN_ROST_HUVUD.fullmatch(s))
 
 
 _NAMN_ROST_HUVUD = re.compile(r"Namn\s+Röst")
+# "#  Namn och parti  Röst". KF 2026-11-23 har ingen rubrik över rösterna: "#  Namn och parti".
+_NUMRERAT_HUVUD = re.compile(r"#\s+Namn och parti(?:\s+Röst)?")
 _KOLUMNHUVUD = r"Ledamot\b.*\bParti?\b"  # "Part" med "i" på nästa rad
 _NAMNKOLUMN_HUVUD = re.compile(r"Ledamot/tjänstgörande ersättare(?:\s*§\s*(\d+))?\s+Ja\s+Nej\b.*")
 
@@ -1540,7 +1558,7 @@ def _rosttabeller(rader: list[str]) -> list[tuple[int | None, list[Rost]]]:
         elif _NAMNKOLUMN_HUVUD.fullmatch(s):
             roster, i = _namnkolumntabell(rader, i)
             tabeller.append((nr, roster))
-        elif re.match(r"#\s+Namn och parti\s+Röst$", s):
+        elif _NUMRERAT_HUVUD.fullmatch(s):
             roster, i = _numrerad_tabell(rader, i + 1)
             tabeller.append((nr, roster))
         elif _NAMN_ROST_HUVUD.fullmatch(s):
@@ -1892,13 +1910,19 @@ _NAMN_OCH_PARTI = re.compile(
 
 
 def _numrerad_tabell(rader: list[str], i: int) -> tuple[list[Rost], int]:
-    """Numrerad lista med "Namn och parti" och "Röst", där en ersättare står som "X ersatt av Y"."""
+    """Numrerad lista med "Namn och parti" och rösten (rubriken "Röst" kan saknas), där en ersättare står som "X ersatt av Y"."""
     roster: list[Rost] = []
     while i < len(rader):
         s = " ".join(rader[i].split())
         m = _NUMRERAD_RAD.fullmatch(s)
         n = _NAMN_OCH_PARTI.fullmatch(m["np"]) if m else None
         if not n:
+            # Organets namn överst på nästa sida kan stå kvar mitt i listan ("Kommunfullmäktige"),
+            # när sidan inte känns igen som en sida med sidhuvud. Listan fortsätter med nästa nummer.
+            nasta = _NUMRERAD_RAD.fullmatch(" ".join(rader[i + 1].split())) if roster and i + 1 < len(rader) else None
+            if nasta and len(s.split()) <= 3 and not re.search(r"\d", s):
+                i += 1
+                continue
             break
         rost = _ROSTORD[m["rost"].lower()]
         parti = n["parti"] or None

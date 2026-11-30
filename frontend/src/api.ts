@@ -1635,6 +1635,9 @@ export const hamtaTidigarePlan = (id: number) =>
 /** En utgivare återkallar publicerade planförutsättningar direkt, med motivering (#76). */
 export const aterkallaPlanforutsattningar = (id: number, motivering: string) =>
   skrivRattelse(`/api/planforutsattningar/${id}/aterkallelse`, 'POST', { motivering }) as unknown as Promise<Planutkast>
+/** En utgivare kasserar ett utkast eller granskade planförutsättningar som inte ska publiceras (#208). */
+export const kasseraPlanforutsattningar = (id: number, motivering: string) =>
+  skrivRattelse(`/api/planforutsattningar/${id}/kassering`, 'POST', { motivering }) as unknown as Promise<Planutkast>
 
 // Sammanträdesplaner (#68): organens planer så som webbsidan visar dem, och skillnaderna mot besluten i
 // protokollen. Bara för redaktionen.
@@ -2011,12 +2014,15 @@ export interface Uppfoljning {
   andring: { motivering: string; tidigare: number; publicerad: string | null } | null
   aterkallad?: boolean
 }
-export interface Uppfoljningsutkast extends Uppfoljning {
+export interface Uppfoljningsutkast extends Omit<Uppfoljning, 'aterkallad'> {
   redaktorer: string[]
   granskad_av: string | null
   publicerad_av: string | null
   andrad: string
   aterkallelse: string | null
+  aterkallad_av: string | null
+  /** När den återkallades eller kasserades. En kasserad uppföljning har aldrig publicerats. */
+  aterkallad: string | null
 }
 
 export const hamtaUppfoljningsar = () => hamta<{ budgetar: number; publicerad: boolean }[]>('/api/budget-och-utfall')
@@ -2036,6 +2042,9 @@ export const publiceraUppfoljning = (id: number) =>
   skrivRattelse(`/api/uppfoljning/${id}/publicering`, 'POST') as unknown as Promise<Uppfoljningsutkast>
 export const aterkallaUppfoljning = (id: number, motivering: string) =>
   skrivRattelse(`/api/uppfoljning/${id}/aterkallelse`, 'POST', { motivering }) as unknown as Promise<Uppfoljningsutkast>
+/** En utgivare kasserar ett utkast eller en granskad uppföljning som inte ska publiceras, till exempel fel fil (#207). */
+export const kasseraUppfoljning = (id: number, motivering: string) =>
+  skrivRattelse(`/api/uppfoljning/${id}/kassering`, 'POST', { motivering }) as unknown as Promise<Uppfoljningsutkast>
 
 // Sammansättning: kön och ålder bland kandidater, valda och tjänstgörande (#65)
 
