@@ -1,6 +1,6 @@
-"""Kassera en väntande inläsning av budgetförslag (#206).
+"""Kassera en väntande inläsning av budgetförslag (#206) och uppföljningar (#207).
 
-Ett utkast eller ett granskat förslag som inte ska publiceras, till exempel fel fil, kasseras av en utgivare med
+Ett utkast eller en granskad inläsning som inte ska publiceras, till exempel fel fil, kasseras av en utgivare med
 motivering. Det blir återkallat men har aldrig publicerats: läsaren ser det inte och ingen notis, redaktionen ser
 det i historiken, och nästa inläsning av filen skapar ett nytt utkast.
 """
@@ -123,3 +123,68 @@ def test_utgivaren_kasserar_sin_egen_inlasning(api, database_url, monkeypatch, c
     l = vantande(api, "L")
     logga_in(api, "utgivare")
     assert kassera(api, l["id"]).json()["status"] == "aterkallad"
+
+
+def uppfoljningen(api, status: str = "utkast") -> dict:
+    logga_in(api, "redaktor")
+    [u] = api.get(f"/api/uppfoljning?status={status}").json()
+    return u
+
+
+def test_en_utgivare_kasserar_en_uppfoljning(api, database_url, monkeypatch, capsys):
+    """#207: en uppföljning som väntar går att få bort, och läsaren ser varken den eller någon notis."""
+    las_in(database_url, monkeypatch, capsys)
+    publicera_alla(api)  # förslagen och planförutsättningarna, inte uppföljningen
+    u = uppfoljningen(api)
+    assert api.post(f"/api/uppfoljning/{u['id']}/kassering", json={"motivering": MOTIVERING}).status_code == 403
+    logga_in(api, "utgivare")
+    assert api.post(f"/api/uppfoljning/{u['id']}/granskning").status_code == 200
+    svar = api.post(f"/api/uppfoljning/{u['id']}/kassering", json={})
+    assert (svar.status_code, svar.json()["detail"]) == (422, "Ange varför uppföljningen kasseras")
+    svar = api.post(f"/api/uppfoljning/{u['id']}/kassering", json={"motivering": MOTIVERING})
+    assert svar.status_code == 200, svar.text
+    k = svar.json()
+    assert (k["status"], k["aterkallelse"], k["aterkallad_av"], k["publicerad"]) == (
+        "aterkallad", MOTIVERING, "test-utgivare@kommunkollen.test", None)
+    svar = api.post(f"/api/uppfoljning/{u['id']}/kassering", json={"motivering": MOTIVERING})
+    assert (svar.status_code, svar.json()["detail"]) == (
+        409, "Bara ett utkast eller en granskad uppföljning kan kasseras, den här är aterkallad")
+    assert api.post(f"/api/uppfoljning/{u['id']}/publicering").status_code == 409
+
+    # Redaktionen ser den i historiken. Läsaren ser inget år och ingen notis.
+    assert uppfoljningen(api, "aterkallad")["id"] == u["id"]
+    assert api.get("/api/uppfoljning?status=utkast").json() == []
+    logga_in(api, None)
+    assert api.get("/api/budget-och-utfall").json() == []
+    assert api.get("/api/budget-och-utfall/2027").status_code == 404
+
+    # Nästa inläsning av filen skapar ett nytt utkast, som inte är märkt som ändrat efter publicering.
+    assert "1 uppföljningar: 1 nya utkast" in las_in(database_url, monkeypatch, capsys)
+    ny = uppfoljningen(api)
+    assert ny["id"] != u["id"] and ny["andring"] is None
+
+
+def test_en_kasserad_ny_uppfoljning_lamnar_den_publicerade_kvar(api, database_url, monkeypatch, capsys, tmp_path):
+    las_in(database_url, monkeypatch, capsys)
+    publicera_alla(api)
+    u = uppfoljningen(api)
+    logga_in(api, "utgivare")
+    assert api.post(f"/api/uppfoljning/{u['id']}/granskning").status_code == 200
+    assert api.post(f"/api/uppfoljning/{u['id']}/publicering").status_code == 200
+
+    mapp = tmp_path / "budgetforslag"
+    shutil.copytree(FIXTURER, mapp)
+    fil = mapp / "2027" / "uppfoljning.json"
+    d = json.loads(fil.read_text(encoding="utf-8"))
+    d["resultat"]["utfall"]["mnkr"] = 38.4
+    fil.write_text(json.dumps(d), encoding="utf-8")
+    las_in(database_url, monkeypatch, capsys, mapp)
+    ny = uppfoljningen(api)
+    logga_in(api, "utgivare")
+    assert api.post(f"/api/uppfoljning/{ny['id']}/kassering", json={"motivering": MOTIVERING}).status_code == 200
+
+    # Den publicerade gäller som förut, utan notis.
+    logga_in(api, None)
+    assert api.get("/api/budget-och-utfall").json() == [{"budgetar": 2027, "publicerad": True}]
+    j = api.get("/api/budget-och-utfall/2027").json()
+    assert (j["id"], j["aterkallad"]) == (u["id"], False)
