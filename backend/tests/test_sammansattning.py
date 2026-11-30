@@ -329,3 +329,81 @@ def test_redaktionens_uppgift_med_kalla_och_granskning(api):
                     json={"motivering": "Fel person"}).json()["status"] == "aterkallad"
     assert statistik(api, 2022)["tjanstgorande"]["totalt"] == fore
 
+
+
+def _utan_uppgift(api) -> dict:
+    return next(p for p in api.get("/api/sammansattning/personer").json() if p["kalla"] is None and not p["kopplingar"]
+                and not p["vantande_uppgifter"])
+
+
+def test_en_utgivare_kasserar_en_vantande_personuppgift(api):
+    """#205: en uppgift som väntar på granskning går att få bort, och historiken finns kvar."""
+    logga_in(api, "redaktor")
+    personer = [p for p in api.get("/api/sammansattning/personer").json() if p["kalla"] is None and not p["kopplingar"]]
+    forsta, andra = personer[0], personer[1]
+    ny = {"kon": "M", "fodelsear": 1960, "kalla": "Kommunens presentation, sida 4"}
+    utkast = api.post("/api/sammansattning/uppgifter", json=ny | {"ledamot_id": forsta["id"]}).json()
+    granskad = api.post("/api/sammansattning/uppgifter", json=ny | {"ledamot_id": andra["id"]}).json()
+    logga_in(api, "utgivare")
+    assert api.post(f"/api/sammansattning/uppgifter/{granskad['id']}/granskning").status_code == 200
+
+    # Redaktören kan inte kassera, och en motivering krävs.
+    logga_in(api, "redaktor")
+    assert api.post(f"/api/sammansattning/uppgifter/{utkast['id']}/kassering",
+                    json={"motivering": "Dubblett."}).status_code == 403
+    logga_in(api, "utgivare")
+    svar = api.post(f"/api/sammansattning/uppgifter/{granskad['id']}/kassering", json={"motivering": ""})
+    assert (svar.status_code, svar.json()["detail"]) == (422, "Ange varför uppgiften kasseras")
+    assert api.post("/api/sammansattning/uppgifter/999999/kassering", json={"motivering": "x"}).status_code == 404
+
+    for u in (utkast, granskad):
+        svar = api.post(f"/api/sammansattning/uppgifter/{u['id']}/kassering", json={"motivering": "Fel person."})
+        assert svar.status_code == 200, svar.text
+        k = svar.json()
+        assert (k["status"], k["aterkallelse"], k["aterkallad_av"]) == ("aterkallad", "Fel person.",
+                                                                        "test-utgivare@kommunkollen.test")
+        assert k["aterkallad"] is not None and k["publicerad"] is None
+    svar = api.post(f"/api/sammansattning/uppgifter/{granskad['id']}/kassering", json={"motivering": "x"})
+    assert (svar.status_code, svar.json()["detail"]) == (
+        409, "Bara ett utkast eller en granskad uppgift kan kasseras, den här är aterkallad")
+    assert api.post(f"/api/sammansattning/uppgifter/{granskad['id']}/publicering").status_code == 409
+
+    # Uppgifterna finns kvar som historik men väntar inte, och personerna saknar fortfarande uppgift.
+    status = {u["id"]: u["status"] for u in api.get("/api/sammansattning/uppgifter").json()}
+    assert (status[utkast["id"]], status[granskad["id"]]) == ("aterkallad", "aterkallad")
+    assert not api.get("/api/sammansattning/uppgifter?status=granskad").json()
+    p = next(p for p in api.get("/api/sammansattning/personer").json() if p["id"] == andra["id"])
+    assert (p["kon"], p["kalla"], p["vantande_uppgifter"]) == (None, None, [])
+    # En kasserad uppgift hindrar inte en ny.
+    logga_in(api, "redaktor")
+    assert api.post("/api/sammansattning/uppgifter", json=ny | {"ledamot_id": andra["id"]}).status_code == 201
+
+
+def test_utgivaren_kasserar_sin_egen_personuppgift(api):
+    """Att kassera är inget godkännande. Redaktören kan fortfarande ta bort sitt utkast."""
+    logga_in(api, "redaktor+utgivare")
+    person = _utan_uppgift(api)
+    ny = {"ledamot_id": person["id"], "kon": "K", "kalla": "Kommunens presentation, sida 4"}
+    egen = api.post("/api/sammansattning/uppgifter", json=ny).json()
+    svar = api.post(f"/api/sammansattning/uppgifter/{egen['id']}/kassering", json={"motivering": "Fel källa."})
+    assert svar.json()["status"] == "aterkallad"
+    logga_in(api, "redaktor")
+    utkast = api.post("/api/sammansattning/uppgifter", json=ny).json()
+    assert api.delete(f"/api/sammansattning/uppgifter/{utkast['id']}").status_code == 204
+
+
+def test_en_ny_uppgift_for_en_person_med_en_vantande_avvisas(api):
+    """#205: samma uppgift kan inte registreras två gånger medan den första väntar."""
+    logga_in(api, "redaktor")
+    person = _utan_uppgift(api)
+    ny = {"ledamot_id": person["id"], "kon": "K", "fodelsear": 1970, "kalla": "Partiets kandidatlista, sida 2"}
+    u = api.post("/api/sammansattning/uppgifter", json=ny).json()
+    svar = api.post("/api/sammansattning/uppgifter", json=ny | {"kon": None})
+    assert (svar.status_code, svar.json()["detail"]) == (
+        409, f"Personen har redan ett utkast: kvinna, född 1970 (uppgift {u['id']})")
+    logga_in(api, "utgivare")
+    assert api.post(f"/api/sammansattning/uppgifter/{u['id']}/granskning").status_code == 200
+    logga_in(api, "redaktor")
+    svar = api.post("/api/sammansattning/uppgifter", json=ny | {"fodelsear": None})
+    assert (svar.status_code, svar.json()["detail"]) == (
+        409, f"Personen har redan en granskad uppgift: kvinna, född 1970 (uppgift {u['id']})")
