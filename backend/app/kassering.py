@@ -19,11 +19,24 @@ from psycopg import sql
 VANTANDE = ("utkast", "granskad")
 
 
+def aterkallad(alias: str = "") -> str:
+    """SQL-villkor för en återkallad uppgift som var publicerad, till skillnad från en kasserad. Läsarens notis om
+    att en uppgift är tillbakadragen, och en ny version av den, gäller bara det som var publicerat (#206–#208)."""
+    a = f"{alias}." if alias else ""
+    return f"({a}status = 'aterkallad' AND {a}publicerad IS NOT NULL)"
+
+
+def kasserad(rad: dict) -> bool:
+    return rad["status"] == "aterkallad" and rad["publicerad"] is None
+
+
 def kassera(conn: psycopg.Connection, tabell: str, rad: dict, data: dict, utgivare: str, *, vad: str,
-            uppgiften: str, konflikt: type[Exception], ogiltig: type[Exception], nu: datetime | None = None) -> None:
-    """Kasserar rad (hämtad med FOR UPDATE) i tabell. vad är "en granskad rättelse" och uppgiften "rättelsen"."""
+            uppgiften: str, konflikt: type[Exception], ogiltig: type[Exception], nu: datetime | None = None,
+            den_har: str = "den här") -> None:
+    """Kasserar rad (hämtad med FOR UPDATE) i tabell. vad är "en granskad rättelse", uppgiften "rättelsen" och
+    den_har "det här" för ett förslag."""
     if rad["status"] not in VANTANDE:
-        raise konflikt(f"Bara ett utkast eller {vad} kan kasseras, den här är {rad['status']}")
+        raise konflikt(f"Bara ett utkast eller {vad} kan kasseras, {den_har} är {rad['status']}")
     motivering = (data.get("motivering") or "").strip()
     if not motivering:
         raise ogiltig(f"Ange varför {uppgiften} kasseras")

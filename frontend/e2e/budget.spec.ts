@@ -581,3 +581,42 @@ test('läsaren jämför budget och utfall per nämnd (#83)', async ({ page }) =>
   await expect(page.getByTestId('namndtabell').locator('tr[data-orsak="Kommunstyrelsen"]')).toHaveCount(0)
   await expect(page.getByTestId('allmanna-orsaker')).toContainText('återfinns i respektive nämndsrapport')
 })
+
+// Söm 2 (#206): en granskad inläsning som inte ska publiceras kasseras av en utgivare med motivering. Här är det en
+// ny version av Liberalernas publicerade förslag. Den syns under Återkallade och kasserade, men läsaren ser varken
+// den eller någon notis, och det publicerade förslaget gäller som förut.
+test('en utgivare kasserar ett granskat budgetförslag (#206)', async ({ page, request }) => {
+  const api = `http://127.0.0.1:${API_PORT}`
+  await request.post(`${api}/api/auth/test/redaktor`)
+  const publicerade = await (await request.get(`${api}/api/budgetforslag?status=publicerad`)).json()
+  const l = publicerade.find((f: { nyckel: string; budgetar: number }) => f.nyckel === 'L' && f.budgetar === 2027)
+  const ny = await request.post(`${api}/api/budgetforslag/${l.id}/versioner`, { data: { motivering: 'Prov.' } })
+  expect(ny.status()).toBe(201)
+  const id = (await ny.json()).id
+  await request.post(`${api}/api/auth/test/utgivare`)
+  expect((await request.post(`${api}/api/budgetforslag/${id}/granskning`)).ok()).toBeTruthy()
+
+  await page.request.post('/api/auth/test/utgivare')
+  await page.goto('/redaktion/budgetutkast')
+  const granskad = page.locator('[data-testid="budgetutkast"][data-nyckel="L"]')
+  await expect(granskad.getByTestId('publicera')).toBeVisible()
+  await granskad.getByTestId('kassera').click()
+  // Motiveringen krävs.
+  await granskad.getByTestId('spara-kassering').click()
+  await expect(granskad.getByTestId('kassera-formular')).toBeVisible()
+  await granskad.getByTestId('kassera-motivering').fill('Fel fil inläst.')
+  await granskad.getByTestId('spara-kassering').click()
+
+  await expect(granskad).toHaveCount(0)
+  const kasserad = page.locator('[data-testid="aterkallad"][data-nyckel="L"][data-kasserad]').first()
+  await expect(kasserad).toContainText('Kasserad')
+  await expect(kasserad.getByTestId('aterkallelse')).toHaveText('Fel fil inläst.')
+  await expect(kasserad).toContainText('test-utgivare@kommunkollen.test')
+  await expect(kasserad.getByTestId('ny-version')).toHaveCount(0)
+
+  // Läsaren ser det publicerade förslaget som förut, utan notis.
+  await page.request.post('/api/auth/logga-ut')
+  const budget = await (await page.request.get('/api/budget/2027')).json()
+  expect(budget.forslag.find((f: { nyckel: string }) => f.nyckel === 'L').id).toBe(l.id)
+  expect(budget.aterkallat.forslag).toEqual([])
+})
