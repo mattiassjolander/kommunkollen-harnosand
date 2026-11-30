@@ -1,0 +1,11 @@
+# Säkerhetskopia av Kommunkollens databas (#220). Startas av kommunkollen-backup.timer.
+# Installation och återläsning: docs/drift.md, avsnittet Säkerhetskopiering.
+[Unit]
+Description=Kommunkollen: säkerhetskopia av databasen
+Wants=network-online.target docker.service
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+Environment=KOMMUNKOLLEN_KATALOG=/opt/kommunkollen
+ExecStart=/usr/local/bin/kommunkollen-backup

@@ -33,7 +33,8 @@ def kallor():
 
 @pytest.fixture
 def api(database_url, google) -> TestClient:
-    klient = TestClient(skapa_app(database_url, google, kallor=kallor()))
+    # Öppen läsning: flödena går att hämta utan inloggning. Stängd läsning testas längst ner.
+    klient = TestClient(skapa_app(database_url, google, kallor=kallor(), anonym_lasning=True))
     kor(klient)
     assert klient.post("/api/auth/logga-ut").status_code in (200, 204)
     return klient
@@ -53,8 +54,8 @@ def handelse(cal: Calendar, datum: str, tid: str | None = None):
     return traffar[0]
 
 
-def test_floden_per_organ_och_gemensamt_ar_oppna_och_giltiga(api):
-    # Ingen inloggning: kalenderappar kan inte logga in.
+def test_floden_per_organ_och_gemensamt_ar_oppna_och_giltiga_med_anonym_lasning(api):
+    # Ingen inloggning: kalenderappar kan inte logga in. Gäller bara med ANONYM_LASNING.
     kf = kalenderfil(api, "/kalender/kommunfullmaktige.ics")
     assert str(kf["VERSION"]) == "2.0" and kf["PRODID"]
     assert str(kf["X-WR-CALNAME"]) == "Kommunfullmäktige – sammanträden"
@@ -118,7 +119,7 @@ def test_andrad_tid_behaller_uid_och_ger_ny_dtstart_och_sequence(database_url, g
     andrad = MedAndradSida("KF", [("<p>December</p></td><td>14</td><td>13.15</td>",
                                    "<p>December</p></td><td>14</td><td>OBS tiden: 09.00</td>")])
     api2 = TestClient(skapa_app(database_url, google, kallor=[Sammantradesplaner(anrop_per_sekund=None)],
-                                transport=andrad))
+                                transport=andrad, anonym_lasning=True))
     kor(api2)
     efter = handelse(kalenderfil(api2, "/kalender/kommunfullmaktige.ics"), "2026-12-14")
     assert str(efter["UID"]) == str(fore["UID"])
@@ -162,3 +163,16 @@ def test_textvarden_escapas_och_langa_rader_viks():
     for del_ in vikt.split("\r\n"):
         assert len(del_.encode("utf-8")) <= 75
     assert vikt.replace("\r\n ", "") == rad
+
+
+def test_floden_kraver_inloggning_nar_lasningen_ar_stangd(database_url, google, api):
+    """Med ANONYM_LASNING=false är flödena och ics-filerna stängda som allt annat läsande (#220)."""
+    stangd = TestClient(skapa_app(database_url, google, kallor=kallor()))
+    id_ = api.get("/api/kalender").json()["handelser"][0]["id"]
+    for adress in ("/kalender/alla.ics", "/kalender/kommunfullmaktige.ics", f"/kalender/sammantraden/{id_}.ics"):
+        assert stangd.get(adress).status_code == 401, adress
+
+    # En inloggad läsare kan ladda ner ett sammanträde som .ics-fil.
+    assert stangd.post("/api/auth/test/lasare").status_code == 200
+    assert stangd.get(f"/kalender/sammantraden/{id_}.ics").status_code == 200
+    assert stangd.get("/kalender/alla.ics").status_code == 200

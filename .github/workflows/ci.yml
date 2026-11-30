@@ -90,9 +90,115 @@ jobs:
           name: playwright-report
           path: frontend/test-results
 
+  nginx:
+    name: nginx – noindex och robots.txt
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Bygg frontend-imagen
+        run: docker build -t kommunkollen-frontend:ci frontend
+      # nginx.conf är en mall som fylls i med ANONYM_LASNING när containern startar (#220).
+      # backend finns inte här, så namnet pekar på containern själv för att nginx ska starta.
+      - name: Stängd läsning ger noindex och Disallow
+        run: |
+          docker run -d --name stangd --add-host backend:127.0.0.1 -p 8081:80 -e ANONYM_LASNING=false kommunkollen-frontend:ci
+          curl -fsS --retry 20 --retry-all-errors --retry-delay 1 -o /dev/null http://127.0.0.1:8081/
+          for sokvag in / /robots.txt /politik/kalender; do
+            h=$(curl -fsS -D - -o /dev/null "http://127.0.0.1:8081$sokvag")
+            grep -qi '^x-robots-tag: noindex, nofollow' <<<"$h" || { echo "::error::X-Robots-Tag saknas på $sokvag"; exit 1; }
+          done
+          h=$(curl -fsS -D - -o /dev/null http://127.0.0.1:8081/robots.txt)
+          grep -qi '^content-type: text/plain' <<<"$h"
+          robots=$(curl -fsS http://127.0.0.1:8081/robots.txt)
+          echo "$robots"
+          grep -qx 'Disallow: /' <<<"$robots"
+          h=$(curl -fsS -D - -o /dev/null http://127.0.0.1:8081/)
+          grep -qi '^content-security-policy:' <<<"$h"
+      - name: Utan värde är läsningen stängd
+        run: |
+          docker run -d --name standard --add-host backend:127.0.0.1 -p 8082:80 kommunkollen-frontend:ci
+          curl -fsS --retry 20 --retry-all-errors --retry-delay 1 -o /dev/null http://127.0.0.1:8082/
+          h=$(curl -fsS -D - -o /dev/null http://127.0.0.1:8082/)
+          grep -qi '^x-robots-tag: noindex, nofollow' <<<"$h"
+      - name: Öppen läsning ger ingen X-Robots-Tag
+        run: |
+          docker run -d --name oppen --add-host backend:127.0.0.1 -p 8083:80 -e ANONYM_LASNING=true kommunkollen-frontend:ci
+          curl -fsS --retry 20 --retry-all-errors --retry-delay 1 -o /dev/null http://127.0.0.1:8083/
+          h=$(curl -fsS -D - -o /dev/null http://127.0.0.1:8083/)
+          if grep -qi '^x-robots-tag:' <<<"$h"; then echo "::error::X-Robots-Tag skickas fast läsningen är öppen"; exit 1; fi
+          robots=$(curl -fsS http://127.0.0.1:8083/robots.txt)
+          grep -qx 'Allow: /' <<<"$robots"
+          # Bara ANONYM_LASNING byts i mallen: nginx egna variabler finns kvar.
+          docker exec oppen grep -q 'proxy_set_header Host \$http_host;' /etc/nginx/conf.d/default.conf
+      - name: nginx-loggar vid fel
+        if: failure()
+        run: for c in stangd standard oppen; do docker logs "$c" 2>&1 | tail -20 || true; done
+
+  backup:
+    name: Säkerhetskopia och återläsning
+    runs-on: ubuntu-latest
+    # Skripten i deploy/backup mot compose-filens db-tjänst, som på servern (#220).
+    env:
+      KOMMUNKOLLEN_KATALOG: ${{ github.workspace }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Starta databasen med testdata
+        run: |
+          # AUTH_ANVANDARE med semikolon: skripten får inte köra .env som skript.
+          cat > .env <<'ENV'
+          POSTGRES_PASSWORD=ci
+          SESSION_SECRET=ci
+          DB_IMAGE=pgvector/pgvector:0.8.7-pg17
+          AUTH_ANVANDARE=a@example.test=redaktor; b@example.test=lasare
+          BACKUP_KATALOG=/tmp/kk/lokal
+          BACKUP_MAL="/tmp/kk/utanfor"
+          ENV
+          docker compose up -d --wait db
+          docker compose exec -T db psql -U kommunkollen -d kommunkollen -v ON_ERROR_STOP=1 <<'SQL'
+          create extension vector;
+          create table prov (id int primary key, namn text, v vector(3));
+          insert into prov select i, 'rad ' || i, '[1,2,3]' from generate_series(1, 500) i;
+          SQL
+          # Gamla dumpar: den från 20 dagar sedan ska tas bort, den från 13 dagar sedan ska vara kvar.
+          mkdir -p /tmp/kk/lokal /tmp/kk/utanfor
+          for d in "20 days ago" "13 days ago"; do
+            touch "/tmp/kk/lokal/kommunkollen-$(date -d "$d" +%F).dump" "/tmp/kk/utanfor/kommunkollen-$(date -d "$d" +%F).dump"
+          done
+      - name: Säkerhetskopia
+        run: |
+          deploy/backup/kommunkollen-backup.sh
+          idag=kommunkollen-$(date +%F).dump
+          gammal=kommunkollen-$(date -d "20 days ago" +%F).dump
+          kvar=kommunkollen-$(date -d "13 days ago" +%F).dump
+          for k in /tmp/kk/lokal /tmp/kk/utanfor; do
+            ls -l "$k"
+            test -s "$k/$idag"
+            test ! -e "$k/$gammal"
+            test -e "$k/$kvar"
+          done
+          cmp /tmp/kk/lokal/$idag /tmp/kk/utanfor/$idag
+      - name: Provåterläsning
+        run: |
+          ut=$(deploy/backup/kommunkollen-aterlas.sh --prov)
+          echo "$ut"
+          grep -q 'Inläst: 1 tabeller, 500 rader' <<<"$ut"
+          # Provdatabasen tas bort efteråt.
+          test -z "$(docker compose exec -T db psql -U kommunkollen -d kommunkollen -Atc "select 1 from pg_database where datname = 'kommunkollen_prov'")"
+      - name: Återläsning ersätter databasen
+        run: |
+          docker compose exec -T db psql -U kommunkollen -d kommunkollen -c "delete from prov where id > 10"
+          deploy/backup/kommunkollen-aterlas.sh --utfor "/tmp/kk/utanfor/kommunkollen-$(date +%F).dump"
+          test "$(docker compose exec -T db psql -U kommunkollen -d kommunkollen -Atc 'select count(*) from prov')" = 500
+          test "$(docker compose exec -T db psql -U kommunkollen -d kommunkollen -Atc "select v::text from prov where id = 1")" = "[1,2,3]"
+          ls /tmp/kk/lokal/fore-aterlasning-*.dump
+      - name: Utan BACKUP_MAL misslyckas säkerhetskopian
+        run: |
+          sed -i '/^BACKUP_MAL=/d' .env
+          if deploy/backup/kommunkollen-backup.sh; then echo "::error::Lyckades utan BACKUP_MAL"; exit 1; fi
+
   images:
     name: Bygg och publicera images
-    needs: [backend, frontend]
+    needs: [backend, frontend, nginx, backup]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:

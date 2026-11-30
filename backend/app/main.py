@@ -480,8 +480,9 @@ def create_app(
                 "handelser": kalender.handelser(conn, organ),
             }
 
-    # Kalenderflödena är alltid öppna utan inloggning, eftersom kalenderappar inte kan logga in.
-    @app.get("/kalender/{flode}.ics", response_class=Response)
+    # Kalenderflödena följer läsningen: öppna med ANONYM_LASNING, annars bara för inloggade (#220).
+    # Kalenderappar kan inte logga in, så appen döljer prenumerationen medan läsningen är stängd.
+    @app.get("/kalender/{flode}.ics", response_class=Response, dependencies=[Depends(krav_roll("lasare"))])
     def kalenderflode(flode: str, request: Request) -> Response:
         organ = kalender.organ_for_slug(flode)
         if organ is None:
@@ -491,7 +492,8 @@ def create_app(
         return Response(innehall, media_type="text/calendar; charset=utf-8",
                         headers={"Content-Disposition": f'inline; filename="{flode}.ics"'})
 
-    @app.get("/kalender/sammantraden/{sammantrade_id}.ics", response_class=Response)
+    @app.get("/kalender/sammantraden/{sammantrade_id}.ics", response_class=Response,
+             dependencies=[Depends(krav_roll("lasare"))])
     def kalenderhandelse(sammantrade_id: int, request: Request) -> Response:
         with db.connect(database_url) as conn:
             handelser = kalender.handelser(conn, sammantrade_id=sammantrade_id)
