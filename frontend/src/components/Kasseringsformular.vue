@@ -20,7 +20,8 @@ const versal = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
       <textarea v-model="motivering" rows="2" required data-testid="kassera-motivering" />
     </label>
     <p class="hjalp">
-      {{ versal(props.uppgiften) }} publiceras inte. Den finns kvar under {{ props.historik }}, med motiveringen.
+      {{ versal(props.uppgiften) }} publiceras inte. Det kasserade finns kvar under {{ props.historik }}, med
+      motiveringen.
     </p>
     <div class="knappar">
       <button type="submit" class="knapp primar" :disabled="props.arbetar" data-testid="spara-kassering">

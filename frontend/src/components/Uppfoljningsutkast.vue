@@ -169,6 +169,7 @@ async function steg(u: Uppfoljningsutkast, gor: () => Promise<Uppfoljningsutkast
         <Kasseringsformular
           v-if="kasseras === u.id"
           uppgiften="uppföljningen"
+          historik="Återkallad och kasserad budget och utfall"
           @kassera="(m) => steg(u, () => kasseraUppfoljning(u.id, m), 'Kasserat.')"
           @avbryt="kasseras = null"
         />
