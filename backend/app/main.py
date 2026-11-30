@@ -602,6 +602,11 @@ def create_app(
         """Återkalla en publicerad rättelse direkt: {motivering}. Tolkningen gäller igen."""
         return _rattelse(rattelser.aterkalla, rattelse_id, data, anv.epost)
 
+    @app.post("/api/rattelser/{rattelse_id}/kassering")
+    def kassera_rattelse(rattelse_id: int, data: dict, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
+        """Kasserar ett utkast eller en granskad rättelse (#204): {motivering}."""
+        return _rattelse(rattelser.kassera, rattelse_id, data, anv.epost)
+
     # Granskade protokoll (#176): en redaktör eller utgivare granskar hela protokollet. En person räcker.
 
     def _granskning(steg, *args):

@@ -30,6 +30,7 @@ from datetime import date, datetime, timezone
 
 import psycopg
 
+from . import kassering
 
 
 class Ogiltig(ValueError):
@@ -280,10 +281,9 @@ def kassera(conn: psycopg.Connection, period_id: int, data: dict, utgivare: str)
     """En utgivare kasserar ett utkast eller en granskad period som inte ska publiceras, till exempel en dubblett
     (#202). Perioden blir återkallad med motivering, vem och när, och finns kvar som historik. Att kassera är inget
     godkännande, så utgivaren får kassera sin egen registrering."""
-    t = _hamta(conn, period_id)
-    if t["status"] not in ("utkast", "granskad"):
-        raise Konflikt(f"Bara ett utkast eller en granskad period kan kasseras, den här är {t['status']}")
-    return _satt_aterkallad(conn, period_id, data, utgivare, "Ange varför perioden kasseras")
+    kassering.kassera(conn, "partitillhorighet", _hamta(conn, period_id), data, utgivare, vad="en granskad period",
+                      uppgiften="perioden", konflikt=Konflikt, ogiltig=Ogiltig)
+    return las(conn, period_id)
 
 
 def _satt_aterkallad(conn: psycopg.Connection, period_id: int, data: dict, utgivare: str, saknas: str) -> dict:
