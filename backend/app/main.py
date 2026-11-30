@@ -899,6 +899,11 @@ def create_app(
         """En utgivare återkallar publicerade planförutsättningar direkt, med motivering (#76)."""
         return _budget(planforutsattningar.aterkalla, pf_id, data, anv.epost, datetime.now(timezone.utc))
 
+    @app.post("/api/planforutsattningar/{pf_id}/kassering")
+    def kassera_planforutsattningar(pf_id: int, data: dict, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
+        """Kasserar ett utkast eller granskade planförutsättningar (#208): {motivering}."""
+        return _budget(planforutsattningar.kassera, pf_id, data, anv.epost, datetime.now(timezone.utc))
+
     @app.get("/api/motionarer/parti", dependencies=[Depends(krav_roll("redaktor", "utgivare"))])
     def motionarens_parti(person_id: int, sammantrade_id: int) -> dict:
         """Förslag på parti för en motionär vid sammanträdet där motionen väcktes (#78), med källa."""

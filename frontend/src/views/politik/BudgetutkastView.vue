@@ -9,7 +9,8 @@
 // fel (#76). Läsaren ser då en notis i stället, tills en rättad version har publicerats.
 // En publicerad eller återkallad version ändras genom en ny version: ett utkast med samma uppgifter och en
 // motivering, som rättas här (även planförutsättningarna) och publiceras som vanligt (#76, del 2).
-// En utgivare kan kassera ett utkast eller en granskad inläsning som inte ska publiceras, till exempel fel fil (#206).
+// En utgivare kan kassera ett utkast eller en granskad inläsning som inte ska publiceras, till exempel fel fil (#206,
+// #208).
 // Den har aldrig publicerats, så läsaren ser ingen notis. Den visas under Återkallade och kasserade.
 import { computed, inject, onMounted, reactive, ref, type Ref } from 'vue'
 import Uppfoljningsutkast from '../../components/Uppfoljningsutkast.vue'
@@ -28,6 +29,7 @@ import {
   hamtaBudgetutkast,
   hamtaPlanutkast,
   kasseraBudgetforslag,
+  kasseraPlanforutsattningar,
   publiceraBudgetforslag,
   publiceraPlanforutsattningar,
   type Budgetuppgifterin,
@@ -60,7 +62,7 @@ const aterForslag = ref<Budgetutkast[]>([])
 const aterkallas = ref<string | null>(null)
 const aterkallelse = ref('')
 const versioneras = ref<string | null>(null)
-// Den väntande inläsningen som kasseras, `f` och id.
+// Den väntande inläsningen som kasseras: `p` (planförutsättningar) eller `f` (förslag) och id.
 const kasseras = ref<string | null>(null)
 const versionsmotivering = ref('')
 // Planförutsättningarna som rättas i gränssnittet.
@@ -270,13 +272,15 @@ async function nyVersion(slag: 'p' | 'f', id: number) {
     meddelande[nyckel] = e instanceof Error ? e.message : String(e)
   }
 }
-async function kassera(slag: 'f', id: number, motivering: string) {
+async function kassera(slag: 'p' | 'f', id: number, motivering: string) {
   const nyckel = `${slag}${id}`
   meddelande[nyckel] = ''
   try {
-    await kasseraBudgetforslag(id, motivering)
+    if (slag === 'p') await kasseraPlanforutsattningar(id, motivering)
+    else await kasseraBudgetforslag(id, motivering)
     kasseras.value = null
-    if (oppen.value === id) oppen.value = null
+    if (slag === 'p' && oppenPlan.value === id) oppenPlan.value = null
+    if (slag === 'f' && oppen.value === id) oppen.value = null
     await ladda(false)
   } catch (e) {
     if (e instanceof EjInloggad) return utloggad()
@@ -438,8 +442,15 @@ const kontroller = (p: Planutkast, t: Plantabell) => p.kontroller.filter((k) => 
             <button v-if="arRedaktor && oppenPlan !== p.id" type="button" data-testid="ratta-plan" @click="oppnaPlan(p)">Rätta</button>
             <button v-if="arUtgivare && p.status === 'utkast'" type="button" :disabled="egen(p)" :title="egen(p) ? 'Du har läst in planförutsättningarna' : ''" data-testid="granska" @click="granskaPlan(p)">Granska</button>
             <button v-if="arUtgivare && p.status === 'granskad'" type="button" :disabled="egen(p)" data-testid="publicera" @click="publiceraPlan(p)">Publicera</button>
+            <button v-if="arUtgivare && kasseras !== `p${p.id}`" type="button" data-testid="kassera" @click="kasseras = `p${p.id}`">Kassera</button>
             <span v-if="meddelande[`p${p.id}`]" class="meddelande" role="status">{{ meddelande[`p${p.id}`] }}</span>
           </div>
+          <Kasseringsformular
+            v-if="kasseras === `p${p.id}`"
+            uppgiften="planförutsättningarna"
+            @kassera="(m) => kassera('p', p.id, m)"
+            @avbryt="kasseras = null"
+          />
         </li>
       </ul>
     </section>

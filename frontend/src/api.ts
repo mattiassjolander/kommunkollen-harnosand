@@ -1635,6 +1635,9 @@ export const hamtaTidigarePlan = (id: number) =>
 /** En utgivare återkallar publicerade planförutsättningar direkt, med motivering (#76). */
 export const aterkallaPlanforutsattningar = (id: number, motivering: string) =>
   skrivRattelse(`/api/planforutsattningar/${id}/aterkallelse`, 'POST', { motivering }) as unknown as Promise<Planutkast>
+/** En utgivare kasserar ett utkast eller granskade planförutsättningar som inte ska publiceras (#208). */
+export const kasseraPlanforutsattningar = (id: number, motivering: string) =>
+  skrivRattelse(`/api/planforutsattningar/${id}/kassering`, 'POST', { motivering }) as unknown as Promise<Planutkast>
 
 // Sammanträdesplaner (#68): organens planer så som webbsidan visar dem, och skillnaderna mot besluten i
 // protokollen. Bara för redaktionen.

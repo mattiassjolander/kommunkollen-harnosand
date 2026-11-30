@@ -689,3 +689,39 @@ test('en utgivare kasserar en granskad uppföljning (#207)', async ({ page, requ
   expect(efter.aterkallad).toBe(false)
   expect(efter.id).toBe(fore.id)
 })
+
+// Söm 2 (#208): en ny version av de publicerade planförutsättningarna granskas men ska inte publiceras. En utgivare
+// kasserar den med motivering. Den syns som historik, och läsaren ser de publicerade planförutsättningarna som förut.
+test('en utgivare kasserar granskade planförutsättningar (#208)', async ({ page, request }) => {
+  const api = `http://127.0.0.1:${API_PORT}`
+  const fore = (await (await request.get(`${api}/api/budget/2027`)).json()).planforutsattningar
+  await request.post(`${api}/api/auth/test/redaktor`)
+  const ny = await request.post(`${api}/api/planforutsattningar/${fore.id}/versioner`, { data: { motivering: 'Prov.' } })
+  expect(ny.status()).toBe(201)
+  const id = (await ny.json()).id
+  await request.post(`${api}/api/auth/test/utgivare`)
+  expect((await request.post(`${api}/api/planforutsattningar/${id}/granskning`)).ok()).toBeTruthy()
+
+  await page.request.post('/api/auth/test/utgivare')
+  await page.goto('/redaktion/budgetutkast')
+  const granskad = page.locator('[data-testid="planutkast"][data-budgetar="2027"]')
+  await expect(granskad.getByTestId('publicera')).toBeVisible()
+  await granskad.getByTestId('kassera').click()
+  // Motiveringen krävs.
+  await granskad.getByTestId('spara-kassering').click()
+  await expect(granskad.getByTestId('kassera-formular')).toBeVisible()
+  await granskad.getByTestId('kassera-motivering').fill('Fel version.')
+  await granskad.getByTestId('spara-kassering').click()
+
+  await expect(granskad).toHaveCount(0)
+  const kasserad = page.locator('[data-testid="aterkallad"][data-budgetar="2027"][data-kasserad]:not([data-nyckel])').first()
+  await expect(kasserad).toContainText('Kasserad')
+  await expect(kasserad.getByTestId('aterkallelse')).toHaveText('Fel version.')
+  await expect(kasserad.getByTestId('ny-version')).toHaveCount(0)
+
+  // Läsaren ser de publicerade planförutsättningarna som förut, utan notis.
+  await page.request.post('/api/auth/logga-ut')
+  const efter = await (await page.request.get('/api/budget/2027')).json()
+  expect(efter.planforutsattningar.id).toBe(fore.id)
+  expect(efter.aterkallat.planforutsattningar).toBe(false)
+})
