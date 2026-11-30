@@ -241,6 +241,8 @@ def test_numrerad_lista_utan_rubrik_over_rosterna():
     v, avvikelser = voteringar("kf-2026-11-23-urval.pdf")
     assert avvikelser == []
     assert antal(v[195][0]) == (35, 8, 0, 0)
+    # "beslutat att avslå motionen": ja = "kommunstyrelsens förslag att avslå motionen", nej = "att bifalla motionen".
+    assert v[195][0].vinnare == "ja"
     assert roster_for(v[195][0], "Glenn Sehlin").rost == "nej"
     assert roster_for(v[195][0], "Olle Löfgren").rost == "ja"
     lina = roster_for(v[195][0], "Lina Norberg Juuso")

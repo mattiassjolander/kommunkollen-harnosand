@@ -100,7 +100,23 @@ class Votering:
             return re.sub(r"\s+", "", s).casefold()
 
         res = re.sub(r"\s+", "", self.resultat).casefold()
-        ja, nej = karna(self.ja_forslag) in res, karna(self.nej_forslag) in res
+
+        def traff(forslag: str) -> str | None:
+            # "kommunstyrelsens förslag att avslå motionen": konstaterandet kan nämna bara beslutet
+            # ("beslutat att avslå motionen").
+            varianter = [karna(forslag)]
+            if m := re.search(r"\bförslag\s+(att\s+.+)$", forslag, re.I):
+                varianter.append(karna(m[1]))
+            return max((k for k in varianter if k and k in res), key=len, default=None)
+
+        ja, nej = traff(self.ja_forslag), traff(self.nej_forslag)
+        if ja and nej and ja != nej:
+            # "avslå motionen" innehåller "motionen" (nej = "att bifalla motionen"): den längre träffen
+            # är den som konstaterandet anger.
+            if nej in ja:
+                nej = None
+            elif ja in nej:
+                ja = None
         return "ja" if ja and not nej else "nej" if nej and not ja else None
 
 
