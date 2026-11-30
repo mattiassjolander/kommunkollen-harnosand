@@ -34,8 +34,8 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v5
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
       # OCR för protokoll med bara bilder (#52): Tesseract och svensk språkdata, samma som i imagen.
       - name: Tesseract med svenska
         run: |
@@ -68,9 +68,9 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v5
-      - uses: astral-sh/setup-uv@v6
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -84,7 +84,7 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npx playwright test
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: playwright-report
@@ -94,7 +94,7 @@ jobs:
     name: nginx – noindex och robots.txt
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Bygg frontend-imagen
         run: docker build -t kommunkollen-frontend:ci frontend
       # nginx.conf är en mall som fylls i med ANONYM_LASNING när containern startar (#220).
@@ -141,7 +141,7 @@ jobs:
     env:
       KOMMUNKOLLEN_KATALOG: ${{ github.workspace }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Starta databasen med testdata
         run: |
           # AUTH_ANVANDARE med semikolon: skripten får inte köra .env som skript.
@@ -208,14 +208,14 @@ jobs:
       matrix:
         app: [frontend, backend]
     steps:
-      - uses: actions/checkout@v5
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@v6
+      - uses: docker/build-push-action@v7
         with:
           context: ${{ matrix.app }}
           push: true
@@ -235,7 +235,7 @@ jobs:
       contents: read
       packages: read
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           sparse-checkout: docker-compose.yaml
           sparse-checkout-cone-mode: false
