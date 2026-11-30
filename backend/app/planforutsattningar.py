@@ -19,6 +19,10 @@ utkast från en publicerad eller återkallad version, med en motivering, och rä
 versionen går granskad → publicerad som vanligt, och ingen som ändrat den godkänner den. Den publicerade versionen
 syns tills den nya publiceras. Läsaren ser den nya märkt "Ändrad efter publicering" och kan öppna den förra.
 En ny inläsning av en ändrad fil skapar också en ny version.
+
+Ett utkast eller granskade planförutsättningar som inte ska publiceras, till exempel fel fil, kasseras av en utgivare
+med motivering (#208). De blir återkallade men har aldrig publicerats, så läsaren ser ingen notis och de får ingen ny
+version. De finns kvar som historik, och nästa inläsning av filen skapar ett nytt utkast.
 """
 
 from __future__ import annotations
@@ -31,6 +35,8 @@ from typing import Any
 
 import psycopg
 from psycopg.types.json import Jsonb
+
+from . import kassering
 
 FILNAMN = "planforutsattningar.xlsx"
 # Motiveringen för en ny version som kommer från en ny inläsning av filen.
@@ -142,12 +148,13 @@ def las_excel(fil: Path) -> list[Planforutsattning]:
 def las_in(conn: psycopg.Connection, lista_: list[Planforutsattning], redaktor: str, nu: datetime) -> dict:
     """Skapar eller uppdaterar utkast. Publicerade planförutsättningar ändras aldrig, utan får ett nytt utkast.
 
-    Skriver i transaktionen men committar inte, så att inläsningen av förslagen hör till samma transaktion."""
+    Skriver i transaktionen men committar inte, så att inläsningen av förslagen hör till samma transaktion. Kasserade
+    planförutsättningar räknas inte: filen läses in som ett nytt utkast."""
     antal = {"nya": 0, "uppdaterade": 0, "oforandrade": 0}
     for p in lista_:
         senaste = conn.execute(
             "SELECT id, status, uppgifter FROM planforutsattningar WHERE budgetar = %s AND status <> 'ersatt' "
-            "ORDER BY id DESC LIMIT 1", (p.budgetar,),
+            "AND (status <> 'aterkallad' OR publicerad IS NOT NULL) ORDER BY id DESC LIMIT 1", (p.budgetar,),
         ).fetchone()
         # En ändrad fil ger en ny version av den publicerade eller återkallade.
         ersatter = senaste["id"] if senaste and senaste["status"] in ("publicerad", "aterkallad") else None
@@ -375,10 +382,20 @@ def aterkalla(conn: psycopg.Connection, pf_id: int, data: dict, utgivare: str, n
     return las(conn, pf_id)
 
 
+def kassera(conn: psycopg.Connection, pf_id: int, data: dict, utgivare: str, nu: datetime) -> dict:
+    """En utgivare kasserar ett utkast eller granskade planförutsättningar som inte ska publiceras, till exempel fel fil
+    (#208). De blir återkallade med motivering, vem och när, och finns kvar som historik. Läsaren ser dem aldrig."""
+    kassering.kassera(conn, "planforutsattningar", _hamta(conn, pf_id), data, utgivare,
+                      vad="granskade planförutsättningar", uppgiften="planförutsättningarna", konflikt=Konflikt,
+                      ogiltig=Ogiltig, nu=nu, den_har="de här")
+    conn.commit()
+    return las(conn, pf_id)
+
+
 def aterkallad(conn: psycopg.Connection, budgetar: int) -> bool:
     """Om budgetårets planförutsättningar är återkallade och ingen rättad version är publicerad."""
     return conn.execute(
-        "SELECT 1 FROM planforutsattningar a WHERE a.budgetar = %(b)s AND a.status = 'aterkallad' "
+        f"SELECT 1 FROM planforutsattningar a WHERE a.budgetar = %(b)s AND {kassering.aterkallad('a')} "
         "AND NOT EXISTS (SELECT 1 FROM planforutsattningar p WHERE p.budgetar = %(b)s AND p.status = 'publicerad')",
         {"b": budgetar},
     ).fetchone() is not None
@@ -394,13 +411,15 @@ def motivering(data: dict) -> str:
 def ny_version(conn: psycopg.Connection, pf_id: int, data: dict, redaktor: str, nu: datetime) -> dict:
     """En ny version av publicerade eller återkallade planförutsättningar, som utkast med samma uppgifter."""
     r = _hamta(conn, pf_id)
-    if r["status"] not in ("publicerad", "aterkallad"):
-        raise Konflikt(f"Planförutsättningarna är {r['status']}. Bara en publicerad eller återkallad version får en ny version")
+    if r["status"] not in ("publicerad", "aterkallad") or kassering.kasserad(r):
+        status = "kasserade" if kassering.kasserad(r) else r["status"]
+        raise Konflikt(f"Planförutsättningarna är {status}. Bara en publicerad eller återkallad version får en ny version")
     mot = motivering(data)
     if conn.execute("SELECT 1 FROM planforutsattningar WHERE budgetar = %s AND status IN ('utkast', 'granskad')",
                     (r["budgetar"],)).fetchone():
         raise Konflikt(f"Det finns redan ett utkast för {r['budgetar']}. Rätta det i stället")
-    if conn.execute("SELECT 1 FROM planforutsattningar WHERE budgetar = %s AND id > %s AND status IN ('publicerad', 'aterkallad')",
+    if conn.execute("SELECT 1 FROM planforutsattningar WHERE budgetar = %s AND id > %s AND status IN ('publicerad', 'aterkallad') "
+                    "AND publicerad IS NOT NULL",
                     (r["budgetar"], pf_id)).fetchone():
         raise Konflikt("Det finns en senare version av planförutsättningarna. Skapa den nya versionen från den")
     ny = conn.execute(

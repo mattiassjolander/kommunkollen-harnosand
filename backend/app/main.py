@@ -480,8 +480,9 @@ def create_app(
                 "handelser": kalender.handelser(conn, organ),
             }
 
-    # Kalenderflödena är alltid öppna utan inloggning, eftersom kalenderappar inte kan logga in.
-    @app.get("/kalender/{flode}.ics", response_class=Response)
+    # Kalenderflödena följer läsningen: öppna med ANONYM_LASNING, annars bara för inloggade (#220).
+    # Kalenderappar kan inte logga in, så appen döljer prenumerationen medan läsningen är stängd.
+    @app.get("/kalender/{flode}.ics", response_class=Response, dependencies=[Depends(krav_roll("lasare"))])
     def kalenderflode(flode: str, request: Request) -> Response:
         organ = kalender.organ_for_slug(flode)
         if organ is None:
@@ -491,7 +492,8 @@ def create_app(
         return Response(innehall, media_type="text/calendar; charset=utf-8",
                         headers={"Content-Disposition": f'inline; filename="{flode}.ics"'})
 
-    @app.get("/kalender/sammantraden/{sammantrade_id}.ics", response_class=Response)
+    @app.get("/kalender/sammantraden/{sammantrade_id}.ics", response_class=Response,
+             dependencies=[Depends(krav_roll("lasare"))])
     def kalenderhandelse(sammantrade_id: int, request: Request) -> Response:
         with db.connect(database_url) as conn:
             handelser = kalender.handelser(conn, sammantrade_id=sammantrade_id)
@@ -601,6 +603,11 @@ def create_app(
     def aterkalla_rattelse(rattelse_id: int, data: dict, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
         """Återkalla en publicerad rättelse direkt: {motivering}. Tolkningen gäller igen."""
         return _rattelse(rattelser.aterkalla, rattelse_id, data, anv.epost)
+
+    @app.post("/api/rattelser/{rattelse_id}/kassering")
+    def kassera_rattelse(rattelse_id: int, data: dict, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
+        """Kasserar ett utkast eller en granskad rättelse (#204): {motivering}."""
+        return _rattelse(rattelser.kassera, rattelse_id, data, anv.epost)
 
     # Granskade protokoll (#176): en redaktör eller utgivare granskar hela protokollet. En person räcker.
 
@@ -795,6 +802,11 @@ def create_app(
         """En utgivare återkallar ett publicerat förslag direkt, med motivering (#76)."""
         return _budget(budgetforslag.aterkalla, forslag_id, data, anv.epost, datetime.now(timezone.utc))
 
+    @app.post("/api/budgetforslag/{forslag_id}/kassering")
+    def kassera_budgetforslag(forslag_id: int, data: dict, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
+        """Kasserar ett utkast eller ett granskat förslag (#206): {motivering}."""
+        return _budget(budgetforslag.kassera, forslag_id, data, anv.epost, datetime.now(timezone.utc))
+
     @app.get("/api/budgetforslag/{forslag_id}/original")
     def budgetforslagets_original(forslag_id: int, request: Request,
                                   anv: Anvandare | None = Depends(krav_roll("lasare"))) -> Response:
@@ -877,10 +889,20 @@ def create_app(
         """En utgivare återkallar en publicerad uppföljning direkt, med motivering."""
         return _budget(uppfoljning.aterkalla, id_, data, anv.epost, datetime.now(timezone.utc))
 
+    @app.post("/api/uppfoljning/{id_}/kassering")
+    def kassera_uppfoljning(id_: int, data: dict, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
+        """Kasserar ett utkast eller en granskad uppföljning (#207): {motivering}."""
+        return _budget(uppfoljning.kassera, id_, data, anv.epost, datetime.now(timezone.utc))
+
     @app.post("/api/planforutsattningar/{pf_id}/aterkallelse")
     def aterkalla_planforutsattningar(pf_id: int, data: dict, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
         """En utgivare återkallar publicerade planförutsättningar direkt, med motivering (#76)."""
         return _budget(planforutsattningar.aterkalla, pf_id, data, anv.epost, datetime.now(timezone.utc))
+
+    @app.post("/api/planforutsattningar/{pf_id}/kassering")
+    def kassera_planforutsattningar(pf_id: int, data: dict, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
+        """Kasserar ett utkast eller granskade planförutsättningar (#208): {motivering}."""
+        return _budget(planforutsattningar.kassera, pf_id, data, anv.epost, datetime.now(timezone.utc))
 
     @app.get("/api/motionarer/parti", dependencies=[Depends(krav_roll("redaktor", "utgivare"))])
     def motionarens_parti(person_id: int, sammantrade_id: int) -> dict:
@@ -1022,6 +1044,11 @@ def create_app(
     @app.post("/api/sammansattning/uppgifter/{uppgift_id}/aterkallelse")
     def aterkalla_personuppgift(uppgift_id: int, data: dict, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
         return _sammansattning(sammansattning.aterkalla_uppgift, uppgift_id, data, anv.epost)
+
+    @app.post("/api/sammansattning/uppgifter/{uppgift_id}/kassering")
+    def kassera_personuppgift(uppgift_id: int, data: dict, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
+        """Kasserar ett utkast eller en granskad uppgift (#205): {motivering}."""
+        return _sammansattning(sammansattning.kassera_uppgift, uppgift_id, data, anv.epost)
 
     @app.get("/api/styrande-dokument", dependencies=[Depends(krav_roll("lasare"))])
     def styrande_dokument_lista() -> dict:

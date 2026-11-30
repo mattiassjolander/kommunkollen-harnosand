@@ -10,7 +10,8 @@ kopplingsförslag som en redaktör bekräftar eller avvisar.
 
 En redaktör kan ange kön och födelseår med källa för en person som saknar uppgift. Uppgiften går genom
 granskningsflödet (ADR-0002), och ingen godkänner sin egen registrering. Att gissa kön utifrån namn eller bild
-är inte tillåtet.
+är inte tillåtet. En person har högst en väntande uppgift, och en väntande uppgift som inte ska publiceras
+kasseras av en utgivare med motivering (#205).
 
 Bara sammanställd statistik är öppen. Kön och ålder per person syns bara för redaktionen.
 """
@@ -23,6 +24,7 @@ from datetime import date, datetime, timezone
 
 import psycopg
 
+from . import kassering
 from .sources.harnosand import ORGAN, organ_ref
 from .sources.valmyndigheten import VALDAG, Valdata
 
@@ -456,7 +458,8 @@ def _uppgiftsrad(r: dict) -> dict:
     return {"id": r["id"], "ledamot": {"id": r["person"], "namn": r["person_namn"]}, "kon": r["kon"],
             "fodelsear": r["fodelsear"], "kalla": r["kalla"], "status": r["status"], "redaktor": r["redaktor"],
             "skapad": r["skapad"], "granskad_av": r["granskad_av"], "publicerad_av": r["publicerad_av"],
-            "publicerad": r["publicerad"], "aterkallelse": r["aterkallelse"]}
+            "publicerad": r["publicerad"], "aterkallelse": r["aterkallelse"], "aterkallad_av": r["aterkallad_av"],
+            "aterkallad": r["aterkallad"]}
 
 
 def uppgifter(conn: psycopg.Connection, status: str | None = None) -> list[dict]:
@@ -465,6 +468,22 @@ def uppgifter(conn: psycopg.Connection, status: str | None = None) -> list[dict]
         "JOIN ledamot p ON p.id = coalesce(l.huvud_id, l.id) WHERE (%(s)s::text IS NULL OR u.status = %(s)s) "
         "ORDER BY u.skapad DESC", {"s": status}).fetchall()
     return [_uppgiftsrad(r) for r in rader]
+
+
+_VANTANDE = {"utkast": "ett utkast", "granskad": "en granskad uppgift"}
+
+
+def _vantande_uppgift(conn: psycopg.Connection, person: int) -> None:
+    """Avvisar en ny uppgift för en person som redan har en väntande uppgift (#205), under något av sina namn."""
+    rad = conn.execute(
+        "SELECT u.id, u.status, u.kon, u.fodelsear FROM personuppgift u JOIN ledamot l ON l.id = u.ledamot_id "
+        "WHERE u.status IN ('utkast', 'granskad') AND coalesce(l.huvud_id, l.id) = %s "
+        "ORDER BY u.status = 'granskad' DESC, u.id LIMIT 1", (person,)).fetchone()
+    if rad:
+        delar = [{"K": "kvinna", "M": "man"}[rad["kon"]]] if rad["kon"] else []
+        if rad["fodelsear"]:
+            delar.append(f"född {rad['fodelsear']}")
+        raise Konflikt(f"Personen har redan {_VANTANDE[rad['status']]}: {', '.join(delar)} (uppgift {rad['id']})")
 
 
 def skapa_uppgift(conn: psycopg.Connection, data: dict, redaktor: str) -> dict:
@@ -478,6 +497,7 @@ def skapa_uppgift(conn: psycopg.Connection, data: dict, redaktor: str) -> dict:
     fakta = Fakta(conn)
     if fakta.kalla.get(rad["person"]) == "valmyndigheten":
         raise Konflikt("Personen har redan uppgifter från Valmyndigheten")
+    _vantande_uppgift(conn, rad["person"])
     uid = conn.execute(
         "INSERT INTO personuppgift (ledamot_id, kon, fodelsear, kalla, status, redaktor) "
         "VALUES (%(l)s, %(kon)s, %(fodelsear)s, %(kalla)s, 'utkast', %(red)s) RETURNING id",
@@ -526,6 +546,14 @@ def aterkalla_uppgift(conn: psycopg.Connection, uppgift_id: int, data: dict, utg
         raise Ogiltig("Ange varför uppgiften återkallas")
     conn.execute("UPDATE personuppgift SET status = 'aterkallad', aterkallad_av = %s, aterkallad = %s, "
                  "aterkallelse = %s WHERE id = %s", (utgivare, datetime.now(timezone.utc), motivering, uppgift_id))
+    return _uppgift_ut(conn, uppgift_id)
+
+
+def kassera_uppgift(conn: psycopg.Connection, uppgift_id: int, data: dict, utgivare: str) -> dict:
+    """En utgivare kasserar ett utkast eller en granskad uppgift som inte ska publiceras, till exempel en dubblett
+    (#205). Den blir återkallad med motivering, vem och när, och finns kvar som historik."""
+    kassering.kassera(conn, "personuppgift", _uppgift(conn, uppgift_id), data, utgivare, vad="en granskad uppgift",
+                      uppgiften="uppgiften", konflikt=Konflikt, ogiltig=Ogiltig)
     return _uppgift_ut(conn, uppgift_id)
 
 

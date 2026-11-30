@@ -80,14 +80,18 @@ def test_motionar_som_saknas_rattas_med_person_och_parti_ur_narvaron(api, databa
     logga_in(api, None)
     assert odlingslotter(api)["motionarer"] == []
 
-    # Ingen publicerar sin egen rättelse.
+    # En till rättelse av motionärerna avvisas medan den första väntar (#204).
     logga_in(api, "redaktor+utgivare")
-    egen = api.post("/api/rattelser", json=rattelse([{"person_id": visen["id"], "parti": "MP"}])).json()
-    assert api.post(f"/api/rattelser/{egen['id']}/granskning").status_code == 403
+    assert api.post("/api/rattelser", json=rattelse([{"person_id": visen["id"], "parti": "MP"}])).status_code == 409
 
     logga_in(api, "utgivare")
     assert api.post(f"/api/rattelser/{r['id']}/granskning").json()["status"] == "granskad"
     assert api.post(f"/api/rattelser/{r['id']}/publicering").json()["status"] == "publicerad"
+
+    # Ingen publicerar sin egen rättelse.
+    logga_in(api, "redaktor+utgivare")
+    egen = api.post("/api/rattelser", json=rattelse([{"person_id": visen["id"], "parti": "MP"}])).json()
+    assert api.post(f"/api/rattelser/{egen['id']}/granskning").status_code == 403
 
     logga_in(api, None)
     m = odlingslotter(api)

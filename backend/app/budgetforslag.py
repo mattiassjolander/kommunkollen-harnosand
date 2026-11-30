@@ -26,6 +26,10 @@ En utgivare kan återkalla ett publicerat förslag direkt, med motivering, när 
 Förslaget försvinner då ur jämförelsen och en notis står i stället, tills en rättad version har
 publicerats. Voteringarna och yrkandena i protokollet påverkas inte.
 
+Ett utkast eller ett granskat förslag som inte ska publiceras, till exempel fel fil, kasseras av en utgivare med
+motivering (#206). Det blir återkallat men har aldrig publicerats, så läsaren ser ingen notis. Det finns kvar som
+historik, och nästa inläsning av filen skapar ett nytt utkast.
+
 Ett publicerat eller återkallat förslag ändras genom en ny version (#76, del 2): ett utkast med samma uppgifter
 och en motivering, som rättas här och publiceras som vanligt. Läsaren ser den märkt "Ändrad efter publicering"
 och kan öppna den förra versionen. En ny inläsning av en ändrad fil skapar också en ny version.
@@ -55,7 +59,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 from . import planforutsattningar as pf
-from . import protokoll, skatteunderlag, uppfoljning
+from . import kassering, protokoll, skatteunderlag, uppfoljning
 from .planforutsattningar import EjTillatet, Konflikt, Ogiltig
 
 __all__ = ["EjTillatet", "Konflikt", "Ogiltig"]
@@ -458,12 +462,13 @@ def las_mapp(rot: Path, nyckeltal: dict[int, dict] | None = None) -> list[Forsla
 
 
 def las_in(conn: psycopg.Connection, forslag: list[Forslag], redaktor: str, nu: datetime) -> dict:
-    """Skapar eller uppdaterar utkast. Ett publicerat förslag ändras aldrig, utan får ett nytt utkast."""
+    """Skapar eller uppdaterar utkast. Ett publicerat förslag ändras aldrig, utan får ett nytt utkast. Ett kasserat
+    förslag räknas inte: filen läses in som ett nytt utkast."""
     antal = {"nya": 0, "uppdaterade": 0, "oforandrade": 0}
     for f in forslag:
         senaste = conn.execute(
             "SELECT id, status, inlast FROM budgetforslag WHERE budgetar = %s AND nyckel = %s AND status <> 'ersatt' "
-            "ORDER BY id DESC LIMIT 1", (f.budgetar, f.nyckel),
+            "AND (status <> 'aterkallad' OR publicerad IS NOT NULL) ORDER BY id DESC LIMIT 1", (f.budgetar, f.nyckel),
         ).fetchone()
         # En ändrad fil ger en ny version av det publicerade eller återkallade förslaget.
         ersatter = senaste["id"] if senaste and senaste["status"] in ("publicerad", "aterkallad") else None
@@ -725,14 +730,16 @@ def _uppdatera_sokindex(conn: psycopg.Connection) -> None:
 def ny_version(conn: psycopg.Connection, forslag_id: int, data: dict, redaktor: str, nu: datetime) -> dict:
     """En ny version av ett publicerat eller återkallat förslag, som utkast med samma uppgifter och original."""
     r = _hamta(conn, forslag_id)
-    if r["status"] not in ("publicerad", "aterkallad"):
-        raise Konflikt(f"Förslaget är {r['status']}. Bara en publicerad eller återkallad version får en ny version")
+    if r["status"] not in ("publicerad", "aterkallad") or kassering.kasserad(r):
+        status = "kasserat" if kassering.kasserad(r) else r["status"]
+        raise Konflikt(f"Förslaget är {status}. Bara en publicerad eller återkallad version får en ny version")
     mot = pf.motivering(data)
     if conn.execute("SELECT 1 FROM budgetforslag WHERE budgetar = %s AND nyckel = %s AND status IN ('utkast', 'granskad')",
                     (r["budgetar"], r["nyckel"])).fetchone():
         raise Konflikt("Det finns redan ett utkast för förslaget. Rätta det i stället")
     if conn.execute("SELECT 1 FROM budgetforslag WHERE budgetar = %s AND nyckel = %s AND id > %s "
-                    "AND status IN ('publicerad', 'aterkallad')", (r["budgetar"], r["nyckel"], forslag_id)).fetchone():
+                    "AND status IN ('publicerad', 'aterkallad') AND publicerad IS NOT NULL",
+                    (r["budgetar"], r["nyckel"], forslag_id)).fetchone():
         raise Konflikt("Det finns en senare version av förslaget. Skapa den nya versionen från den")
     ny = conn.execute(
         """
@@ -773,6 +780,15 @@ def aterkalla(conn: psycopg.Connection, forslag_id: int, data: dict, utgivare: s
     return las(conn, forslag_id)
 
 
+def kassera(conn: psycopg.Connection, forslag_id: int, data: dict, utgivare: str, nu: datetime) -> dict:
+    """En utgivare kasserar ett utkast eller ett granskat förslag som inte ska publiceras, till exempel fel fil (#206).
+    Det blir återkallat med motivering, vem och när, och finns kvar som historik. Läsaren ser det aldrig."""
+    kassering.kassera(conn, "budgetforslag", _hamta(conn, forslag_id), data, utgivare, vad="ett granskat förslag",
+                      uppgiften="förslaget", konflikt=Konflikt, ogiltig=Ogiltig, nu=nu, den_har="det här")
+    conn.commit()
+    return las(conn, forslag_id)
+
+
 def original(conn: psycopg.Connection, forslag_id: int, redaktion: bool) -> tuple[bytes, str, str]:
     """(innehåll, mediatyp, filnamn). Ett opublicerat förslag visas bara för redaktionen."""
     r = conn.execute("SELECT original, filnamn, status, budgetar FROM budgetforslag WHERE id = %s", (forslag_id,)).fetchone()
@@ -795,7 +811,7 @@ def budgetar(conn: psycopg.Connection) -> list[dict]:
     return conn.execute(
         "SELECT budgetar, count(*) FILTER (WHERE status = 'publicerad') AS forslag, "
         "coalesce(bool_or(antagen AND typ = 'budget') FILTER (WHERE status = 'publicerad'), false) AS antagen "
-        "FROM budgetforslag WHERE status IN ('publicerad', 'aterkallad') GROUP BY budgetar ORDER BY budgetar DESC"
+        f"FROM budgetforslag WHERE status = 'publicerad' OR {kassering.aterkallad()} GROUP BY budgetar ORDER BY budgetar DESC"
     ).fetchall()
 
 
@@ -805,7 +821,7 @@ def aterkallade(conn: psycopg.Connection, ar: int) -> list[dict]:
         """
         SELECT * FROM (
           SELECT DISTINCT ON (a.nyckel) a.nyckel, a.partier, a.titel, a.typ, a.antagen FROM budgetforslag a
-          WHERE a.budgetar = %(ar)s AND a.status = 'aterkallad' AND NOT EXISTS (
+          WHERE a.budgetar = %(ar)s AND a.status = 'aterkallad' AND a.publicerad IS NOT NULL AND NOT EXISTS (
             SELECT 1 FROM budgetforslag p WHERE p.budgetar = a.budgetar AND p.nyckel = a.nyckel AND p.status = 'publicerad')
           ORDER BY a.nyckel, a.aterkallad DESC
         ) x ORDER BY antagen DESC, typ, nyckel

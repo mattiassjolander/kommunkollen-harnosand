@@ -1,37 +1,45 @@
 <script setup lang="ts">
 // Granskning av budget jämfört med utfall (#83). Uppföljningen läses in ur uppfoljning.json och rättas i filen;
 // här kontrolleras varje siffra mot sidan i dokumentet, och en utgivare som inte läst in den granskar, publicerar
-// och vid behov återkallar den.
+// och vid behov återkallar den. En utgivare kan kassera en väntande uppföljning som inte ska publiceras, till exempel
+// fel fil (#207). Återkallade och kasserade visas som historik.
 import { computed, inject, onMounted, reactive, ref, type Ref } from 'vue'
 import {
   EjInloggad,
   aterkallaUppfoljning,
   granskaUppfoljning,
   hamtaUppfoljningsutkast,
+  kasseraUppfoljning,
   publiceraUppfoljning,
   type Jag,
   type Uppfoljningsutkast,
 } from '../api'
 import { datumTid } from '../format'
+import Kasseringsformular from './Kasseringsformular.vue'
 
 const utloggad = inject<() => void>('utloggad', () => {})
 const jag = inject<Ref<Jag | null>>('jag', ref(null))
 const arUtgivare = computed(() => jag.value?.roller.includes('utgivare') ?? false)
 const oppna = ref<Uppfoljningsutkast[]>([])
 const publicerade = ref<Uppfoljningsutkast[]>([])
+const aterkallade = ref<Uppfoljningsutkast[]>([])
+// Uppföljningen som kasseras, en i taget.
+const kasseras = ref<number | null>(null)
 const meddelande = reactive<Record<number, string>>({})
 const motivering = reactive<Record<number, string>>({})
 const fel = ref<string | null>(null)
 
 async function ladda() {
   try {
-    const [u, g, p] = await Promise.all([
+    const [u, g, p, a] = await Promise.all([
       hamtaUppfoljningsutkast('utkast'),
       hamtaUppfoljningsutkast('granskad'),
       hamtaUppfoljningsutkast('publicerad'),
+      hamtaUppfoljningsutkast('aterkallad'),
     ])
     oppna.value = [...u, ...g]
     publicerade.value = p
+    aterkallade.value = a
   } catch (e) {
     if (e instanceof EjInloggad) return utloggad()
     fel.value = e instanceof Error ? e.message : String(e)
@@ -52,6 +60,7 @@ async function steg(u: Uppfoljningsutkast, gor: () => Promise<Uppfoljningsutkast
   try {
     await gor()
     meddelande[u.id] = klart
+    kasseras.value = null
     await ladda()
   } catch (e) {
     if (e instanceof EjInloggad) return utloggad()
@@ -154,8 +163,16 @@ async function steg(u: Uppfoljningsutkast, gor: () => Promise<Uppfoljningsutkast
         <div class="knappar">
           <button v-if="arUtgivare && u.status === 'utkast'" type="button" :disabled="egen(u)" :title="egen(u) ? 'Du har läst in uppföljningen' : ''" data-testid="granska-uppfoljning" @click="steg(u, () => granskaUppfoljning(u.id), 'Granskat.')">Granska</button>
           <button v-if="arUtgivare && u.status === 'granskad'" type="button" :disabled="egen(u)" data-testid="publicera-uppfoljning" @click="steg(u, () => publiceraUppfoljning(u.id), 'Publicerat.')">Publicera</button>
+          <button v-if="arUtgivare && kasseras !== u.id" type="button" data-testid="kassera" @click="kasseras = u.id">Kassera</button>
           <span v-if="meddelande[u.id]" class="meddelande" role="status">{{ meddelande[u.id] }}</span>
         </div>
+        <Kasseringsformular
+          v-if="kasseras === u.id"
+          uppgiften="uppföljningen"
+          historik="Återkallad och kasserad budget och utfall"
+          @kassera="(m) => steg(u, () => kasseraUppfoljning(u.id, m), 'Kasserat.')"
+          @avbryt="kasseras = null"
+        />
       </li>
     </ul>
   </section>
@@ -172,6 +189,30 @@ async function steg(u: Uppfoljningsutkast, gor: () => Promise<Uppfoljningsutkast
           <button type="submit">Återkalla</button>
           <span v-if="meddelande[u.id]" class="meddelande" role="status">{{ meddelande[u.id] }}</span>
         </form>
+      </li>
+    </ul>
+  </section>
+  <section v-if="aterkallade.length" aria-labelledby="uppfoljning-aterkallad-rubrik">
+    <h2 id="uppfoljning-aterkallad-rubrik" class="sektion">Återkallad och kasserad budget och utfall</h2>
+    <p class="meta">
+      Återkallade är tillbakadragna för rättning tills en rättad fil har publicerats. Kasserade publicerades aldrig. Nästa
+      inläsning av filen skapar ett nytt utkast.
+    </p>
+    <ul class="lista">
+      <li
+        v-for="u in aterkallade"
+        :key="u.id"
+        class="kort"
+        data-testid="aterkallad-uppfoljning"
+        :data-id="u.id"
+        :data-kasserad="u.publicerad ? undefined : ''"
+      >
+        <div class="huvud">
+          <strong>Budget och utfall {{ u.budgetar }}</strong>
+          <span class="etikett" data-status="aterkallad">{{ u.publicerad ? 'Återkallad' : 'Kasserad' }}</span>
+          <span class="meta">av {{ u.aterkallad_av }}, {{ datumTid(u.aterkallad) }}</span>
+        </div>
+        <p class="meta" data-testid="aterkallelse">{{ u.aterkallelse }}</p>
       </li>
     </ul>
   </section>

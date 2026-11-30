@@ -42,6 +42,8 @@ function utloggad() {
 }
 provide('utloggad', utloggad)
 provide('jag', jag)
+// Kalendern döljer prenumerationen medan läsningen är stängd, eftersom kalenderappar inte kan logga in (#220).
+provide('oppenLasning', oppenLasning)
 
 // Högtidstemat ändrar bara ramen: en symbol vid logotypen och en rad i sidhuvudet (design.md, Högtidsteman).
 const { tema: hogtid, visaTeman, sattVisaTeman } = useHogtidstema()
