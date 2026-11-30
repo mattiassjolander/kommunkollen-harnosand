@@ -1,1 +1,3 @@
 backend/tests/recordings/valmyndigheten/* binary
+# Skripten och systemd-filerna körs på servern (Linux) och kopieras dit från en Windows-utcheckning.
+deploy/** text eol=lf

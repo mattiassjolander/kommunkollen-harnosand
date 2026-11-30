@@ -174,13 +174,15 @@ def test_aterremitterad_efter_publicerad_rattelse_och_bordlagd(api, database_url
     p, q = utan[0]["paragraf"], utan[1]["paragraf"]
     # En rättelse som utkast räknas inte, en publicerad gör det.
     logga_in(api, "redaktor")
-    api.post("/api/rattelser", json={"sammantrade_id": s, "objekt": "behandling", "paragraf": p, "falt": "beslut",
-                                     "nytt": "Kommunfullmäktige beslutar att återremittera ärendet.",
-                                     "motivering": "Beslutet lästes fel.", "felet_i": "inlasningen"})
+    r = api.post("/api/rattelser", json={"sammantrade_id": s, "objekt": "behandling", "paragraf": p, "falt": "beslut",
+                                         "nytt": "Kommunfullmäktige beslutar att återremittera ärendet.",
+                                         "motivering": "Beslutet lästes fel.", "felet_i": "inlasningen"}).json()
     logga_in(api, None)
     assert "aterremitterad" not in ids(_paragraf(api, "2026-02-23", p)["markningar"])
-    publicerad(api, sammantrade_id=s, objekt="behandling", paragraf=p, falt="beslut",
-               nytt="Kommunfullmäktige beslutar att återremittera ärendet.", motivering="Beslutet lästes fel.")
+    logga_in(api, "utgivare")
+    assert api.post(f"/api/rattelser/{r['id']}/granskning").status_code == 200
+    assert api.post(f"/api/rattelser/{r['id']}/publicering").status_code == 200
+    logga_in(api, None)
     assert {"id": "aterremitterad", "text": "Återremitterad"} in _paragraf(api, "2026-02-23", p)["markningar"]
 
     with db.connect(database_url) as conn:

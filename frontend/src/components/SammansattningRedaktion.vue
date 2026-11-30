@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Redaktionens del av Sammansättning (#65): kopplingsförslag mellan valet och ledamotsregistret, och kön och
 // födelseår med källa för personer som saknar uppgift. Bara för redaktörer och utgivare. Kön och ålder per
-// person visas aldrig för läsare.
+// person visas aldrig för läsare. En utgivare kan kassera en väntande uppgift som inte ska publiceras (#205), och
+// kasserade och återkallade uppgifter visas som historik.
 import { computed, onMounted, ref } from 'vue'
 import {
   avvisaValkoppling,
@@ -10,6 +11,7 @@ import {
   hamtaPersonuppgifter,
   hamtaSammansattningspersoner,
   hamtaValkopplingar,
+  kasseraPersonuppgift,
   publiceraPersonuppgift,
   skapaPersonuppgift,
   taBortPersonuppgift,
@@ -17,7 +19,9 @@ import {
   type Sammansattningsperson,
   type Valkoppling,
 } from '../api'
+import { datum } from '../format'
 import Partimarkering from './Partimarkering.vue'
+import Kasseringsformular from './Kasseringsformular.vue'
 
 const props = defineProps<{ redaktor: boolean; utgivare: boolean; epost: string | null }>()
 const emit = defineEmits<{ andrat: [] }>()
@@ -37,6 +41,9 @@ const utanUppgift = computed(() =>
   personer.value.filter((p) => p.kalla === null && !p.vantande_uppgifter.length),
 )
 const vantande = computed(() => uppgifter.value.filter((u) => u.status === 'utkast' || u.status === 'granskad'))
+const historik = computed(() => uppgifter.value.filter((u) => u.status === 'aterkallad'))
+// Uppgiften som kasseras, en i taget.
+const kasseras = ref<number | null>(null)
 
 async function ladda() {
   try {
@@ -55,6 +62,7 @@ async function gor(steg: () => Promise<unknown>) {
   fel.value = null
   try {
     await steg()
+    kasseras.value = null
     await ladda()
     emit('andrat')
   } catch (e) {
@@ -151,7 +159,7 @@ function valtext(k: Valkoppling): string {
     <h4>Väntar på granskning ({{ vantande.length }})</h4>
     <p v-if="!vantande.length" class="saknas">Inga uppgifter väntar.</p>
     <ul v-else class="lista">
-      <li v-for="u in vantande" :key="u.id" data-testid="personuppgift" :data-status="u.status">
+      <li v-for="u in vantande" :key="u.id" data-testid="personuppgift" :data-id="u.id" :data-status="u.status">
         <span>
           <strong>{{ u.ledamot.namn }}</strong>: {{ u.kon ? KON[u.kon] : 'kön anges inte' }},
           {{ u.fodelsear ? `född ${u.fodelsear}` : 'födelseår anges inte' }}
@@ -165,8 +173,33 @@ function valtext(k: Valkoppling): string {
             <button v-else type="button" data-testid="publicera"
                     @click="gor(() => publiceraPersonuppgift(u.id))">Publicera</button>
           </template>
+          <button v-if="props.utgivare && kasseras !== u.id" type="button" data-testid="kassera"
+                  @click="kasseras = u.id">Kassera</button>
           <button v-if="u.status === 'utkast' && u.redaktor === props.epost" type="button"
                   @click="gor(() => taBortPersonuppgift(u.id))">Ta bort</button>
+        </span>
+        <Kasseringsformular
+          v-if="kasseras === u.id"
+          class="hel"
+          uppgiften="uppgiften"
+          @kassera="(m) => gor(() => kasseraPersonuppgift(u.id, m))"
+          @avbryt="kasseras = null"
+        />
+      </li>
+    </ul>
+
+    <h4>Återkallade och kasserade ({{ historik.length }})</h4>
+    <p class="beskrivning">Gäller inte längre eller publicerades aldrig. Bevaras som historik.</p>
+    <p v-if="!historik.length" class="saknas">Inga uppgifter.</p>
+    <ul v-else class="lista">
+      <li v-for="u in historik" :key="u.id" data-testid="personuppgift-historik" :data-id="u.id">
+        <span>
+          <strong>{{ u.ledamot.namn }}</strong>: {{ u.kon ? KON[u.kon] : 'kön anges inte' }},
+          {{ u.fodelsear ? `född ${u.fodelsear}` : 'födelseår anges inte' }}
+          <span class="meta" data-testid="aterkallelse">
+            {{ u.publicerad ? 'Återkallad' : 'Kasserad' }}: {{ u.aterkallelse }} ({{ u.aterkallad_av }}
+            {{ datum(u.aterkallad) }})
+          </span>
         </span>
       </li>
     </ul>
@@ -212,10 +245,14 @@ h4 {
 }
 .lista li {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 12px;
   padding: 6px 0;
   border-bottom: 1px solid var(--line);
+}
+.hel {
+  flex-basis: 100%;
 }
 .meta {
   display: block;

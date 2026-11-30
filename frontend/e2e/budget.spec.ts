@@ -1,5 +1,25 @@
+import { execFileSync } from 'node:child_process'
+import { cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import { API_PORT } from '../playwright.config'
+
+// Läser in en mapp som servern gör vid start, med `python -m app.budgetforslag`, mot samma databas som servern:
+// DATABASE_URL i CI, annars den inbäddade Postgres som servern startade i backend/.e2e-db.
+function lasIn(mapp: string) {
+  const backend = join(process.cwd(), '..', 'backend')
+  const url =
+    process.env.DATABASE_URL ??
+    execFileSync('uv', ['run', 'python', '-c', "import pgserver; print(pgserver.get_server('.e2e-db', cleanup_mode=None).get_uri())"], {
+      cwd: backend,
+      encoding: 'utf8',
+    }).trim()
+  execFileSync('uv', ['run', 'python', '-m', 'app.budgetforslag', mapp, '--redaktor', 'import@kommunkollen.test'], {
+    cwd: backend,
+    env: { ...process.env, DATABASE_URL: url },
+  })
+}
 
 // Söm 2 (#48, #58): planförutsättningarna och budgetförslagen för 2027 är inlästa som utkast när
 // servern startar (`--budgetforslag tests/fixtures/budgetforslag`). Utgivaren granskar och publicerar
@@ -580,4 +600,128 @@ test('läsaren jämför budget och utfall per nämnd (#83)', async ({ page }) =>
   await expect(socOrsak.getByRole('link', { name: 'Delårsrapport augusti 2027, s. 25' })).toBeVisible()
   await expect(page.getByTestId('namndtabell').locator('tr[data-orsak="Kommunstyrelsen"]')).toHaveCount(0)
   await expect(page.getByTestId('allmanna-orsaker')).toContainText('återfinns i respektive nämndsrapport')
+})
+
+// Söm 2 (#206): en granskad inläsning som inte ska publiceras kasseras av en utgivare med motivering. Här är det en
+// ny version av Liberalernas publicerade förslag. Den syns under Återkallade och kasserade, men läsaren ser varken
+// den eller någon notis, och det publicerade förslaget gäller som förut.
+test('en utgivare kasserar ett granskat budgetförslag (#206)', async ({ page, request }) => {
+  const api = `http://127.0.0.1:${API_PORT}`
+  await request.post(`${api}/api/auth/test/redaktor`)
+  const publicerade = await (await request.get(`${api}/api/budgetforslag?status=publicerad`)).json()
+  const l = publicerade.find((f: { nyckel: string; budgetar: number }) => f.nyckel === 'L' && f.budgetar === 2027)
+  const ny = await request.post(`${api}/api/budgetforslag/${l.id}/versioner`, { data: { motivering: 'Prov.' } })
+  expect(ny.status()).toBe(201)
+  const id = (await ny.json()).id
+  await request.post(`${api}/api/auth/test/utgivare`)
+  expect((await request.post(`${api}/api/budgetforslag/${id}/granskning`)).ok()).toBeTruthy()
+
+  await page.request.post('/api/auth/test/utgivare')
+  await page.goto('/redaktion/budgetutkast')
+  const granskad = page.locator('[data-testid="budgetutkast"][data-nyckel="L"]')
+  await expect(granskad.getByTestId('publicera')).toBeVisible()
+  await granskad.getByTestId('kassera').click()
+  // Motiveringen krävs.
+  await granskad.getByTestId('spara-kassering').click()
+  await expect(granskad.getByTestId('kassera-formular')).toBeVisible()
+  await granskad.getByTestId('kassera-motivering').fill('Fel fil inläst.')
+  await granskad.getByTestId('spara-kassering').click()
+
+  await expect(granskad).toHaveCount(0)
+  const kasserad = page.locator('[data-testid="aterkallad"][data-nyckel="L"][data-kasserad]').first()
+  await expect(kasserad).toContainText('Kasserad')
+  await expect(kasserad.getByTestId('aterkallelse')).toHaveText('Fel fil inläst.')
+  await expect(kasserad).toContainText('test-utgivare@kommunkollen.test')
+  await expect(kasserad.getByTestId('ny-version')).toHaveCount(0)
+
+  // Läsaren ser det publicerade förslaget som förut, utan notis.
+  await page.request.post('/api/auth/logga-ut')
+  const budget = await (await page.request.get('/api/budget/2027')).json()
+  expect(budget.forslag.find((f: { nyckel: string }) => f.nyckel === 'L').id).toBe(l.id)
+  expect(budget.aterkallat.forslag).toEqual([])
+})
+
+// Söm 2 (#207): en ny inläsning av uppföljningen, här med fel titel på delårsrapporten, granskas men ska inte
+// publiceras. En utgivare kasserar den med motivering. Den syns som historik, och läsaren ser den publicerade
+// uppföljningen som förut, utan notis. Bygger på testet av budget och utfall ovan.
+test('en utgivare kasserar en granskad uppföljning (#207)', async ({ page, request }) => {
+  const api = `http://127.0.0.1:${API_PORT}`
+  const fore = await (await request.get(`${api}/api/budget-och-utfall/2027`)).json()
+  expect(fore.aterkallad).toBe(false)
+
+  // Bara årsmappen: planförutsättningarna har rättats i ett tidigare test och ska inte läsas in igen.
+  const mapp = mkdtempSync(join(tmpdir(), 'budgetforslag-'))
+  cpSync(join(process.cwd(), '..', 'backend', 'tests', 'fixtures', 'budgetforslag', '2027'), join(mapp, '2027'), {
+    recursive: true,
+  })
+  const fil = join(mapp, '2027', 'uppfoljning.json')
+  const data = JSON.parse(readFileSync(fil, 'utf8'))
+  data.delarsrapport.titel = 'Delårsrapport april 2027'
+  writeFileSync(fil, JSON.stringify(data))
+  lasIn(mapp)
+
+  await request.post(`${api}/api/auth/test/utgivare`)
+  const [ny] = await (await request.get(`${api}/api/uppfoljning?status=utkast`)).json()
+  expect((await request.post(`${api}/api/uppfoljning/${ny.id}/granskning`)).ok()).toBeTruthy()
+
+  await page.request.post('/api/auth/test/utgivare')
+  await page.goto('/redaktion/budgetutkast')
+  const granskad = page.locator('[data-testid="uppfoljningsutkast"][data-budgetar="2027"]')
+  await expect(granskad.getByTestId('publicera-uppfoljning')).toBeVisible()
+  await expect(granskad).toContainText('Delårsrapport april 2027')
+  await granskad.getByTestId('kassera').click()
+  // Motiveringen krävs.
+  await granskad.getByTestId('spara-kassering').click()
+  await expect(granskad.getByTestId('kassera-formular')).toBeVisible()
+  await granskad.getByTestId('kassera-motivering').fill('Fel delårsrapport.')
+  await granskad.getByTestId('spara-kassering').click()
+
+  await expect(granskad).toHaveCount(0)
+  const kasserad = page.locator(`[data-testid="aterkallad-uppfoljning"][data-id="${ny.id}"]`)
+  await expect(kasserad).toHaveAttribute('data-kasserad', '')
+  await expect(kasserad).toContainText('Kasserad')
+  await expect(kasserad.getByTestId('aterkallelse')).toHaveText('Fel delårsrapport.')
+  await expect(kasserad).toContainText('test-utgivare@kommunkollen.test')
+
+  // Läsaren ser den publicerade uppföljningen som förut, utan notis.
+  await page.request.post('/api/auth/logga-ut')
+  const efter = await (await page.request.get('/api/budget-och-utfall/2027')).json()
+  expect(efter.aterkallad).toBe(false)
+  expect(efter.id).toBe(fore.id)
+})
+
+// Söm 2 (#208): en ny version av de publicerade planförutsättningarna granskas men ska inte publiceras. En utgivare
+// kasserar den med motivering. Den syns som historik, och läsaren ser de publicerade planförutsättningarna som förut.
+test('en utgivare kasserar granskade planförutsättningar (#208)', async ({ page, request }) => {
+  const api = `http://127.0.0.1:${API_PORT}`
+  const fore = (await (await request.get(`${api}/api/budget/2027`)).json()).planforutsattningar
+  await request.post(`${api}/api/auth/test/redaktor`)
+  const ny = await request.post(`${api}/api/planforutsattningar/${fore.id}/versioner`, { data: { motivering: 'Prov.' } })
+  expect(ny.status()).toBe(201)
+  const id = (await ny.json()).id
+  await request.post(`${api}/api/auth/test/utgivare`)
+  expect((await request.post(`${api}/api/planforutsattningar/${id}/granskning`)).ok()).toBeTruthy()
+
+  await page.request.post('/api/auth/test/utgivare')
+  await page.goto('/redaktion/budgetutkast')
+  const granskad = page.locator('[data-testid="planutkast"][data-budgetar="2027"]')
+  await expect(granskad.getByTestId('publicera')).toBeVisible()
+  await granskad.getByTestId('kassera').click()
+  // Motiveringen krävs.
+  await granskad.getByTestId('spara-kassering').click()
+  await expect(granskad.getByTestId('kassera-formular')).toBeVisible()
+  await granskad.getByTestId('kassera-motivering').fill('Fel version.')
+  await granskad.getByTestId('spara-kassering').click()
+
+  await expect(granskad).toHaveCount(0)
+  const kasserad = page.locator('[data-testid="aterkallad"][data-budgetar="2027"][data-kasserad]:not([data-nyckel])').first()
+  await expect(kasserad).toContainText('Kasserad')
+  await expect(kasserad.getByTestId('aterkallelse')).toHaveText('Fel version.')
+  await expect(kasserad.getByTestId('ny-version')).toHaveCount(0)
+
+  // Läsaren ser de publicerade planförutsättningarna som förut, utan notis.
+  await page.request.post('/api/auth/logga-ut')
+  const efter = await (await page.request.get('/api/budget/2027')).json()
+  expect(efter.planforutsattningar.id).toBe(fore.id)
+  expect(efter.aterkallat.planforutsattningar).toBe(false)
 })

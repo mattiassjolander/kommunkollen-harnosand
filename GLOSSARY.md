@@ -419,7 +419,7 @@ _Avoid_: Verifierat
 En uppgift som plattformen har läst med textigenkänning ur ett protokoll som bara innehåller bilder. Den kan innehålla läsfel utöver dem som tolkningen kan ge.
 
 **Rättelse**:
-En redaktörs ändring av en automatiskt tolkad uppgift, med en motivering. Den går från utkast via granskad till publicerad, och en utgivare som inte skrev den godkänner den. En publicerad rättelse visas med markering, och läsaren kan se vad tolkningen sa. Tolkningen ändras inte. Rättelsen anger om felet finns i protokollet eller i inläsningen. En granskad eller publicerad rättelse ändras genom en ny version, som ersätter den gamla när den publiceras. En utgivare kan återkalla en publicerad rättelse, och då gäller tolkningen igen.
+En redaktörs ändring av en automatiskt tolkad uppgift, med en motivering. Den går från utkast via granskad till publicerad, och en utgivare som inte skrev den godkänner den. En publicerad rättelse visas med markering, och läsaren kan se vad tolkningen sa. Tolkningen ändras inte. Rättelsen anger om felet finns i protokollet eller i inläsningen. En granskad eller publicerad rättelse ändras genom en ny version, som ersätter den gamla när den publiceras. En utgivare kan återkalla en publicerad rättelse, och då gäller tolkningen igen. En väntande rättelse som inte ska publiceras kasseras, och en ny rättelse av samma uppgift som en väntande rättelse avvisas.
 _Avoid_: Korrigering, redigering
 
 **Återkalla**:
@@ -427,7 +427,7 @@ Att en utgivare tar bort en publicerad uppgift från visning, med en motivering,
 _Avoid_: Avpublicera, dra tillbaka (som begrepp)
 
 **Kassera**:
-Att en utgivare tar bort ett utkast eller en granskad uppgift ur flödet, med en motivering, till exempel därför att den är en dubblett. Uppgiften publiceras aldrig, men finns kvar i redaktionens historik med motivering, vem och när. Det är inget godkännande, så utgivaren får kassera sin egen registrering. Det gäller fastställd partitillhörighet. Statusen är *återkallad*, som för en återkallad uppgift.
+Att en utgivare tar bort ett utkast eller en granskad uppgift ur flödet, med en motivering, till exempel därför att den är en dubblett. Uppgiften publiceras aldrig, men finns kvar i redaktionens historik med motivering, vem och när. Det är inget godkännande, så utgivaren får kassera sin egen registrering. Det gäller fastställd partitillhörighet, rättelser, redaktionens uppgifter om kön och födelseår, budgetförslag, uppföljningar av budget och utfall och planförutsättningar. En kasserad inläsning ger ingen notis till läsaren, och nästa inläsning av filen skapar ett nytt utkast. Statusen är *återkallad*, som för en återkallad uppgift.
 _Avoid_: Radera, ta bort (om en granskad uppgift)
 
 **Ändrad efter publicering**:

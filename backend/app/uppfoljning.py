@@ -50,6 +50,10 @@ dokumentet anger kontrolleras mot den räknade, på samma sätt som brodiagramme
 Uppföljningen går utkast → granskad → publicerad (kravspec 18, ADR-0002) och läses in tillsammans med
 budgetförslagen (`python -m app.budgetforslag MAPP`). Ingen godkänner det hen själv läst in. En rättelse görs i
 filen, och en ny inläsning ger ett nytt utkast, eller en ny version av den publicerade.
+
+Ett utkast eller en granskad uppföljning som inte ska publiceras, till exempel fel fil, kasseras av en utgivare med
+motivering (#207). Den blir återkallad men har aldrig publicerats, så läsaren ser ingen notis. Den finns kvar som
+historik, och nästa inläsning av filen skapar ett nytt utkast.
 """
 
 from __future__ import annotations
@@ -65,6 +69,7 @@ from typing import Any
 import psycopg
 from psycopg.types.json import Jsonb
 
+from . import kassering
 from . import planforutsattningar as pf
 from .planforutsattningar import EjTillatet, Konflikt, Ogiltig
 
@@ -290,12 +295,13 @@ def las_mapp(rot: Path) -> list[Uppfoljning]:
 def las_in(conn: psycopg.Connection, lista_: list[Uppfoljning], redaktor: str, nu: datetime) -> dict:
     """Skapar eller uppdaterar utkast. En publicerad uppföljning ändras aldrig, utan får ett nytt utkast.
 
-    Skriver i transaktionen men committar inte, så att inläsningen hör till samma transaktion som förslagens."""
+    Skriver i transaktionen men committar inte, så att inläsningen hör till samma transaktion som förslagens. En
+    kasserad uppföljning räknas inte: filen läses in som ett nytt utkast."""
     antal = {"nya": 0, "uppdaterade": 0, "oforandrade": 0}
     for u in lista_:
         senaste = conn.execute(
             "SELECT id, status, uppgifter FROM uppfoljning WHERE budgetar = %s AND status <> 'ersatt' "
-            "ORDER BY id DESC LIMIT 1", (u.budgetar,),
+            "AND (status <> 'aterkallad' OR publicerad IS NOT NULL) ORDER BY id DESC LIMIT 1", (u.budgetar,),
         ).fetchone()
         ersatter = senaste["id"] if senaste and senaste["status"] in ("publicerad", "aterkallad") else None
         if senaste and senaste["uppgifter"] == u.uppgifter:
@@ -566,6 +572,15 @@ def aterkalla(conn: psycopg.Connection, id_: int, data: dict, utgivare: str, nu:
     return las(conn, id_)
 
 
+def kassera(conn: psycopg.Connection, id_: int, data: dict, utgivare: str, nu: datetime) -> dict:
+    """En utgivare kasserar ett utkast eller en granskad uppföljning som inte ska publiceras, till exempel fel fil
+    (#207). Den blir återkallad med motivering, vem och när, och finns kvar som historik. Läsaren ser den aldrig."""
+    kassering.kassera(conn, "uppfoljning", _hamta(conn, id_), data, utgivare, vad="en granskad uppföljning",
+                      uppgiften="uppföljningen", konflikt=Konflikt, ogiltig=Ogiltig, nu=nu)
+    conn.commit()
+    return las(conn, id_)
+
+
 # Läsaren
 
 
@@ -573,7 +588,7 @@ def ar(conn: psycopg.Connection) -> list[dict]:
     """Budgetåren med publicerad eller återkallad uppföljning, senaste först."""
     return conn.execute(
         "SELECT budgetar, bool_or(status = 'publicerad') AS publicerad FROM uppfoljning "
-        "WHERE status IN ('publicerad', 'aterkallad') GROUP BY budgetar ORDER BY budgetar DESC"
+        f"WHERE status = 'publicerad' OR {kassering.aterkallad()} GROUP BY budgetar ORDER BY budgetar DESC"
     ).fetchall()
 
 
@@ -583,7 +598,7 @@ def publicerad(conn: psycopg.Connection, budgetar: int) -> dict:
                      (budgetar,)).fetchone()
     if r is not None:
         return _ut(conn, r, redaktion=False) | {"aterkallad": False}
-    if conn.execute("SELECT 1 FROM uppfoljning WHERE budgetar = %s AND status = 'aterkallad'", (budgetar,)).fetchone():
+    if conn.execute(f"SELECT 1 FROM uppfoljning WHERE budgetar = %s AND {kassering.aterkallad()}", (budgetar,)).fetchone():
         return {"budgetar": budgetar, "aterkallad": True}
     raise LookupError(f"Ingen publicerad uppföljning för {budgetar}")
 

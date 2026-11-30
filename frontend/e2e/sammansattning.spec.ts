@@ -83,3 +83,47 @@ test('redaktionen bekräftar kopplingar och anger kön med källa som en annan u
   await uppgift.getByTestId('publicera').click()
   await expect(uppgift).toHaveCount(0)
 })
+
+// Söm 2 (#205): en granskad uppgift som är en dubblett kasseras av en utgivare med motivering. Den syns i historiken
+// men inte bland de väntande, och en ny uppgift för personen går att registrera igen.
+test('en utgivare kasserar en granskad personuppgift', async ({ page, request }) => {
+  const api = `http://127.0.0.1:${API_PORT}`
+  await request.post(`${api}/api/auth/test/redaktor`)
+  const personer = await (await request.get(`${api}/api/sammansattning/personer`)).json()
+  const person = personer.find(
+    (p: { kalla: string | null; kopplingar: unknown[]; vantande_uppgifter: unknown[] }) =>
+      p.kalla === null && !p.kopplingar.length && !p.vantande_uppgifter.length,
+  )
+  const data = { ledamot_id: person.id, kon: 'M', fodelsear: 1965, kalla: 'Kommunens presentation, sida 4' }
+  const uppgift = await (await request.post(`${api}/api/sammansattning/uppgifter`, { data })).json()
+  await request.post(`${api}/api/auth/test/utgivare`)
+  expect((await request.post(`${api}/api/sammansattning/uppgifter/${uppgift.id}/granskning`)).ok()).toBeTruthy()
+  // Samma uppgift kan inte registreras igen medan den första väntar.
+  await request.post(`${api}/api/auth/test/redaktor`)
+  const dubblett = await request.post(`${api}/api/sammansattning/uppgifter`, { data })
+  expect(dubblett.status()).toBe(409)
+  expect((await dubblett.json()).detail).toBe(`Personen har redan en granskad uppgift: man, född 1965 (uppgift ${uppgift.id})`)
+
+  await page.request.post('/api/auth/test/utgivare')
+  await page.goto('/politik/sammansattning')
+  const redaktion = page.getByTestId('sammansattning-redaktion')
+  const granskad = redaktion.locator(`[data-testid="personuppgift"][data-id="${uppgift.id}"]`)
+  await expect(granskad.getByTestId('publicera')).toBeVisible()
+  await granskad.getByTestId('kassera').click()
+  // Motiveringen krävs.
+  await granskad.getByTestId('spara-kassering').click()
+  await expect(granskad.getByTestId('kassera-formular')).toBeVisible()
+  await granskad.getByTestId('kassera-motivering').fill('Registrerad två gånger.')
+  await granskad.getByTestId('spara-kassering').click()
+
+  await expect(granskad).toHaveCount(0)
+  const kasserad = redaktion.locator(`[data-testid="personuppgift-historik"][data-id="${uppgift.id}"]`)
+  await expect(kasserad.getByTestId('aterkallelse')).toContainText('Kasserad: Registrerad två gånger.')
+  await expect(kasserad.getByTestId('aterkallelse')).toContainText('test-utgivare@kommunkollen.test')
+
+  // Den kasserade uppgiften hindrar inte en ny. Den nya tas bort så att följande tester inte påverkas.
+  await request.post(`${api}/api/auth/test/redaktor`)
+  const ny = await request.post(`${api}/api/sammansattning/uppgifter`, { data })
+  expect(ny.status()).toBe(201)
+  expect((await request.delete(`${api}/api/sammansattning/uppgifter/${(await ny.json()).id}`)).ok()).toBeTruthy()
+})
