@@ -649,8 +649,11 @@ test('en utgivare kasserar en granskad uppföljning (#207)', async ({ page, requ
   const fore = await (await request.get(`${api}/api/budget-och-utfall/2027`)).json()
   expect(fore.aterkallad).toBe(false)
 
+  // Bara årsmappen: planförutsättningarna har rättats i ett tidigare test och ska inte läsas in igen.
   const mapp = mkdtempSync(join(tmpdir(), 'budgetforslag-'))
-  cpSync(join(process.cwd(), '..', 'backend', 'tests', 'fixtures', 'budgetforslag'), mapp, { recursive: true })
+  cpSync(join(process.cwd(), '..', 'backend', 'tests', 'fixtures', 'budgetforslag', '2027'), join(mapp, '2027'), {
+    recursive: true,
+  })
   const fil = join(mapp, '2027', 'uppfoljning.json')
   const data = JSON.parse(readFileSync(fil, 'utf8'))
   data.delarsrapport.titel = 'Delårsrapport april 2027'
