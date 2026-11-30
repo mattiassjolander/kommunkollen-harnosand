@@ -1607,6 +1607,9 @@ export const hamtaTidigareForslag = (id: number) =>
 /** En utgivare återkallar ett publicerat förslag direkt, med motivering (#76). */
 export const aterkallaBudgetforslag = (id: number, motivering: string) =>
   skrivRattelse(`/api/budgetforslag/${id}/aterkallelse`, 'POST', { motivering }) as unknown as Promise<Budgetutkast>
+/** En utgivare kasserar ett utkast eller ett granskat förslag som inte ska publiceras, till exempel fel fil (#206). */
+export const kasseraBudgetforslag = (id: number, motivering: string) =>
+  skrivRattelse(`/api/budgetforslag/${id}/kassering`, 'POST', { motivering }) as unknown as Promise<Budgetutkast>
 export async function hamtaPlanutkast(status?: Budgetstatus): Promise<Planutkast[]> {
   const svar = await fetch(`/api/planforutsattningar${status ? `?status=${status}` : ''}`)
   if (svar.status === 401) throw new EjInloggad()

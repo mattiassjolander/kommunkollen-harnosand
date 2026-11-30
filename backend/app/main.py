@@ -800,6 +800,11 @@ def create_app(
         """En utgivare återkallar ett publicerat förslag direkt, med motivering (#76)."""
         return _budget(budgetforslag.aterkalla, forslag_id, data, anv.epost, datetime.now(timezone.utc))
 
+    @app.post("/api/budgetforslag/{forslag_id}/kassering")
+    def kassera_budgetforslag(forslag_id: int, data: dict, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
+        """Kasserar ett utkast eller ett granskat förslag (#206): {motivering}."""
+        return _budget(budgetforslag.kassera, forslag_id, data, anv.epost, datetime.now(timezone.utc))
+
     @app.get("/api/budgetforslag/{forslag_id}/original")
     def budgetforslagets_original(forslag_id: int, request: Request,
                                   anv: Anvandare | None = Depends(krav_roll("lasare"))) -> Response:
