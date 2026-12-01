@@ -1,0 +1,10 @@
+# Vakten var 5:e minut (#240).
+[Unit]
+Description=Kommunkollen: vakten var 5:e minut
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=5min
+
+[Install]
+WantedBy=timers.target

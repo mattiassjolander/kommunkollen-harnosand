@@ -1,0 +1,13 @@
+# Vakten: larm till Home Assistant (#240). Startas av kommunkollen-vakt.timer.
+# Installation: docs/drift.md, avsnittet Övervakning.
+[Unit]
+Description=Kommunkollen: vakten (larm till Home Assistant)
+Wants=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+Environment=KOMMUNKOLLEN_KATALOG=/opt/kommunkollen
+StateDirectory=kommunkollen-vakt
+Environment=VAKT_TILLSTAND=/var/lib/kommunkollen-vakt
+ExecStart=/usr/local/bin/kommunkollen-vakt
