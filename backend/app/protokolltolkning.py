@@ -1430,11 +1430,16 @@ def _voteringar(t: Tolkning, layout: list[str]) -> None:
         utan_lista = [v for v in behandlingar[nr].voteringar if not v.roster] if nr in behandlingar else []
         if utan_lista:
             utan_lista[0].roster = roster
-    for _, nr in starter:
+    for k, (i, nr) in enumerate(starter):
         b = behandlingar[nr]
         for v_nr, v in enumerate(b.voteringar, 1):
             if not v.roster:
+                if v.ja is not None:
+                    slut = starter[k + 1][0] if k + 1 < len(starter) else len(rader)
+                    t.avvikelser.append(f"§ {nr}, votering {v_nr}: protokollets text anger {v.ja} ja och {v.nej} nej, "
+                                        f"men {_utan_lista(t, rader[i + 1 : slut])}")
                 continue
+            _parti_ur_narvaron(t, v.roster)
             # Listan ska stämma med siffrorna i protokollets text. Avstår och frånvarande jämförs bara
             # när texten anger dem: texten nämner ofta inte en ensam ledamot som avstod.
             angivet = {"ja": v.ja, "nej": v.nej, "avstar": v.avstar, "franvarande": v.franvarande}
@@ -1448,6 +1453,30 @@ def _voteringar(t: Tolkning, layout: list[str]) -> None:
                     + ", ".join(f"{raknat[r]} {ord_[r]}" for r in slag)
                     + ", protokollets text " + ", ".join(f"{angivet[r]} {ord_[r]}" for r in slag)
                 )
+
+
+def _utan_lista(t: Tolkning, rader: list[str]) -> str:
+    """Varför voteringen saknar röstlista (#223)."""
+    if t.ocr:
+        return "röstlistan är läst med OCR och kan inte tolkas säkert"
+    if re.search(r"framgår av (?:bifogad |nedanstående )?(?:tabell|lista|voteringslista)|av tabellen nedan",
+                 _lopande([" ".join(r.split()) for r in rader]), re.I):
+        return "röstlistan som texten hänvisar till finns inte i protokollets text (troligen en bild)"
+    return "protokollet har ingen röstlista"
+
+
+def _parti_ur_narvaron(t: Tolkning, roster: list[Rost]) -> None:
+    """En lista med bara namn ("Nina Skyttberg  X") får partiet, och den ledamot en tjänstgörande
+    ersättare ersatte, ur närvarolistan. Bara när namnet står exakt så en gång bland de beslutande."""
+    for r in roster:
+        if r.parti is not None or r.namn is None:
+            continue
+        traffar = [n for n in t.narvaro if n.kategori == "beslutande" and n.namn == r.namn]
+        if len(traffar) == 1:
+            n = traffar[0]
+            r.parti = n.parti
+            if n.tjanstgor_for and r.ersatt is None:
+                r.ersatt, r.ersatt_parti = n.tjanstgor_for, n.tjanstgor_for_parti
 
 
 def _stigande(kandidater: list[tuple[int, int]]) -> list[tuple[int, int]]:
@@ -1531,7 +1560,7 @@ def _utfall(text: str) -> Votering:
 
 def _tabellhuvud(s: str) -> bool:
     return bool(re.match(_KOLUMNHUVUD, s) or _NUMRERAT_HUVUD.fullmatch(s)
-                or _NAMNKOLUMN_HUVUD.fullmatch(s) or _NAMN_ROST_HUVUD.fullmatch(s))
+                or _NAMNKOLUMN_HUVUD.fullmatch(s) or _NAMN_ROST_HUVUD.fullmatch(s) or _BARA_ROST_HUVUD.fullmatch(s))
 
 
 _NAMN_ROST_HUVUD = re.compile(r"Namn\s+Röst")
@@ -1539,6 +1568,8 @@ _NAMN_ROST_HUVUD = re.compile(r"Namn\s+Röst")
 _NUMRERAT_HUVUD = re.compile(r"#\s+Namn och parti(?:\s+Röst)?")
 _KOLUMNHUVUD = r"Ledamot\b.*\bParti?\b"  # "Part" med "i" på nästa rad
 _NAMNKOLUMN_HUVUD = re.compile(r"Ledamot/tjänstgörande ersättare(?:\s*§\s*(\d+))?\s+Ja\s+Nej\b.*")
+# Skolnämnden 2025-06-04: bara "Ja  Nej  Avstår" över kolumnerna, och raderna har namnet utan parti.
+_BARA_ROST_HUVUD = re.compile(r"Ja\s+Nej(?:\s+Avstår)?")
 
 
 def _rosttabeller(rader: list[str]) -> list[tuple[int | None, list[Rost]]]:
@@ -1558,6 +1589,9 @@ def _rosttabeller(rader: list[str]) -> list[tuple[int | None, list[Rost]]]:
         elif _NAMNKOLUMN_HUVUD.fullmatch(s):
             roster, i = _namnkolumntabell(rader, i)
             tabeller.append((nr, roster))
+        elif _BARA_ROST_HUVUD.fullmatch(s) and i + 1 < len(rader) and _NAMN_KRYSS.fullmatch(rader[i + 1]):
+            roster, i = _namnkolumntabell(rader, i)
+            tabeller.append((None, roster))
         elif _NUMRERAT_HUVUD.fullmatch(s):
             roster, i = _numrerad_tabell(rader, i + 1)
             tabeller.append((nr, roster))
@@ -1569,8 +1603,11 @@ def _rosttabeller(rader: list[str]) -> list[tuple[int | None, list[Rost]]]:
     return tabeller
 
 
+_NAMN_KRYSS = re.compile(rf"\s*(?P<namn>\S.*?)(?: \((?P<parti>{_KOD})\))?\s{{2,}}(?P<x>X|x)\s*")
+
+
 def _namnkolumntabell(rader: list[str], i: int) -> tuple[list[Rost], int]:
-    """Tabell med "Namn (Parti)" i en kolumn och kryss under Ja, Nej eller Avstår."""
+    """Tabell med "Namn (Parti)", eller bara namnet, i en kolumn och kryss under Ja, Nej eller Avstår."""
     kolumner = {
         ("avstar" if m[1].startswith("Avst") else _ROSTORD[m[1].lower()]): m.start()
         for m in re.finditer(r"\b(Ja|Nej|Avst\w*)", rader[i])
@@ -1578,7 +1615,7 @@ def _namnkolumntabell(rader: list[str], i: int) -> tuple[list[Rost], int]:
     roster: list[Rost] = []
     i += 1
     while i < len(rader):
-        m = re.fullmatch(rf"\s*(?P<namn>\S.*?)(?: \((?P<parti>{_KOD})\))?\s{{2,}}(?P<x>X|x)\s*", rader[i])
+        m = _NAMN_KRYSS.fullmatch(rader[i])
         if not m:
             break
         rost = min(kolumner, key=lambda k: abs(kolumner[k] - m.start("x")))

@@ -14,6 +14,7 @@ from conftest import skapa_app
 from fastapi.testclient import TestClient
 from test_protokoll import kf, kor
 
+from app import ocr
 from app.protokolltolkning import Rost, Votering, tolka
 
 
@@ -266,9 +267,56 @@ def test_namndernas_listor():
     bryant = roster_for(v[166][0], "Keith Bryant")
     assert (bryant.parti, bryant.ersatt, bryant.ersatt_parti) == ("V", "Anne-Cathrine Genberg", "S")
 
+    # Skolnämnden 2025-06-04 (#223): bara "Ja  Nej  Avstår" över kolumnerna, och namnen står utan parti
+    # ("Nina Skyttberg    X"). Partiet hämtas ur närvarolistan.
+    v, avvikelser = voteringar("skol-2025-06-04-urval.pdf")
+    assert avvikelser == []
+    [x] = v[62]
+    assert (x.ja, x.nej) == (8, 3)
+    assert antal(x) == (8, 3, 0, 0)
+    assert x.vinnare == "ja"
+    assert roster_for(x, "Karin Andersson").rost == "nej"
+    assert roster_for(x, "Nina Skyttberg").rost == "ja"
+    appelblad = roster_for(x, "Johan Appelblad")
+    assert (appelblad.parti, appelblad.ersatt, appelblad.ersatt_parti) == ("MP", "Mattias Sjölander", "MP")
+    # Listan skriver "Ann-Christin Andersson", närvarolistan "Ann-Christin Jonsson": inget parti gissas.
+    assert roster_for(x, "Ann-Christin Andersson").parti is None
+    assert sum(1 for r in x.roster if r.parti) == 10
+
     # Skolnämnden 2026-04-01: "Namn" och "Röst" med JA och NEJ, och "tjänstgörande ersättare för".
     v, avvikelser = voteringar("skol-2026-04-01-urval.pdf")
     assert avvikelser == []
     assert antal(v[33][0]) == (7, 4, 0, 0)
     abdi = roster_for(v[33][0], "Naima Jamal Abdi")
     assert (abdi.parti, abdi.rost, abdi.ersatt, abdi.ersatt_parti) == ("MP", "ja", "Mattias Sjölander", "MP")
+
+
+def test_votering_utan_lasbar_lista_blir_en_avvikelse():
+    # #223: siffrorna står i texten, men listan går inte att läsa. Ingen lista gissas fram.
+    # Kommunstyrelsen 2025-04-17 § 70: protokollet har ingen röstlista alls.
+    v, avvikelser = voteringar("ks-2025-04-17-urval.pdf")
+    assert [(x.ja, x.nej, x.roster) for x in v[70]] == [(10, 5, []), (11, 4, [])]
+    assert avvikelser == [
+        "§ 70, votering 1: protokollets text anger 10 ja och 5 nej, men protokollet har ingen röstlista",
+        "§ 70, votering 2: protokollets text anger 11 ja och 4 nej, men protokollet har ingen röstlista",
+    ]
+    # Samhällsnämnden 2026-06-17 § 84: "framgår av tabellen nedan", men tabellen är en bild.
+    v, avvikelser = voteringar("sam-2026-06-17-par-84-urval.pdf")
+    [x] = v[84]
+    assert (x.ja, x.nej, x.roster) == (7, 4, [])
+    assert avvikelser == [
+        "§ 84, votering 1: protokollets text anger 7 ja och 4 nej, men röstlistan som texten hänvisar till "
+        "finns inte i protokollets text (troligen en bild)"
+    ]
+
+
+@pytest.mark.skipif(not ocr.tillganglig(), reason="Tesseract med svensk språkdata saknas")
+def test_rostlista_ur_ocr_som_inte_gar_att_tolka():
+    # Samhällsnämnden 2026-04-30 § 50 är inskannad, och OCR-texten för tabellen är brusig
+    # ("Helena Elfvendal  of  fMp  of oxo"). Listan utelämnas.
+    v, avvikelser = voteringar("sam-2026-04-30-par-50-urval.pdf")
+    [x] = v[50]
+    assert (x.ja, x.nej, x.roster) == (10, 1, [])
+    assert avvikelser == [
+        "§ 50, votering 1: protokollets text anger 10 ja och 1 nej, men röstlistan är läst med OCR och kan inte tolkas säkert"
+    ]
