@@ -131,6 +131,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tangent))
       @avbryt="avbrytInloggning"
     />
     <div v-else class="ram" :class="{ 'meny-oppen': menyOppen }">
+      <a class="hoppa" href="#innehall" data-testid="hoppa-till-innehall">Hoppa till innehållet</a>
       <aside id="navigering" ref="meny" class="nav" aria-label="Navigering">
         <div class="ordmarke">
           <img class="platslogotyp ljus" src="/platsvarumarke/logotyp-bla.png" alt="Härnösand Höga Kusten" />
@@ -185,7 +186,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tangent))
           <Sokruta />
           <Temavaljare />
         </header>
-        <main class="innehall">
+        <main id="innehall" class="innehall" tabindex="-1">
           <Brodsmula />
           <RouterView />
         </main>
@@ -342,6 +343,24 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tangent))
   justify-content: space-between;
   gap: 8px 16px;
   flex-wrap: wrap;
+}
+/* Länken för att hoppa förbi navigeringen syns när den har fokus (#199, WCAG 2.4.1). */
+.hoppa {
+  position: absolute;
+  left: 8px;
+  top: -48px;
+  z-index: 100;
+  padding: 8px 12px;
+  background: var(--surface-raised);
+  color: var(--accent);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+}
+.hoppa:focus {
+  top: 8px;
+}
+.innehall:focus {
+  outline: none;
 }
 .innehall {
   padding: 32px 48px;

@@ -17,6 +17,7 @@ import KommandeView from './views/KommandeView.vue'
 import OmView from './views/OmView.vue'
 import OversiktView from './views/OversiktView.vue'
 import UnderArbeteView from './views/UnderArbeteView.vue'
+import TillganglighetView from './views/TillganglighetView.vue'
 import SokView from './views/SokView.vue'
 import ArendeView from './views/politik/ArendeView.vue'
 import AvvikelserView from './views/politik/AvvikelserView.vue'
@@ -114,7 +115,7 @@ const router = createRouter({
     { path: '/om', component: OmView, meta: { titel: 'Om Kommunkollen' } },
     { path: '/datakallor', component: DatakallorView, meta: { titel: 'Datakällor' } },
     { path: '/integritet', component: UnderArbeteView, meta: { titel: 'Integritet' } },
-    { path: '/tillganglighet', component: UnderArbeteView, meta: { titel: 'Tillgänglighet' } },
+    { path: '/tillganglighet', component: TillganglighetView, meta: { titel: 'Tillgänglighet' } },
     { path: '/sok', component: SokView, meta: { titel: 'Sök' } },
   ],
 })

@@ -228,7 +228,7 @@ const mnkrAndring = (tkr: number) => talforandring(Math.round(tkr / 100) / 10 ||
         Publicerad {{ datum(senaste.publicerad) }}. Belopp i mnkr. Prognosen räknar med skattesatsen
         {{ tvadecimaler.format(senaste.skattesats) }} % för alla år.
       </p>
-      <div class="rulla">
+      <div class="rulla" tabindex="0" role="region" aria-labelledby="senaste-rubrik">
         <table class="tabell" data-testid="prognostabell">
           <thead>
             <tr>
@@ -272,7 +272,7 @@ const mnkrAndring = (tkr: number) => talforandring(Math.round(tkr / 100) / 10 ||
       />
       <details class="tabellvy">
         <summary>Visa som tabell</summary>
-        <div class="rulla">
+        <div class="rulla" tabindex="0" role="region" aria-label="Prognoserna per cirkulär som tabell">
           <table class="tabell" data-testid="cirkulartabell">
             <thead>
               <tr>

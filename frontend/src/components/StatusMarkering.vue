@@ -55,6 +55,7 @@ const s = computed<Status>(() => props.status ?? 'aldrig')
 }
 .misslyckad {
   background: var(--status-critical);
+  color: var(--status-critical-ink);
 }
 .inga_nya,
 .pagar,

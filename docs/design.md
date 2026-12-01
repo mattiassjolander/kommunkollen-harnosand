@@ -25,7 +25,7 @@ Alla färger definieras som CSS-variabler (tokens) i `:root`, med egna värden f
 | `--surface-raised` | `#ffffff` | `#242423` | Menyer, tooltips, dialoger |
 | `--ink` | `#0b0b0b` | `#f0efec` | Brödtext, rubriker, siffror |
 | `--ink-secondary` | `#52514e` | `#c3c2b7` | Underrubriker, etiketter |
-| `--ink-muted` | `#898781` | `#898781` | Axlar, källrader, metadata |
+| `--ink-muted` | `#6b6a65` | `#9c9a94` | Axlar, källrader, metadata |
 | `--line` | `#e1e0d9` | `#2c2c2a` | Hårlinjer, rutnät, tabellrader |
 | `--line-strong` | `#c3c2b7` | `#383835` | Kantlinjer, baslinjer |
 | `--accent` | `#0070b3` | `#6cb6ea` | Länkar, fokusring, vald flik, primärknapp, vyrubrik på Översikt |
@@ -36,7 +36,7 @@ Alla färger definieras som CSS-variabler (tokens) i `:root`, med egna värden f
 
 **Accenten** är platsvarumärkets blå (#0070B3). I mörkt läge används en ljusare blå med samma kulör. Den används för interaktion och markering, aldrig i diagram. Den ljusrosa och den ljusgröna kommer också ur platsvarumärket. Platsvarumärkets gula (#F2B219) och korallröda (#F56365) används inte, eftersom de ligger nära SD:s respektive S:s och V:s färger och inte behövs för någon roll.
 
-Kontrast (WCAG): accenten mot vit yta 5,3:1, mot sidans bakgrund 4,9:1, mot markering och navigering 4,5:1. Vit text på sidhuvudet 5,3:1 (mörkt läge 7,3:1). Accenten i mörkt läge mot kort 7,9:1.
+Kontrast (WCAG): accenten mot vit yta 5,3:1, mot sidans bakgrund 4,9:1, mot markering och navigering 4,5:1. Vit text på sidhuvudet 5,3:1 (mörkt läge 7,3:1). Accenten i mörkt läge mot kort 7,9:1. `--ink-muted` klarar 4,5:1 mot alla ytor och navigeringen i båda lägena (axe, #199).
 
 ### Diagram
 
@@ -70,7 +70,7 @@ Diagramfärgerna följer dataviz-metodens validerade referenspalett. Ordningen �
 | Lyckad | `#0ca30c` | ✓ |
 | Inga nya uppgifter | `--ink-muted` | – |
 | Delvis fel | `#fab219` | ! |
-| Misslyckad | `#d03b3b` | ✕ |
+| Misslyckad | `#d03b3b` (mörkt läge `#e66767`, ikonen svart) | ✕ |
 
 ### Partifärger
 

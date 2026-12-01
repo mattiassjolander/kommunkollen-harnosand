@@ -63,14 +63,14 @@ input {
   padding: 4px 10px;
   border: 1px solid currentColor;
   border-radius: var(--radius);
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.06);
   color: inherit;
   font: inherit;
   font-size: 13px;
 }
 input::placeholder {
   color: inherit;
-  opacity: 0.8;
+  opacity: 1;
 }
 button {
   padding: 4px 12px;
