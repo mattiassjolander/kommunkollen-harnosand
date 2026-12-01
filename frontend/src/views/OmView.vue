@@ -46,11 +46,18 @@ const epostIfylld = computed(() => !arPlatshallare(u.epost))
 
     <section class="kort" aria-labelledby="om-oberoende">
       <h2 id="om-oberoende">Oberoende</h2>
-      <p>
-        Kommunkollen är partipolitiskt obunden och inte en kanal för Härnösands kommun. Samma metod gäller för alla
-        partier. Partier står alltid i samma form och ordning, och inga värderande formuleringar görs utöver det som är
-        belagt i källorna.
+      <p data-testid="redovisad-partitillhorighet">
+        Redaktionen består av förtroendevalda politiker. Deras partimedlemskap och politiska uppdrag redovisas öppet i
+        <a href="#om-jav">jävsdeklarationen</a>. Kommunkollen är inte en kanal för något parti och inte för Härnösands
+        kommun.
       </p>
+      <p data-testid="samma-metod">
+        Samma metod gäller för alla partier. Uppgifterna kommer ur kommunens allmänna handlingar och varje uppgift
+        länkar till sin källa. Partier står alltid i samma form och ordning, och inga värderande formuleringar görs
+        utöver det som är belagt i källorna. Koden är öppen, så vem som helst kan kontrollera hur sidan hämtar och
+        räknar.
+      </p>
+      <p>Redaktionen välkomnar redaktörer från andra partier och från den som inte tillhör något parti.</p>
     </section>
 
     <section class="kort" aria-labelledby="om-jav">

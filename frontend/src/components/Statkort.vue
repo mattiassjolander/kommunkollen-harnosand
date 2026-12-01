@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Stat-kort: ett nyckeltals senaste värde, förändringen mot föregående år och källa.
 // Förändringen visas neutralt, utan grönt/rött: om en ökning är bra beror på nyckeltalet
-// och på vem som läser, och plattformen är partipolitiskt obunden.
+// och på vem som läser, och plattformen behandlar alla partier lika.
 import { computed } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
 import type { Nyckeltal } from '../api'

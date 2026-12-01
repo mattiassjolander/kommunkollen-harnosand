@@ -1,6 +1,6 @@
 # Grafisk profil – Kommunkollen Härnösand
 
-Kommunkollen är partipolitiskt obunden (kravspec avsnitt 18). Profilen ska därför se ut som ett **sakligt, oberoende granskningsverktyg**: lugn, informationstät och utan färger eller former som associerar till något parti. Datan ska vara det som syns.
+Kommunkollen behandlar alla partier lika och är inte en kanal för något parti (kravspec avsnitt 18). Profilen ska därför se ut som ett **sakligt, oberoende granskningsverktyg**: lugn, informationstät och utan färger eller former som associerar till något parti. Datan ska vara det som syns.
 
 Ramen runt datan (navigering, sidhuvud, accent och logotyp) använder **Härnösands platsvarumärke** "Härnösand Höga Kusten" (se *Platsvarumärket*). Platsvarumärket är fritt att använda för den som vill visa stolthet över platsen. Det är inte kommunens organisationslogotyp, och plattformen anger alltid att den är oberoende av kommunen.
 

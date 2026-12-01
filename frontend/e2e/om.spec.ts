@@ -39,6 +39,12 @@ test('Om-sidan har avsnitten i ordning och visar platshållarna tydligt', async 
       await visarUppgift(rad, varde)
     }
   }
+  // Oberoende hänvisar till jävsdeklarationen, där redaktionens partitillhörighet redovisas, i stället för att
+  // påstå att redaktionen saknar en.
+  const oberoende = page.getByRole('region', { name: 'Oberoende' })
+  await expect(oberoende).not.toContainText('obunden')
+  await expect(oberoende.getByRole('link', { name: 'jävsdeklarationen' })).toHaveAttribute('href', '#om-jav')
+  await expect(page.getByTestId('samma-metod')).toContainText('Samma metod gäller för alla partier')
   const finansiering = page.getByRole('region', { name: 'Finansiering' })
   for (const varde of Object.values(u.finansiering)) await visarUppgift(finansiering, varde)
   await visarEpost(page.getByRole('region', { name: 'Kontakt' }), u.epost)
