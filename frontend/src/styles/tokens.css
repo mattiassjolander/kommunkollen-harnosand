@@ -7,7 +7,7 @@
   --surface-raised: #ffffff;
   --ink: #0b0b0b;
   --ink-secondary: #52514e;
-  --ink-muted: #898781;
+  --ink-muted: #6b6a65;
   --line: #e1e0d9;
   --line-strong: #c3c2b7;
   /* Härnösands platsvarumärke (design.md, Platsvarumärket): blå accent, ljusrosa navigering,
@@ -54,6 +54,8 @@
   --status-good: #0ca30c;
   --status-warning: #fab219;
   --status-critical: #d03b3b;
+  /* Ikonen på --status-critical (StatusMarkering). */
+  --status-critical-ink: #ffffff;
   /* Märkningar (design.md, Märkningar, #162, #174): ljus fyllning med mörk text i samma kulör, violett, turkos och
      sandbrun. Långt från partifärgerna och organfärgerna. Texten har minst 4,5:1 mot fyllningen i båda lägena. */
   --markning-votering: #e4dcfa;
@@ -87,7 +89,7 @@
     --surface-raised: #242423;
     --ink: #f0efec;
     --ink-secondary: #c3c2b7;
-    --ink-muted: #898781;
+    --ink-muted: #9c9a94;
     --line: #2c2c2a;
     --line-strong: #383835;
     --accent: #6cb6ea;
@@ -95,6 +97,9 @@
     --nav: #2a1f22;
     --sidhuvud: #005a8f;
     --sidhuvud-ink: #ffffff;
+    /* Ljusare rött i mörkt läge, så att texten klarar 4,5:1 mot korten (#199). */
+    --status-critical: #e66767;
+    --status-critical-ink: #0b0b0b;
     --logotyp-ljus: none;
     --logotyp-morkt: block;
     --hogtid-linje: #6cb6ea;
@@ -129,7 +134,7 @@
   --surface-raised: #242423;
   --ink: #f0efec;
   --ink-secondary: #c3c2b7;
-  --ink-muted: #898781;
+  --ink-muted: #9c9a94;
   --line: #2c2c2a;
   --line-strong: #383835;
   --accent: #6cb6ea;
@@ -137,6 +142,9 @@
   --nav: #2a1f22;
   --sidhuvud: #005a8f;
   --sidhuvud-ink: #ffffff;
+  /* Ljusare rött i mörkt läge, så att texten klarar 4,5:1 mot korten (#199). */
+  --status-critical: #e66767;
+  --status-critical-ink: #0b0b0b;
   --logotyp-ljus: none;
   --logotyp-morkt: block;
   --hogtid-linje: #6cb6ea;

@@ -82,6 +82,12 @@ function forandringstext(id: string): string | null {
   return j.procent === null ? null : procentforandring(j.procent)
 }
 
+/** Länkens namn börjar med den synliga texten, så att den som styr med rösten kan säga det som står (#199, WCAG 2.5.3). */
+function fordjupningsnamn(n: { id: string; titel: string; belopp: number }): string {
+  const forandring = forandringstext(n.id)
+  return `${n.titel} ${mnkr(n.belopp)}${forandring ? ` ${forandring}` : ''}, visa kostnadsslag`
+}
+
 const hovrad = ref<string | null>(null)
 const aktivt = (id: string) => hovrad.value === id || (props.valt && (props.valt.fran === id || props.valt.till === id))
 </script>
@@ -129,7 +135,7 @@ const aktivt = (id: string) => hovrad.value === id || (props.valt && (props.valt
         :class="{ fordjupbar: kanFordjupas(n.id) }"
         :role="kanFordjupas(n.id) ? 'link' : undefined"
         :tabindex="kanFordjupas(n.id) ? 0 : undefined"
-        :aria-label="kanFordjupas(n.id) ? `Visa kostnadsslag för ${n.titel}` : undefined"
+        :aria-label="kanFordjupas(n.id) ? fordjupningsnamn(n) : undefined"
         :data-fordjupa="kanFordjupas(n.id) ? n.id : undefined"
         @click="kanFordjupas(n.id) && emit('fordjupa', n.id)"
         @keydown.enter.prevent="kanFordjupas(n.id) && emit('fordjupa', n.id)"

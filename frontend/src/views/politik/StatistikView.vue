@@ -300,7 +300,8 @@ const ofullstandigt = computed(
         <h2 id="tabell-rubrik">Per år och organ</h2>
         <a :href="csvLank" :download="`behandlingar-${intervall}.csv`" class="knapp" data-testid="csv">Ladda ned CSV</a>
       </div>
-      <div class="rulla">
+      <!-- Rullytan nås med tangentbordet, så att tabellen kan rullas i sidled utan mus (#199). -->
+      <div class="rulla" tabindex="0" role="region" aria-labelledby="tabell-rubrik">
         <table class="tabell" data-testid="statistiktabell">
           <thead>
             <tr>
