@@ -14,7 +14,7 @@ import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import arenden, aterkommande, protokollgranskning, krockar, motstridigheter, namnvarianter, partiforslag, processer, partitillhorighet, auth, avvikelser, protokollavvikelser, budgetforslag, db, planforutsattningar, rankningar, rattelser, ekonomi, floden, ledamoter, motionarer, motioner, kalender, kommande, markningar, protokoll, resultatbro, sammansattning, sammantradesplan, serier, skatteunderlag, sokindex, sokvektorer, statistik, status, styrande_dokument, topplistor, undersokningar, uppfoljning
+from . import arenden, aterkommande, inloggningslogg, protokollgranskning, krockar, motstridigheter, namnvarianter, partiforslag, processer, partitillhorighet, auth, avvikelser, protokollavvikelser, budgetforslag, db, planforutsattningar, rankningar, rattelser, ekonomi, floden, ledamoter, motionarer, motioner, kalender, kommande, markningar, protokoll, resultatbro, sammansattning, sammantradesplan, serier, skatteunderlag, sokindex, sokvektorer, statistik, status, styrande_dokument, topplistor, undersokningar, uppfoljning
 from .behandlingstyper import TYPER
 from .auth import Anvandare, Inloggning, krav_roll
 from .insamling import InsamlingPagar, kor_insamling
@@ -83,10 +83,11 @@ def create_app(
     sokvektorer.forvarm(database_url)
     app = FastAPI(title="Kommunkollen Härnösand")
     app.state.inloggning = inloggning or Inloggning.fran_miljo()
+    # Utan SESSION_SECRET blir alla utloggade när appen startas om, och inloggningsloggens koder byts.
+    hemlighet = os.environ.get("SESSION_SECRET") or secrets.token_urlsafe(32)
     app.add_middleware(
         SessionMiddleware,
-        # Utan SESSION_SECRET blir alla utloggade när appen startas om.
-        secret_key=os.environ.get("SESSION_SECRET") or secrets.token_urlsafe(32),
+        secret_key=hemlighet,
         session_cookie="kommunkollen_session",
         same_site="lax",
         https_only=os.environ.get("SESSION_HTTPS_ONLY", "false").lower() == "true",
@@ -99,7 +100,13 @@ def create_app(
     def auth_klient() -> httpx.Client:
         return httpx.Client(transport=auth_transport, timeout=15.0)
 
-    app.include_router(auth.router(auth_klient))
+    app.include_router(auth.router(auth_klient, inloggningslogg.Inloggningslogg(database_url, hemlighet)))
+
+    @app.get("/api/inloggningar", dependencies=[Depends(krav_roll("utgivare"))])
+    def las_inloggningslogg() -> dict:
+        """Inloggningsloggen (#227): konton, inloggningar och nekade försök per dag de senaste 3 månaderna."""
+        with db.connect(database_url) as conn:
+            return inloggningslogg.las(conn)
 
     @app.get("/api/halsa")
     def halsa() -> dict:

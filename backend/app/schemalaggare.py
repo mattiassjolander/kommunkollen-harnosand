@@ -6,6 +6,7 @@ Körs som en egen tjänst, oberoende av API:t och frontend:
 
 Varje minut kontrolleras om en planerad tidpunkt har passerat utan att en schemalagd körning
 gjorts för den. Var tjänsten nere vid en tidpunkt körs insamlingen när den startar igen, en gång.
+Samtidigt gallras inloggningsloggen (#227) på poster äldre än 3 månader.
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ from datetime import datetime
 import httpx
 import psycopg
 
-from . import db
+from . import db, inloggningslogg
 from .insamling import InsamlingPagar, Korningsresultat, kor_insamling
 from .main import standardkallor
 from .schema import SVERIGE, Schema
@@ -59,7 +60,9 @@ def main() -> None:
     while True:
         try:
             with db.connect(url) as conn, httpx.Client(timeout=30.0, headers={"User-Agent": "kommunkollen/0.1"}) as client:
-                res = kor_om_dags(conn, standardkallor(), client, schema, datetime.now(SVERIGE))
+                inloggningslogg.gallra(conn)
+                conn.commit()
+                res =kor_om_dags(conn, standardkallor(), client, schema, datetime.now(SVERIGE))
             if res:
                 log.info("Körning %s: %s. Nästa: %s", res.korning_id, res.status,
                          schema.nasta(datetime.now(SVERIGE)).isoformat())

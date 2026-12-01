@@ -410,6 +410,12 @@ _Avoid_: Granskare, godkännare
 **Ansvarig utgivare**:
 Den person som enligt yttrandefrihetsgrundlagen bär det juridiska ansvaret för det som publiceras på plattformen. Personen anges i utgivningsbeviset och på Om-sidan. Det är inte samma sak som rollen Utgivare.
 
+**Inloggningslogg**:
+Loggen över vem som har loggat in och när, de senaste 3 månaderna. Bara utgivare ser den. Den sparar namnet, rollerna och en **pseudonym kod** per konto, men aldrig e-postadressen. Nekade försök sparas bara med tid och skäl.
+
+**Pseudonym kod**:
+En kort kod som räknas fram ur ett kontos e-postadress med serverns hemlighet. Samma konto får alltid samma kod, även om namnet ändras, men koden går inte att räkna tillbaka till adressen.
+
 **Automatiskt tolkad uppgift**:
 En uppgift som plattformen har läst ut ur ett protokoll utan att någon redaktör har granskat den. Den visas för läsare med en markering om att den inte är granskad. När redaktionen har granskat hela protokollet är det ett **granskat protokoll**, och uppgifterna visas då med datumet för granskningen.
 _Avoid_: Ogranskad uppgift, maskinuppgift

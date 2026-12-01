@@ -1528,6 +1528,23 @@ def _voteringar_i(rader: list[str]) -> list[Votering]:
     return voteringar
 
 
+def _rakneord() -> dict[str, int]:
+    """Svenska räkneord 1–99 ("en", "ett", "tolv", "tjugoett", "fyrtiosju")."""
+    ental = ["en", "två", "tre", "fyra", "fem", "sex", "sju", "åtta", "nio"]
+    ord_ = {o: i for i, o in enumerate(ental, 1)} | {"ett": 1}
+    ord_ |= {o: i for i, o in enumerate(["tio", "elva", "tolv", "tretton", "fjorton", "femton", "sexton",
+                                         "sjutton", "arton", "nitton"], 10)} | {"aderton": 18}
+    for t, tiotal in enumerate(["tjugo", "trettio", "fyrtio", "femtio", "sextio", "sjuttio", "åttio", "nittio"], 2):
+        ord_[tiotal] = t * 10
+        ord_ |= {tiotal + o: t * 10 + i for o, i in list(ord_.items()) if i < 10}
+    return ord_
+
+
+_RAKNEORD = _rakneord()
+# Längsta först, så att "tjugoett" inte läses som "tjugo".
+_RAKNEORD_RE = "|".join(sorted(_RAKNEORD, key=len, reverse=True))
+
+
 def _utfall(text: str) -> Votering:
     ja_f = nej_f = None
     for monster in (
@@ -1541,12 +1558,18 @@ def _utfall(text: str) -> Votering:
             ja_f, nej_f = (re.sub(r"\s*\(\d+\)$", "", m[k].strip()) for k in ("ja", "nej"))
             break
 
-    def tal(ord_: str) -> int | None:
+    def tal(ord_: str, med_ord: str) -> int | None:
         # "21 ja", "21 röstar ja", "6 stycken ja-röster". Inte paragrafen i ett tabellhuvud ("§ 121 Ja Nej").
-        m = re.search(rf"(?<![§\d/.-])(?<!§ )\b(\d+)\s*(?:stycken\s+)?(?:som\s+)?(?:röstar\s+)?{ord_}", text, re.I)
-        return int(m[1]) if m else None
+        if m := re.search(rf"(?<![§\d/.-])(?<!§ )\b(\d+)\s*(?:stycken\s+)?(?:som\s+)?(?:röstar\s+)?{ord_}", text, re.I):
+            return int(m[1])
+        # "tre ja-röster mot sju nej-röster", "en som avstår". Med ord krävs en otvetydig form, så att
+        # "besvaras med ett ja eller nej" inte blir en röst.
+        m = re.search(rf"(?<![\w-])({_RAKNEORD_RE})\s+(?:stycken\s+)?(?:som\s+)?{med_ord}", text, re.I)
+        return _RAKNEORD[m[1].lower()] if m else None
 
-    ja, nej, avstar = tal(r"ja\b"), tal(r"nej\b"), tal(r"avst(?:år|od)")
+    ja = tal(r"ja\b", r"(?:röstar\s+ja\b|ja-?röst)")
+    nej = tal(r"nej\b", r"(?:röstar\s+nej\b|nej-?röst)")
+    avstar = tal(r"avst(?:år|od|ående)", r"avst(?:år|od|ående)\b")
     franvarande = [int(m[1]) for m in re.finditer(r"(\d+)\s*(?:frånvarande|tom(?:ma)? stol(?:ar)?|som inte röstat)", text, re.I)]
     # Ordförandens sista konstaterande är beslutet ("… konstaterar att 21 röstar Ja, och 18 röstar Nej.
     # Ordförande konstaterar att fullmäktige beslutat enligt …").
