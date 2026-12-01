@@ -696,6 +696,47 @@ def sok(conn: psycopg.Connection, q: str, organ: str | None = None, ar: int | No
     }
 
 
+# Sökförslag (#246)
+
+FORSLAGSTYPER = ("ledamot", "organ", "styrande_dokument", "arende")
+
+
+def forslag(conn: psycopg.Connection) -> list[dict]:
+    """Sökförslagen: ledamöter, organ, styrande dokument och ärenden, som webbläsaren filtrerar medan man skriver.
+
+    Listan är kompakt, en rad per sida: typ, rubrik, länk och för ärenden diarienummer och datum. Den innehåller
+    bara det som sökningen visar, alltså publicerat innehåll. Ledamöterna och ärendena läses ur sökindexet, med de
+    publicerade rättelserna. Ett styrande dokument ger ett förslag, inte ett per sida. Ärendena kommer nyast först.
+    """
+    ut: list[dict] = [
+        {"typ": "ledamot", "rubrik": r["rubrik"], "lank": r["lank"]}
+        for r in conn.execute("SELECT rubrik, lank FROM sokenhet WHERE typ = 'ledamot' ORDER BY rubrik, id")
+    ]
+    ut += [{"typ": "organ", "rubrik": o.namn, "lank": f"/politik?organ={o.id}"} for o in ORGAN.values()]
+    ut += [
+        {"typ": "styrande_dokument", "rubrik": r["titel"], "lank": f"/politik/styrande-dokument/{r['id']}"}
+        for r in conn.execute(
+            """
+            SELECT d.id, d.titel FROM styrande_dokument d
+            WHERE EXISTS (SELECT 1 FROM sokenhet e WHERE e.typ = 'styrande_dokument'
+                          AND e.lank = '/politik/styrande-dokument/' || d.id)
+            ORDER BY d.titel, d.id
+            """
+        )
+    ]
+    for r in conn.execute(
+        "SELECT rubrik, lank, datum, exakt FROM sokenhet WHERE typ = 'arende' ORDER BY datum DESC NULLS LAST, id DESC"
+    ):
+        rad: dict = {"typ": "arende", "rubrik": r["rubrik"], "lank": r["lank"]}
+        if r["exakt"]:
+            # Diarienumren är normaliserade i indexet (gemener). De visas med versaler, som i protokollen.
+            rad["diarienummer"] = [d.upper() for d in r["exakt"]]
+        if r["datum"]:
+            rad["datum"] = r["datum"].isoformat()
+        ut.append(rad)
+    return ut
+
+
 class Fragegrans:
     """Högst `antal` frågor per `sekunder` och IP-adress, i ett glidande fönster."""
 

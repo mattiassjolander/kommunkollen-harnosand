@@ -1,7 +1,9 @@
 <script setup lang="ts">
-// Sökrutan i sidhuvudet (#142). Den leder till sidan Sök, där träffarna visas.
+// Sökrutan i sidhuvudet (#142). Den leder till sidan Sök, där träffarna visas, och föreslår sidor medan man
+// skriver (#246, Sokfalt).
 import { ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import Sokfalt from './Sokfalt.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -25,16 +27,12 @@ function sok() {
 
 <template>
   <form class="sokruta" role="search" aria-label="Sök på plattformen" @submit.prevent="sok">
-    <label class="dold" for="sokruta-falt">Sök</label>
-    <input
+    <Sokfalt
       id="sokruta-falt"
       v-model="text"
-      type="search"
-      name="q"
+      etikett="Sök"
       placeholder="Sök i protokoll, ärenden, ledamöter …"
-      autocomplete="off"
-      minlength="2"
-      data-testid="sokruta"
+      testid="sokruta"
     />
     <button type="submit" data-testid="sokruta-knapp">Sök</button>
   </form>
@@ -49,15 +47,7 @@ function sok() {
   max-width: 420px;
   min-width: 0;
 }
-.dold {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
-input {
+.sokruta :deep(input) {
   flex: 1;
   min-width: 0;
   padding: 4px 10px;
@@ -68,7 +58,7 @@ input {
   font: inherit;
   font-size: 13px;
 }
-input::placeholder {
+.sokruta :deep(input::placeholder) {
   color: inherit;
   opacity: 1;
 }
@@ -85,7 +75,7 @@ button {
 button:hover {
   background: rgba(255, 255, 255, 0.12);
 }
-input:focus-visible,
+.sokruta :deep(input:focus-visible),
 button:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 2px;

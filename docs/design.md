@@ -231,6 +231,15 @@ Svåra ord i ekonomi, politik och planering förklaras på klarspråk utan att l
 - Förklaringen innehåller inga länkar. Sidan `/begrepp`, med en länk från sidfoten, listar alla begrepp i bokstavsordning med källa, och varje begrepp har ett ankare (`/begrepp#soliditet`).
 - Ett ord med flera betydelser märks inte automatiskt. *Granskning* är revisionens granskning i GLOSSARY.md, så planens granskning märks bara som *granskningsskede* eller *granskningstid*.
 
+## Sökförslag
+
+Sökrutan i sidhuvudet och rutan på sidan Sök föreslår sidor medan man skriver (#246, `Sokfalt.vue`).
+
+- Förslagen är genvägar till ledamöter, organ, styrande dokument och ärenden, högst 8, grupperade i den ordningen under rubriker i 12 px `--ink-muted`. Sista raden är *Sök på ”x” i allt*, i `--accent`, som kör den vanliga sökningen.
+- Listan är ett flytande lager på `--surface-raised` med hårlinjekant och svag skugga, 13 px text. Den matchade delen står i fetstil. Ett ärende har diarienummer och datum i 12 px `--ink-muted` under rubriken.
+- Det markerade förslaget får `--accent-wash` och en kantlinje i `--accent` till vänster. I sidhuvudet använder listan ytans färger (`--ink-yta`, `--accent-yta`), inte sidhuvudets vita.
+- WAI-ARIA combobox: pil upp och pil ned flyttar, Enter öppnar det markerade förslaget (utan markering söker den), Esc stänger. Antalet förslag meddelas i en live-region.
+
 ## Ton i text
 
 - Saklig och beskrivande. Skriv vad datan visar, inte vad läsaren ska tycka.

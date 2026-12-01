@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 import math
 import os
@@ -359,6 +361,22 @@ def create_app(
                                 markning=markning)
         soklogg.info("Sökning: %d träffar på %.0f ms", svar["antal"], (time.perf_counter() - start) * 1000)
         return svar
+
+    @app.get("/api/sok/forslag", dependencies=[Depends(krav_roll("lasare"))])
+    def sokforslag(request: Request) -> Response:
+        """Sökförslagen (#246): namn och titlar som sökrutorna filtrerar i webbläsaren medan man skriver.
+
+        Listan hämtas en gång per besök och cachas i en timme, med ETag. Den behöver därför ingen egen
+        frågegräns, och inga sökfrågor skickas eller loggas.
+        """
+        with db.connect(database_url) as conn:
+            lista = sokindex.forslag(conn)
+        kropp = json.dumps({"forslag": lista}, ensure_ascii=False, separators=(",", ":")).encode()
+        etag = f'"{hashlib.sha256(kropp).hexdigest()[:32]}"'
+        huvud = {"Cache-Control": "private, max-age=3600", "ETag": etag}
+        if etag in [e.strip() for e in request.headers.get("if-none-match", "").split(",")]:
+            return Response(status_code=304, headers=huvud)
+        return Response(kropp, media_type="application/json", headers=huvud)
 
     def intervall(conn, fran: int | None, till: int | None, organ: str | None) -> tuple[int, int]:
         """Åren fran–till, som standard alla år med protokoll."""
