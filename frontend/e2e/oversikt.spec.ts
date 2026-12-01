@@ -32,7 +32,7 @@ test('översikten visar datainsamlingens status: senaste och nästa uppdatering 
   const status = page.getByTestId('statuspanel')
   await expect(status).toContainText('Fullständigt uppdaterad')
   await expect(status.getByTestId('senaste-insamling')).toContainText(/\d{1,2} [a-zä]+ \d{4}, \d{2}:\d{2}/)
-  await expect(status.getByTestId('nasta-insamling')).toContainText(/\d{1,2}[a-zä]+ \d{4}, 03:00/)
+  await expect(status.getByTestId('nasta-insamling')).toContainText(/\d{1,2} [a-zä]+ \d{4}, 03:00/)
   await expect(status.getByTestId('kallstatus')).toContainText('13 av 13 kontrollerade utan fel')
 })
 
