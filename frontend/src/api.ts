@@ -199,6 +199,20 @@ export async function hamtaInloggningslogg(): Promise<Inloggningslogg> {
   return svar.json()
 }
 
+/** Användarmanualen för redaktionen (#241): HTML och innehållsförteckning. 403 för läsare. */
+export interface Hjalp {
+  html: string
+  innehall: { id: string; rubrik: string }[]
+}
+
+export async function hamtaHjalp(): Promise<Hjalp> {
+  const svar = await fetch('/api/redaktion/hjalp')
+  if (svar.status === 401) throw new EjInloggad()
+  if (svar.status === 403) throw new EjBehorig()
+  if (!svar.ok) throw new Error(`API-fel ${svar.status}`)
+  return svar.json()
+}
+
 /** Kör om insamlingen för en enskild datakälla (redaktör). Returnerar körningens status. */
 export async function korOmKalla(kalla: string): Promise<{ status: Korningsstatus }> {
   const svar = await fetch(`/api/insamlingar?kalla=${encodeURIComponent(kalla)}`, { method: 'POST' })
