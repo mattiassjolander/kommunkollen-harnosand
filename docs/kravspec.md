@@ -3,7 +3,7 @@
 **Dokumenttyp:** Funktionell och teknisk kravspecifikation  
 **Frontend:** Vue 3 + TypeScript  
 **Användningsområde:** Desktopbaserad analysplattform  
-**Datainsamling:** Automatiserad, två gånger per månad
+**Datainsamling:** Automatiserad, varje dag
 
 > Begrepp definieras i [GLOSSARY.md](../GLOSSARY.md). Arkitekturbeslut finns i [docs/adr/](adr/). Beslut som fattats efter att specen skrevs finns i avsnitt 18.
 
@@ -463,16 +463,13 @@ Datakällorna ska prioriteras enligt följande:
 
 ### 11.1 Övergripande krav
 
-Datainsamlingen ska ske automatiskt två gånger per månad.
+Datainsamlingen ska ske automatiskt varje dag.
 
 Det ska finnas en separat backendtjänst som ansvarar för att hämta, bearbeta, kontrollera och lagra information från externa källor.
 
 Datainsamlingen ska vara oberoende av frontendapplikationen.
 
-Föreslagen körning:
-
-- Första körningen: den 1:a varje månad.
-- Andra körningen: den 15:e varje månad.
+Körning: varje dag kl 03:00 svensk tid. En körning hämtar bara nya och ändrade dokument. Dagarna och klockslaget går att ändra i konfigurationen.
 
 Körningarna ska ske automatiskt utan att någon behöver starta dem manuellt.
 
@@ -698,7 +695,7 @@ Lösningen ska betraktas som funktionellt grundläggande när följande kan demo
 7. Voteringsresultat kan presenteras med dokumenterad partitillhörighet.
 8. Revisionsrapporter kan sammanställas och följas upp.
 9. Statistik om befolkning, näringsliv och arbetsmarknad kan visas över tid.
-10. Datainsamlingen körs automatiskt två gånger per månad.
+10. Datainsamlingen körs automatiskt varje dag.
 11. Det går att se senaste uppdatering och status per datakälla.
 12. Misslyckade hämtningar kan identifieras och köras om.
 13. Alla centrala uppgifter kan spåras till sin ursprungskälla.
@@ -744,6 +741,7 @@ Beslut fattade 2026-11-13, efter att specen skrevs:
 - **Utgivningsbevis:** söks hos Mediemyndigheten inför publik lansering.
 - **Licens (#197):** koden är AGPL-3.0. Plattformens egna sammanställningar, analyser och texter är CC0 1.0. Kommunens handlingar och uppgifter från andra källor omfattas inte. Uppgifter om redaktionen, kontakt och finansiering står som tydliga platshållare i `frontend/src/redaktionsuppgifter.ts` tills en människa fyller i dem, och gissas aldrig.
 - **Integritet (#198):** inget cookie-samtycke, eftersom bara nödvändig lagring används: inloggningskakan `kommunkollen_session` och temavalen i `localStorage`, som besökaren själv gör. Integritetspolicyn finns på `/integritet`. Ingen besöksstatistik, spårning, kaka utöver den nödvändiga eller extern resurs (till exempel typsnitt eller CDN) läggs till utan att frågan om samtycke och integritetspolicyn tas upp igen. Containerloggarna roteras i `docker-compose.yaml` så att de räcker cirka 14 dagar.
+- **Insamling varje dag:** den schemalagda insamlingen körs varje dag kl 03:00 i stället för den 1:a och 15:e. En körning är inkrementell (redan hämtade dokument laddas inte ner igen) och tar några minuter, och protokollkällan begränsas till ett anrop per sekund.
 - **Kommunjämförelser:** grannkommunerna (Sundsvall, Kramfors, Timrå, Sollefteå, Örnsköldsvik) och Koladas grupp "liknande kommuner", med riksgenomsnittet som referenslinje.
 - **Faser:**
   1. Datagrund (källor, insamling, statussida) + ekonomi från Kolada/SCB + Sankey.

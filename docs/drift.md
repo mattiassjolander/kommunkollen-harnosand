@@ -95,7 +95,7 @@ Inbjudna testpersoner når appen på `https://kommunkollen.mattiastech.se` via e
 
 ## Schemalagd insamling
 
-Tjänsten `insamlare` (samma image som backend) startar insamlingen den 1:a och 15:e varje månad kl 03:00 svensk tid. Schemat ändras med `INSAMLING_DAGAR` och `INSAMLING_KLOCKAN` i `.env`, följt av `docker compose up -d` med `TAG` (se ovan). Tomt `INSAMLING_DAGAR` stänger av schemat.
+Tjänsten `insamlare` (samma image som backend) startar insamlingen varje dag kl 03:00 svensk tid, efter säkerhetskopian kl 02:15. En körning hämtar bara nya och ändrade dokument och tar några minuter. Schemat ändras med `INSAMLING_DAGAR` och `INSAMLING_KLOCKAN` i `.env`, följt av `docker compose up -d` med `TAG` (se ovan). Tomt `INSAMLING_DAGAR` stänger av schemat.
 
 - Var tjänsten nere vid en planerad tidpunkt körs insamlingen när den startar igen, en gång.
 - Två insamlingar körs aldrig samtidigt. En manuell insamling under en schemalagd körning (eller tvärtom) får beskedet att en insamling pågår.

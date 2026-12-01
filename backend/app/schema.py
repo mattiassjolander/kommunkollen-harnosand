@@ -1,4 +1,4 @@
-"""Schemat för automatisk insamling (kravspec 11.1): vissa dagar i månaden vid ett klockslag, svensk tid."""
+"""Schemat för automatisk insamling (kravspec 11.1): varje dag eller vissa dagar i månaden, vid ett klockslag, svensk tid."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 SVERIGE = ZoneInfo("Europe/Stockholm")
+ALLA = "alla"  # INSAMLING_DAGAR: varje dag
 
 
 @dataclass(frozen=True)
@@ -17,16 +18,21 @@ class Schema:
 
     @classmethod
     def fran_miljo(cls) -> Schema | None:
-        """INSAMLING_DAGAR (standard "1,15") och INSAMLING_KLOCKAN (standard "03:00"). Tomma dagar stänger av schemat."""
-        dagar_text = os.environ.get("INSAMLING_DAGAR", "1,15")
+        """INSAMLING_DAGAR (standard "alla", annars t.ex. "1,15") och INSAMLING_KLOCKAN (standard "03:00").
+
+        Tomma dagar stänger av schemat.
+        """
+        dagar_text = os.environ.get("INSAMLING_DAGAR", ALLA)
         if not dagar_text.strip():
             return None
+        if dagar_text.strip().lower() == ALLA:
+            dagar_text = ",".join(str(d) for d in range(1, 32))
         try:
             dagar = tuple(sorted({int(d) for d in dagar_text.split(",") if d.strip()}))
             if not dagar or not all(1 <= d <= 31 for d in dagar):
                 raise ValueError
         except ValueError:
-            raise ValueError(f"INSAMLING_DAGAR ska vara dagar 1–31 med komma emellan, inte {dagar_text!r}") from None
+            raise ValueError(f"INSAMLING_DAGAR ska vara \"alla\" eller dagar 1–31 med komma emellan, inte {dagar_text!r}") from None
         klockan_text = os.environ.get("INSAMLING_KLOCKAN", "03:00")
         try:
             klockan = time.fromisoformat(klockan_text.strip())
