@@ -159,6 +159,46 @@ export const hamtaStatus = () => hamta<GlobalStatus>('/api/status')
 export const hamtaDatakallor = () => hamta<Kallstatusrad[]>('/api/datakallor')
 export const hamtaKorningslogg = () => hamta<Korningslogg[]>('/api/insamlingar')
 
+// Inloggningsloggen (#227): bara för utgivare. Ingen e-postadress, bara en pseudonym kod per konto.
+export type Inloggningsmetodnamn = 'google' | 'test'
+
+export interface Inloggningspost {
+  tid: string
+  kod: string
+  namn: string
+  roller: string[]
+  metod: Inloggningsmetodnamn
+}
+
+export interface Inloggningskonto extends Omit<Inloggningspost, 'tid'> {
+  senaste: string
+  antal: number
+}
+
+export interface NekadeForsok {
+  dag: string
+  ej_behorig: number
+  misslyckad: number
+}
+
+export interface Inloggningslogg {
+  sparas_manader: number
+  konton: Inloggningskonto[]
+  inloggningar: Inloggningspost[]
+  nekade: NekadeForsok[]
+}
+
+/** 403 för den som inte är utgivare. */
+export class EjBehorig extends Error {}
+
+export async function hamtaInloggningslogg(): Promise<Inloggningslogg> {
+  const svar = await fetch('/api/inloggningar')
+  if (svar.status === 401) throw new EjInloggad()
+  if (svar.status === 403) throw new EjBehorig()
+  if (!svar.ok) throw new Error(`API-fel ${svar.status}`)
+  return svar.json()
+}
+
 /** Kör om insamlingen för en enskild datakälla (redaktör). Returnerar körningens status. */
 export async function korOmKalla(kalla: string): Promise<{ status: Korningsstatus }> {
   const svar = await fetch(`/api/insamlingar?kalla=${encodeURIComponent(kalla)}`, { method: 'POST' })

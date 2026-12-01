@@ -4,6 +4,7 @@
 - En tillåtelselista (AUTH_ANVANDARE) anger vilka Google-konton som släpps in och deras roller.
 - Testinloggning (TESTENV=true) för utveckling och e2e. Finns inte alls annars.
 - Läsning är öppen för alla som standard. ANONYM_LASNING=false stänger den bakom inloggning.
+- Varje inloggning och nekat försök skrivs i inloggningsloggen (#227), utan e-postadress.
 """
 
 from __future__ import annotations
@@ -118,8 +119,14 @@ def _jwt_innehall(token: str) -> dict:
     return json.loads(base64.urlsafe_b64decode(del_ + "=" * (-len(del_) % 4)))
 
 
-def router(http_klient) -> APIRouter:
+def router(http_klient, logg=None) -> APIRouter:
+    """`logg` är inloggningsloggen (inloggningslogg.Inloggningslogg). Utan den loggas inget."""
     r = APIRouter(prefix="/api/auth")
+
+    def misslyckad() -> RedirectResponse:
+        if logg:
+            logg.nekad("misslyckad")
+        return RedirectResponse("/?fel=inloggning-misslyckades", status_code=302)
 
     def redirect_uri(request: Request) -> str:
         inst: Inloggning = request.app.state.inloggning
@@ -164,7 +171,7 @@ def router(http_klient) -> APIRouter:
         inst: Inloggning = request.app.state.inloggning
         forvantad = request.session.pop("oauth_state", None)
         if error or not code or not forvantad or not secrets.compare_digest(state, forvantad):
-            return RedirectResponse("/?fel=inloggning-misslyckades", status_code=302)
+            return misslyckad()
         with http_klient() as client:
             svar = client.post(
                 GOOGLE_TOKEN,
@@ -177,15 +184,20 @@ def router(http_klient) -> APIRouter:
                 },
             )
         if svar.status_code != 200:
-            return RedirectResponse("/?fel=inloggning-misslyckades", status_code=302)
+            return misslyckad()
         claims = _jwt_innehall(svar.json()["id_token"])
         if claims.get("iss") not in GOOGLE_UTFARDARE or claims.get("aud") != inst.google_client_id:
-            return RedirectResponse("/?fel=inloggning-misslyckades", status_code=302)
+            return misslyckad()
         epost = str(claims.get("email", "")).lower()
         roller = inst.anvandare.get(epost)
         if not claims.get("email_verified") or roller is None:
+            if logg:
+                logg.nekad("ej-behorig")
             return RedirectResponse("/?fel=ej-behorig", status_code=302)
         request.session["anvandare"] = {"epost": epost, "namn": claims.get("name") or epost, "roller": sorted(roller)}
+        if logg:
+            # Utan namn från Google loggas "okänt namn", aldrig e-postadressen.
+            logg.lyckad(epost, claims.get("name") or "okänt namn", roller, "google")
         return RedirectResponse("/", status_code=302)
 
     @r.post("/test/{roll}")
@@ -197,7 +209,10 @@ def router(http_klient) -> APIRouter:
         if not valda <= set(ROLLER):
             raise HTTPException(400, "Okänd roll")
         roller = sorted({"lasare", *valda})
-        request.session["anvandare"] = {"epost": f"test-{roll}{TESTDOMAN}", "namn": f"Test ({roll})", "roller": roller}
+        epost, namn = f"test-{roll}{TESTDOMAN}", f"Test ({roll})"
+        request.session["anvandare"] = {"epost": epost, "namn": namn, "roller": roller}
+        if logg:
+            logg.lyckad(epost, namn, roller, "test")
         return {"ok": True, "roller": roller}
 
     return r
