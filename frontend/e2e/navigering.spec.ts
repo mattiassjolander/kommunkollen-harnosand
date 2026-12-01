@@ -97,9 +97,10 @@ test('menyn har grupper med pilar som fäller ut utan att byta sida (#160)', asy
   await expect(page.getByTestId('brodsmula')).toHaveText('Kommunen i jämförelse ›')
   await expect(page).toHaveTitle('Undersökningar · Kommunen i jämförelse · Kommunkollen Härnösand')
 
-  // Datakällor står under den diskreta raden Om Kommunkollen.
+  // Den diskreta raden Om Kommunkollen leder till Om-sidan, och Datakällor står i samma grupp (#197).
   await nav.getByRole('link', { name: 'Om Kommunkollen' }).click()
-  await expect(page).toHaveURL(/\/datakallor$/)
+  await expect(page).toHaveURL(/\/om$/)
+  await nav.getByRole('link', { name: 'Datakällor' }).click()
   await expect(nav.getByRole('link', { name: 'Datakällor' })).toHaveAttribute('aria-current', 'page')
 })
 
