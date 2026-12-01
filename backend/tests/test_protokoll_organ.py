@@ -130,17 +130,26 @@ def test_paragrafprotokoll_galler_tills_hela_protokollet_finns(database_url, goo
     fore = sammantrade(a, "SAM", "2026-10-29")
     assert fore["protokoll"]["typ"] == "paragrafprotokoll"
     assert [b["paragraf"] for b in fore["behandlingar"]] == [145]
+    assert [d["text"] for d in fore["dokument"]] == ["Paragrafprotokoll § 145"]
     pp_dokument = fore["protokoll"]["kopia"]
 
-    # Hela protokollet publiceras: det ersätter paragrafprotokollet i samma sammanträde.
+    # Hela protokollet publiceras: det blir sammanträdets huvudkälla, och paragrafprotokollet hänger kvar (#229).
     b = app(database_url, google)
     kor(b)
     efter = sammantrade(b, "SAM", "2026-10-29")
     assert efter["id"] == fore["id"]
     assert efter["protokoll"]["typ"] == "protokoll"
     assert efter["protokoll"]["filnamn"] == "Protokoll samhällsnämnden 2026-10-29.pdf"
-    assert len(efter["behandlingar"]) == 24
-    assert b.get(pp_dokument).status_code == 200  # paragrafprotokollet finns kvar som dokument
+    assert [(d["text"], d["huvudkalla"]) for d in efter["dokument"]] == [
+        ("Protokoll", True), ("Paragrafprotokoll § 145", False)]
+    assert efter["dokument"][1]["kopia"] == pp_dokument
+    # Protokollet har inte § 145. Den hämtas ur paragrafprotokollet och står i paragrafordning.
+    assert len(efter["behandlingar"]) == 25
+    paragrafer = [x["paragraf"] for x in efter["behandlingar"]]
+    assert paragrafer == sorted(paragrafer)
+    [p145] = [x for x in efter["behandlingar"] if x["paragraf"] == 145]
+    assert p145["dokument"]["text"] == "Paragrafprotokoll § 145"
+    assert all("dokument" not in x for x in efter["behandlingar"] if x["paragraf"] != 145)
 
     # En ny hämtning av paragrafprotokollet ändrar inte sammanträdet.
     kor(b)

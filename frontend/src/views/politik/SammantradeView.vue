@@ -44,6 +44,10 @@ async function ladda() {
   fel.value = null
   try {
     s.value = await hamtaSammantrade(String(route.params.id))
+    // Ett sammanslaget sammanträde (#229): adressen byts till det sammanträde det slogs ihop med.
+    if (s.value.id !== Number(route.params.id)) {
+      router.replace({ path: `/politik/sammantraden/${s.value.id}`, query: route.query, hash: route.hash })
+    }
   } catch (e) {
     if (e instanceof EjInloggad) return utloggad()
     fel.value = e instanceof Saknas ? 'Sammanträdet finns inte.' : e instanceof Error ? e.message : String(e)
@@ -160,7 +164,7 @@ const delegation = computed(
         <Tolkningsmarkering :ej-tolkad="s.tolkning === 'ej_tolkad'" :ocr="s.ocr" :granskad="s.granskad" />
         <Felaktighetsmarkering :sammantrade="s" />
       </p>
-      <Protokollkalla :protokoll="s.protokoll" />
+      <Protokollkalla :protokoll="s.protokoll" :dokument="s.dokument" />
     </header>
 
     <Protokollgranskning v-if="kanGranska" :sammantrade-id="s.id" @andrat="granskningenAndrad" />
@@ -225,6 +229,7 @@ const delegation = computed(
           <span v-if="b.rubrik_ur_arendelistan" class="etikett" data-testid="rubrik-ur-arendelistan">
             Rubriken hämtad ur ärendelistan
           </span>
+          <span v-if="b.dokument" class="etikett" data-testid="behandlingens-dokument">Källa: {{ b.dokument.text }}</span>
           <span v-if="b.diarienummer.length" class="dnr">{{ b.diarienummer.join(', ') }}</span>
           <Kallelsemarkering v-if="b.diarienummer_kallelse" :kalla="b.diarienummer_kallelse" />
           <Markningar :markningar="b.markningar" class="chips" />

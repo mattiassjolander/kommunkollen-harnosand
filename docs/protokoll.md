@@ -151,9 +151,20 @@ Ett extra sammanträde som bara finns som kallelse, utan plan eller protokoll, v
 
 Ett paragrafprotokoll (filnamn med §, "utdrag", "direktjustering" eller "omedelbar justering") innehåller de paragrafer som justerades direkt. Hela protokollet är det primära:
 
-- Finns bara paragrafprotokollet visas sammanträdet ur det, med en markering om att uppgifterna ersätts när hela protokollet publiceras.
-- När hela protokollet finns ersätter det paragrafprotokollet i samma sammanträde. Sammanträdet behåller sitt id, så länkar fortsätter att fungera.
-- Paragrafprotokollet sparas kvar som dokument. Det ersätter aldrig hela protokollet, och inte heller ett annat paragrafprotokoll från samma sammanträde.
+- Finns bara paragrafprotokollet visas sammanträdet ur det, med en markering om att hela protokollet blir källan när det publiceras.
+- När hela protokollet finns blir det sammanträdets huvudkälla. Sammanträdet behåller sitt id, så länkar fortsätter att fungera.
+- Paragrafprotokollet hänger kvar på sammanträdet (#229). Sammanträdessidan länkar till alla dokumenten: "Protokoll", "Paragrafprotokoll § 155".
+- En behandling som bara finns i paragrafprotokollet tolkas in i sammanträdet med paragrafprotokollet som källa, och med närvaron i paragrafprotokollet. Behandlingen visar vilket dokument den kommer ifrån. Protokollet för hela sammanträdet tar ibland inte med direktjusterade paragrafer (samhällsnämnden 2026-11-26 saknar § 155).
+- Finns paragrafen i båda gäller protokollet, och paragrafprotokollet blir bara en länk. Innehållet jämförs inte.
+
+### Flera dokument för ett sammanträde
+
+Ett sammanträde kan ha flera dokument (#229): protokollet, paragrafprotokoll och delar av protokollet.
+
+- **En del av protokollet** är en PDF som har färre sidor än protokollet anger och inga behandlingar, till exempel den justerade första sidan ("…justerat.pdf", sida 1 av 58). Den hängs på sammanträdet med länktexten "Protokoll, sida 1 av 58". Den tolkas inte och ger inga egna avvikelser.
+- **Matchningen gissar inte.** Ett paragrafprotokoll eller en del hängs på sammanträdet med samma organ, datum och starttid, annars på organets sammanträde samma datum om det finns exakt ett. Ett planerat sammanträde räknas, men inte ett inställt eller borttaget utan dokument. Finns flera samma dag, till exempel ett extra sammanträde, förblir dokumentet ett eget sammanträde med avvikelsen "Organet har 2 sammanträden …, så dokumentet har inte kopplats till något av dem".
+- **Ordningen spelar ingen roll.** Ett paragrafprotokoll eller en del som kommer före protokollet hängs på det planerade sammanträdet, eller blir ett eget sammanträde om inget är planerat. Protokollet hamnar sedan på samma ställe: samma nyckel, det planerade sammanträdet, eller organets enda sammanträde den dagen.
+- **Omtolkning** (`python -m app.tolka_om`) slår ihop sammanträden som tidigare blev dubbletter. Det sammanslagna sammanträdets gamla adresser (`/politik/sammantraden/<id>` och paragrafsidorna, och kalenderfilen) omdirigeras, så att länkar fortsätter att fungera.
 
 ## Tolkning
 

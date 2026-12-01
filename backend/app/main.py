@@ -12,6 +12,7 @@ from pathlib import Path
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi.responses import RedirectResponse
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import arenden, aterkommande, inloggningslogg, protokollgranskning, krockar, motstridigheter, namnvarianter, partiforslag, processer, partitillhorighet, auth, avvikelser, protokollavvikelser, budgetforslag, db, planforutsattningar, rankningar, rattelser, ekonomi, floden, ledamoter, motionarer, motioner, kalender, kommande, markningar, protokoll, resultatbro, sammansattning, sammantradesplan, serier, skatteunderlag, sokindex, sokvektorer, statistik, status, styrande_dokument, topplistor, undersokningar, uppfoljning
@@ -444,21 +445,29 @@ def create_app(
             except protokollavvikelser.Ogiltig as e:
                 raise HTTPException(422, str(e)) from e
 
-    @app.get("/api/sammantraden/{sammantrade_id}", dependencies=[Depends(krav_roll("lasare"))])
-    def sammantrade(sammantrade_id: int) -> dict:
+    @app.get("/api/sammantraden/{sammantrade_id}", response_model=None, dependencies=[Depends(krav_roll("lasare"))])
+    def sammantrade(sammantrade_id: int) -> dict | Response:
         with db.connect(database_url) as conn:
             resultat = protokoll.las_sammantrade(conn, sammantrade_id)
+            till = protokoll.omdirigering(conn, sammantrade_id) if resultat is None else None
+        if till is not None:
+            # Sammanträdet har slagits ihop med ett annat (#229).
+            return RedirectResponse(f"/api/sammantraden/{till}", status_code=308)
         if resultat is None:
             raise HTTPException(404, f"Sammanträdet {sammantrade_id} finns inte")
         return resultat
 
-    @app.get("/api/sammantraden/{sammantrade_id}/behandlingar/{paragraf}", dependencies=[Depends(krav_roll("lasare"))])
-    def behandling(sammantrade_id: int, paragraf: int) -> dict:
+    @app.get("/api/sammantraden/{sammantrade_id}/behandlingar/{paragraf}", response_model=None,
+             dependencies=[Depends(krav_roll("lasare"))])
+    def behandling(sammantrade_id: int, paragraf: int) -> dict | Response:
         with db.connect(database_url) as conn:
             resultat = protokoll.las_behandling(conn, sammantrade_id, paragraf)
             if resultat is not None:
                 # Styrande dokument som behandlingen fastställde (#63).
                 resultat["styrande_dokument"] = styrande_dokument.for_behandling(conn, sammantrade_id, paragraf)
+            till = protokoll.omdirigering(conn, sammantrade_id) if resultat is None else None
+        if till is not None:
+            return RedirectResponse(f"/api/sammantraden/{till}/behandlingar/{paragraf}", status_code=308)
         if resultat is None:
             raise HTTPException(404, f"§ {paragraf} finns inte i sammanträdet {sammantrade_id}")
         return resultat
@@ -504,6 +513,9 @@ def create_app(
     def kalenderhandelse(sammantrade_id: int, request: Request) -> Response:
         with db.connect(database_url) as conn:
             handelser = kalender.handelser(conn, sammantrade_id=sammantrade_id)
+            till = protokoll.omdirigering(conn, sammantrade_id) if not handelser else None
+        if till is not None:
+            return RedirectResponse(f"/kalender/sammantraden/{till}.ics", status_code=308)
         if not handelser:
             raise HTTPException(404, f"Sammanträdet {sammantrade_id} finns inte i kalendern")
         h = handelser[0]

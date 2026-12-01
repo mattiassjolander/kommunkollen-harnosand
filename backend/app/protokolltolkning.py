@@ -183,6 +183,9 @@ class Tolkning:
     kontroller: list = field(default_factory=list)
     # Texten är läst med OCR ur sidbilder (#52) och kan innehålla läsfel.
     ocr: bool = False
+    # PDF:en är bara en del av protokollet (#229): (sidor i PDF:en, protokollets sidor), t.ex. (1, 58).
+    # Bara när inga behandlingar hittades.
+    delvis: tuple[int, int] | None = None
 
     @property
     def tolkad(self) -> bool:
@@ -1017,6 +1020,17 @@ def _felskriven_rubrik(m: re.Match, sida: int, foregaende: int | None, intervall
     return not forteckning or forteckning.get(nr) == sida
 
 
+def _delat_nummer(forsta: str, rest: str, layoutsida: str | None) -> int | None:
+    """Paragrafnumret när löptexten delar det i två ("§ 15 5") men layouttexten på samma sida har det
+    helt, på en egen rad ("§ 155"). Annars None: då är resten inget nummer."""
+    if not layoutsida or not re.fullmatch(r"\d+", rest):
+        return None
+    hela = f"{forsta}{rest}"
+    if any(re.fullmatch(rf"§\s*{hela}", r.strip()) for r in layoutsida.splitlines()):
+        return int(hela)
+    return None
+
+
 def _rad(text: str) -> str:
     return " ".join(text.split())
 
@@ -1045,6 +1059,7 @@ def _behandlingar(t: Tolkning, lop: list[str], layout: list[str] | None = None) 
     lista = {} if t.ocr else arendelista(lop)
     rader: list[str] = []
     sidor: list[int] = []
+    sidindex: list[int] = []  # radens sida i PDF:en, för layouttexten
     for index, sida in enumerate(lop):
         sidrader = _sidmobler(sida)
         if any(r in _INNEHALL for r in sidrader[:4]):
@@ -1057,9 +1072,11 @@ def _behandlingar(t: Tolkning, lop: list[str], layout: list[str] | None = None) 
             sidrader = sidrader[: next((i for i, r in enumerate(sidrader) if r.startswith("Signering")), len(sidrader))]
             rader.extend(sidrader)
             sidor.extend([_sidnummer(sida, index)] * len(sidrader))
+            sidindex.extend([index] * len(sidrader))
             break
         rader.extend(sidrader)
         sidor.extend([_sidnummer(sida, index)] * len(sidrader))
+        sidindex.extend([index] * len(sidrader))
 
     starter: list[tuple[int, int, list[str]]] = []
     for i, r in enumerate(rader):
@@ -1072,7 +1089,10 @@ def _behandlingar(t: Tolkning, lop: list[str], layout: list[str] | None = None) 
                 continue
             felskriven = True
             m = _PARAGRAFRAD.match(r[len(m[1]):])
-        rest = m[2].strip()
+        nr, rest = int(m[1]), m[2].strip()
+        layoutsida = layout[sidindex[i]] if layout and sidindex[i] < len(layout) else None
+        if delad := _delat_nummer(m[1], rest, layoutsida):
+            nr, rest = delad, ""
         dnr = _diarienummer(rest)
         rest = _DIARIENUMMER.sub("", rest).strip(" ,")
         # "Dnr 80117": ett diarienummer i annan form.
@@ -1084,7 +1104,7 @@ def _behandlingar(t: Tolkning, lop: list[str], layout: list[str] | None = None) 
             continue
         if felskriven:
             t.avvikelser.append(f'Paragrafrubriken är felskriven i protokollet: "{r}" (s. {sidor[i]})')
-        starter.append((i, int(m[1]), dnr))
+        starter.append((i, nr, dnr))
 
     for k, (i, nr, dnr) in enumerate(starter):
         slut = starter[k + 1][0] if k + 1 < len(starter) else len(rader)
@@ -2136,6 +2156,7 @@ def _tolka(pdf: bytes) -> Tolkning:
         angivna = re.search(r"\b1\((\d+)\)", lop[0])
         if angivna and alla_sidor < int(angivna[1]):
             t.avvikelser.append(f"PDF:en har {alla_sidor} av protokollets {angivna[1]} sidor")
+            t.delvis = (alla_sidor, int(angivna[1]))
     _kontrollera(t, lop, layout)
     _forkortningar(t)
     from .protokollkontroller import kontrollera

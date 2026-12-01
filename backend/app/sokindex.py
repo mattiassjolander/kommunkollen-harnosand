@@ -219,7 +219,7 @@ def _behandlingar(conn: psycopg.Connection, omf: Omfang) -> Iterator[Grupp]:
     rader = markningsregler.las(conn, sammantraden=omf.sammantraden)
     extra = {r["id"]: r for r in conn.execute(
         """
-        SELECT b.id, b.paragraftext,
+        SELECT b.id, b.paragraftext, b.dokument_id,
                (SELECT string_agg(y.text, E'\n' ORDER BY y.ordning) FROM yrkande y WHERE y.behandling_id = b.id)
                    AS yrkanden
         FROM behandling b WHERE b.id = ANY(%s)
@@ -243,7 +243,9 @@ def _behandlingar(conn: psycopg.Connection, omf: Omfang) -> Iterator[Grupp]:
             markeringar.append("diarienummer_ur_kallelsen")
         if s["felaktigheter"]:
             markeringar.append("felaktigheter")
-        sida = paragrafsida(sidtexter[s["id"]], b["paragraf"])
+        # En behandling ur ett paragrafprotokoll (#229) länkar till paragrafprotokollet.
+        dokument_id = x.get("dokument_id") or s["dokument_id"]
+        sida = None if x.get("dokument_id") else paragrafsida(sidtexter[s["id"]], b["paragraf"])
         enheter.append(Enhet(
             typ="behandling", nyckel=f"{b['sammantrade_id']}:{b['paragraf']}", rubrik=b["rubrik"],
             undertitel=f"§ {b['paragraf']}", lank=f"/politik/sammantraden/{b['sammantrade_id']}/paragraf/{b['paragraf']}",
@@ -251,7 +253,7 @@ def _behandlingar(conn: psycopg.Connection, omf: Omfang) -> Iterator[Grupp]:
             text_b="\n".join(t for t in (b["beslut"], x.get("yrkanden")) if t),
             text_c=x.get("paragraftext") or "",
             sammantrade_id=b["sammantrade_id"], organ=b["organ"], datum=b["datum"], ar=_ar(b["datum"]),
-            dokument=f"/api/dokument/{s['dokument_id']}" + (f"#page={sida}" if sida else ""), sida=sida,
+            dokument=f"/api/dokument/{dokument_id}" + (f"#page={sida}" if sida else ""), sida=sida,
             markeringar=markeringar, exakt=[normalisera(d) for d in b["diarienummer"]], markningar=b["markningar"],
         ))
     yield Grupp("", enheter)
