@@ -3,7 +3,7 @@
 // (ledamöter, organ, styrande dokument och ärenden) och filtreras i webbläsaren, så att skrivandet inte ger några
 // förfrågningar till servern. Sista raden kör den vanliga sökningen. WAI-ARIA combobox-mönstret: pil upp och pil
 // ned flyttar mellan förslagen, Enter öppnar det markerade (utan markering skickas formuläret) och Esc stänger.
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { datum } from '../format'
 import { filtrera, gruppera, hamtaForslag, MINSTA_LANGD, type Sokforslag, type Traff } from '../sokforslag'
@@ -15,7 +15,9 @@ const route = useRoute()
 const router = useRouter()
 const falt = ref<HTMLInputElement | null>(null)
 const lista = ref<Sokforslag[]>([])
-const oppen = ref(false)
+// Listan visas, och antalet meddelas, först när förslagen är hämtade: annars skulle den säga "Inga sökförslag".
+const begard = ref(false)
+const oppen = computed(() => begard.value && lista.value.length > 0)
 const aktiv = ref(-1)
 
 const listId = computed(() => `${props.id}-forslag`)
@@ -39,13 +41,13 @@ async function hamta() {
 }
 
 function oppna() {
-  oppen.value = fraga.value.length >= MINSTA_LANGD
+  begard.value = fraga.value.length >= MINSTA_LANGD
   aktiv.value = -1
   void hamta()
 }
 
 function stang() {
-  oppen.value = false
+  begard.value = false
   aktiv.value = -1
 }
 
@@ -77,6 +79,11 @@ function tangent(e: KeyboardEvent) {
 }
 
 watch(() => route.fullPath, stang)
+// Den markerade raden syns alltid, också när listan skrollar.
+watch(aktiv, async (i) => {
+  await nextTick()
+  if (i >= 0) document.getElementById(radId(i))?.scrollIntoView({ block: 'nearest' })
+})
 
 const meta = (t: Traff) => {
   const delar: string[] = []
