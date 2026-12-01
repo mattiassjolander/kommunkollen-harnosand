@@ -154,6 +154,12 @@ Se status och loggar:
 ssh kommunkollen "cd /opt/kommunkollen && docker compose ps && docker compose logs --tail 50 backend"
 ```
 
+Loggarna innehåller IP-adresser och roteras därför (#198): `x-loggning` i `docker-compose.yaml` ger varje tjänst högst 3 filer på 5 MB, vilket räcker cirka 14 dagar. Loggen tas också bort när containern skapas på nytt vid deploy. Integritetspolicyn på `/integritet` anger samma lagringstid. Kontrollera storleken om trafiken ändras mycket, och ändra gränserna och sidan tillsammans:
+
+```bash
+ssh kommunkollen "cd /opt/kommunkollen && for c in \$(docker compose ps -q); do docker inspect --format '{{.Name}} {{.HostConfig.LogConfig}}' \$c; ls -l \$(dirname \$(docker inspect --format '{{.LogPath}}' \$c)); done"
+```
+
 Starta om appen:
 
 ```bash

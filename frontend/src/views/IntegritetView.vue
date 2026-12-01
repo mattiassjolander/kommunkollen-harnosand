@@ -1,0 +1,347 @@
+<script setup lang="ts">
+// Integritetspolicy (#198). Sidan beskriver vad webbplatsen faktiskt gör, inte vad den borde göra. Ändras något av
+// detta ska sidan ändras samtidigt, och SENAST_ANDRAD uppdateras:
+// - kakan kommunkollen_session (backend/app/main.py, SessionMiddleware) och nycklarna i localStorage
+//   (Temavaljare.vue och hogtidstema.ts). frontend/e2e/integritet.spec.ts kontrollerar att listan stämmer.
+// - serverloggen och lagringstiden (docker-compose.yaml, x-loggning, och nginx.conf).
+// - inloggningsloggen (#227).
+// Personuppgiftsansvarig och e-post kommer ur redaktionsuppgifter.ts och syns som platshållare tills de är ifyllda.
+import { computed } from 'vue'
+import Redaktionsuppgift from '../components/Redaktionsuppgift.vue'
+import { datum } from '../format'
+import { arPlatshallare, REDAKTIONSUPPGIFTER as u } from '../redaktionsuppgifter'
+
+const SENAST_ANDRAD = '2026-12-01'
+const epostIfylld = computed(() => !arPlatshallare(u.epost))
+
+/** Allt som webbplatsen sparar i webbläsaren. */
+const LAGRING = [
+  {
+    namn: 'kommunkollen_session',
+    typ: 'Kaka',
+    syfte:
+      'Håller redaktionen inloggad. Kakan innehåller namn, e-postadress och roller, signerade så att de inte går att ' +
+      'ändra. Den sätts bara när någon loggar in.',
+    livslangd: '14 dagar efter senaste besöket, eller tills du loggar ut.',
+  },
+  {
+    namn: 'kommunkollen-tema',
+    typ: 'Lokal lagring',
+    syfte: 'Ljust eller mörkt läge, om du själv har valt det med knappen i sidhuvudet.',
+    livslangd: 'Tills du rensar webbläsarens lagring.',
+  },
+  {
+    namn: 'kommunkollen-hogtidsteman',
+    typ: 'Lokal lagring',
+    syfte: 'Att du har stängt av högtidstemana.',
+    livslangd: 'Tills du slår på temana igen eller rensar webbläsarens lagring.',
+  },
+]
+</script>
+
+<template>
+  <h1>Integritetspolicy</h1>
+  <p class="ingress">
+    Här står vilka personuppgifter Kommunkollen behandlar, varför vi gör det och vilka rättigheter du har. Kort sagt:
+    vi har ingen besöksstatistik och ingen spårning, och som läsare får du ingen kaka.
+  </p>
+
+  <div class="avsnitt" data-testid="integritet-avsnitt">
+    <section class="kort" aria-labelledby="ip-ansvarig">
+      <h2 id="ip-ansvarig">Personuppgiftsansvarig</h2>
+      <dl class="uppgifter">
+        <dt>Personuppgiftsansvarig</dt>
+        <dd><Redaktionsuppgift :varde="u.personuppgiftsansvarig" /></dd>
+        <dt>E-post</dt>
+        <dd>
+          <a v-if="epostIfylld" :href="`mailto:${u.epost}`">{{ u.epost }}</a>
+          <Redaktionsuppgift v-else :varde="u.epost" />
+        </dd>
+      </dl>
+      <p>
+        Den personuppgiftsansvariga bestämmer hur uppgifterna behandlas och svarar för att det sker enligt
+        dataskyddsförordningen (GDPR).
+      </p>
+    </section>
+
+    <section class="kort" aria-labelledby="ip-uppgifter">
+      <h2 id="ip-uppgifter">Vilka uppgifter vi behandlar</h2>
+      <h3>Förtroendevalda</h3>
+      <p>
+        Namn, parti, uppdrag, närvaro, röster och motioner för de förtroendevalda i Härnösands kommun. Uppgifterna kommer
+        ur kommunens protokoll, kallelser och andra allmänna handlingar som kommunen publicerar.
+      </p>
+      <h3>Besökare</h3>
+      <p>
+        När du besöker webbplatsen skriver servern en logg över anropen. Den innehåller tid, IP-adress, vilken adress som
+        efterfrågades, svarskoden, vilken sida du kom från och vilken webbläsare du använder. Det du söker efter skrivs
+        inte i loggen. Vi använder loggen bara för drift och säkerhet och försöker aldrig ta reda på vem du är.
+      </p>
+      <h3>Redaktionen</h3>
+      <p>
+        När någon i redaktionen loggar in får vi namn och e-postadress från Google-kontot. E-postadressen avgör vilka
+        roller personen har. Vem i redaktionen som har registrerat, godkänt, publicerat eller återkallat en uppgift
+        sparas med uppgiften. Inloggningarna sparas i en inloggningslogg, som beskrivs nedan.
+      </p>
+      <h3>Den som kontaktar oss</h3>
+      <p>Om du mejlar redaktionen får vi din e-postadress och det du skriver.</p>
+    </section>
+
+    <section class="kort" aria-labelledby="ip-andamal">
+      <h2 id="ip-andamal">Varför vi behandlar uppgifterna</h2>
+      <ul>
+        <li>
+          <strong>Förtroendevalda:</strong> för att visa vad som har beslutats i kommunen och hur de förtroendevalda har
+          agerat, så att invånarna kan granska kommunpolitiken.
+        </li>
+        <li>
+          <strong>Serverloggen:</strong> för att hitta fel och för att upptäcka och stoppa angrepp och överbelastning.
+        </li>
+        <li>
+          <strong>Redaktionen:</strong> för att bara redaktionen ska kunna ändra uppgifter och för att det ska gå att
+          följa vem som har gjort vad.
+        </li>
+        <li><strong>Den som kontaktar oss:</strong> för att kunna svara och rätta fel.</li>
+      </ul>
+    </section>
+
+    <section class="kort" aria-labelledby="ip-grund">
+      <h2 id="ip-grund">Rättslig grund</h2>
+      <p>
+        Uppgifterna om de förtroendevalda behandlas för en uppgift av allmänt intresse, och för vårt och allmänhetens
+        berättigade intresse av insyn i hur den offentliga makten utövas. Parti och röster visar politiska åsikter, som
+        räknas som känsliga personuppgifter. Det är uppgifter som de förtroendevalda själva har offentliggjort i sitt
+        uppdrag, och därför får de behandlas (dataskyddsförordningen artikel 9.2 e).
+      </p>
+      <p data-testid="journalistiska-andamal">
+        Kommunkollen söker utgivningsbevis hos Mediemyndigheten. Med utgivningsbevis gäller dessutom undantaget för journalistiska ändamål:
+        dataskyddsförordningen tillämpas inte i den utsträckning den skulle strida mot yttrandefrihetsgrundlagen
+        (dataskyddslagen 1 kap. 7 §).
+      </p>
+      <p>Serverloggen, redaktionens uppgifter och mejl till redaktionen behandlas med stöd av berättigat intresse.</p>
+    </section>
+
+    <section class="kort" aria-labelledby="ip-google">
+      <h2 id="ip-google">Inloggning med Google</h2>
+      <p>
+        Bara redaktionen loggar in. Som läsare behöver du inte logga in. Redaktionen loggar in med sina Google-konton.
+        Google ser då att personen loggar in på Kommunkollen och skickar namn och e-postadress till oss. Vi får aldrig
+        lösenordet. Google behandlar uppgifterna enligt
+        <a href="https://policies.google.com/privacy?hl=sv">Googles integritetspolicy</a>.
+      </p>
+    </section>
+
+    <section class="kort" aria-labelledby="ip-inloggningslogg">
+      <h2 id="ip-inloggningslogg">Inloggningsloggen</h2>
+      <p>För att det ska gå att se vem som har loggat in sparar vi en inloggningslogg.</p>
+      <ul data-testid="inloggningslogg">
+        <li>
+          För en lyckad inloggning sparas tid, namnet från Google-kontot, en pseudonym kod, rollerna och hur personen
+          loggade in.
+        </li>
+        <li>
+          Den pseudonyma koden räknas fram ur e-postadressen med en hemlig nyckel på servern. Koden visar att två
+          inloggningar gäller samma konto, men e-postadressen går inte att läsa ut ur den.
+        </li>
+        <li>För ett nekat försök sparas bara tid och skäl.</li>
+        <li>E-postadress, IP-adress och webbläsare sparas aldrig i inloggningsloggen.</li>
+        <li>Posterna tas bort automatiskt efter 3 månader.</li>
+        <li>Bara utgivarna i redaktionen kan se loggen.</li>
+      </ul>
+    </section>
+
+    <section class="kort" aria-labelledby="ip-lagringstid">
+      <h2 id="ip-lagringstid">Hur länge vi sparar uppgifterna</h2>
+      <dl class="uppgifter">
+        <dt>Serverloggen</dt>
+        <dd data-testid="serverlogg-lagringstid">
+          Ungefär 14 dagar. Loggen har en största storlek, som räcker till ungefär 14 dagars trafik. När den är full tas
+          de äldsta raderna bort. Hela loggen tas också bort varje gång webbplatsen uppdateras.
+        </dd>
+        <dt>Inloggningsloggen</dt>
+        <dd>3 månader.</dd>
+        <dt>Inloggningskakan</dt>
+        <dd>14 dagar efter senaste besöket, eller tills du loggar ut.</dd>
+        <dt>Förtroendevalda</dt>
+        <dd>
+          Utan tidsgräns, eftersom uppgifterna visar vad som har beslutats. Det gäller också uppgiften om vem i
+          redaktionen som har ändrat något.
+        </dd>
+        <dt>Mejl till redaktionen</dt>
+        <dd>Så länge vi behöver dem för att hantera det du skriver om.</dd>
+      </dl>
+    </section>
+
+    <section class="kort" aria-labelledby="ip-kakor">
+      <h2 id="ip-kakor">Kakor och lagring</h2>
+      <p>
+        Kommunkollen sätter bara en kaka, och bara när någon i redaktionen loggar in. Dessutom sparas två val i
+        webbläsarens lokala lagring (localStorage), men bara om du själv gör dem. Den lokala lagringen skickas aldrig till
+        servern.
+      </p>
+      <div class="tabellram" tabindex="0" role="region" aria-labelledby="ip-kakor">
+        <table class="tabell" data-testid="lagring">
+          <thead>
+            <tr>
+              <th scope="col">Namn</th>
+              <th scope="col">Typ</th>
+              <th scope="col">Syfte</th>
+              <th scope="col">Livslängd</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="l in LAGRING" :key="l.namn" data-testid="lagringspost" :data-namn="l.namn">
+              <th scope="row"><code>{{ l.namn }}</code></th>
+              <td>{{ l.typ }}</td>
+              <td>{{ l.syfte }}</td>
+              <td>{{ l.livslangd }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p>
+        Kakan och valen behövs för funktioner som du själv har valt att använda. Därför frågar vi inte om samtycke (lagen
+        om elektronisk kommunikation 9 kap. 28 §).
+      </p>
+      <p data-testid="ingen-sparning">
+        Vi har ingen besöksstatistik, inga annonser och ingen spårning. Sidan hämtar inget från andra webbplatser, och
+        typsnitten ligger på vår egen server.
+      </p>
+    </section>
+
+    <section class="kort" aria-labelledby="ip-mottagare">
+      <h2 id="ip-mottagare">Vilka som får del av uppgifterna</h2>
+      <ul>
+        <li>
+          <strong>Cloudflare</strong> förmedlar trafiken mellan dig och vår server och skyddar den mot angrepp. Cloudflare
+          ser därför din IP-adress och vilken sida du besöker. Cloudflare är ett amerikanskt företag, och uppgifterna
+          kan föras över till USA enligt EU:s ramverk för dataskydd mellan EU och USA (Data Privacy Framework).
+        </li>
+        <li><strong>Google</strong> får veta när någon i redaktionen loggar in, se ovan.</li>
+        <li>Allt annat finns bara på vår egen server. Vi säljer inga uppgifter och lämnar inte ut dem till någon annan.</li>
+      </ul>
+    </section>
+
+    <section class="kort" aria-labelledby="ip-rattigheter">
+      <h2 id="ip-rattigheter">Dina rättigheter</h2>
+      <p>
+        Du har rätt att få veta vilka uppgifter vi har om dig, att få fel rättade och att invända mot behandlingen. I
+        vissa fall har du också rätt att få uppgifter raderade eller att begränsa hur de används. Kontakta redaktionen
+        på e-postadressen ovan.
+      </p>
+      <p>
+        Uppgifter ur protokollen rättas om de inte stämmer med protokollet, enligt
+        <RouterLink to="/om">rättelsepolicyn</RouterLink>. Om du vill att en uppgift som stämmer ska tas bort, väger vi
+        det mot allmänhetens intresse av insyn. Raderna i serverloggen kan vi oftast inte koppla till dig, eftersom vi
+        inte vet vilken IP-adress du hade.
+      </p>
+      <p data-testid="imy">
+        Om du tycker att vi behandlar dina uppgifter fel kan du klaga hos Integritetsskyddsmyndigheten,
+        <a href="https://www.imy.se/">IMY</a>.
+      </p>
+    </section>
+
+    <section class="kort" aria-labelledby="ip-andringar">
+      <h2 id="ip-andringar">Ändringar</h2>
+      <p>
+        Om vi ändrar hur vi behandlar personuppgifter, till exempel med en ny kaka eller ett nytt verktyg, ändrar vi den
+        här sidan först.
+      </p>
+      <p>
+        Senast ändrad: <time :datetime="SENAST_ANDRAD" data-testid="senast-andrad">{{ datum(SENAST_ANDRAD) }}</time>
+      </p>
+    </section>
+  </div>
+</template>
+
+<style scoped>
+.ingress {
+  color: var(--ink-secondary);
+  max-width: 72ch;
+  margin-bottom: 24px;
+}
+.kort {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 24px;
+  margin-bottom: 24px;
+  max-width: 880px;
+}
+.kort h2 {
+  margin-top: 0;
+}
+.kort h3 {
+  margin: 20px 0 8px;
+  font-size: 15px;
+}
+.kort h2 + h3 {
+  margin-top: 0;
+}
+.kort p,
+.kort li {
+  max-width: 72ch;
+  line-height: 1.55;
+}
+.kort p:last-child,
+.kort ul:last-child {
+  margin-bottom: 0;
+}
+.kort ul {
+  padding-left: 20px;
+}
+.kort li + li {
+  margin-top: 6px;
+}
+.uppgifter {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 8px 16px;
+  margin: 16px 0;
+}
+.uppgifter dt {
+  color: var(--ink-secondary);
+}
+.uppgifter dd {
+  margin: 0;
+  max-width: 64ch;
+  line-height: 1.55;
+}
+.tabellram {
+  overflow-x: auto;
+  margin: 16px 0;
+}
+.tabell {
+  border-collapse: collapse;
+  font-size: 13px;
+  width: 100%;
+}
+.tabell th,
+.tabell td {
+  text-align: left;
+  vertical-align: top;
+  padding: 8px 12px 8px 0;
+  border-bottom: 1px solid var(--line);
+  line-height: 1.5;
+}
+.tabell thead th {
+  color: var(--ink-secondary);
+  font-weight: 600;
+}
+.tabell tbody th {
+  font-weight: 400;
+  white-space: nowrap;
+}
+@media (max-width: 600px) {
+  .kort {
+    padding: 16px;
+  }
+  .uppgifter {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .uppgifter dd {
+    margin-bottom: 8px;
+  }
+}
+</style>
