@@ -12,10 +12,10 @@ from pathlib import Path
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
-from fastapi.responses import RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import arenden, aterkommande, inloggningslogg, protokollgranskning, krockar, motstridigheter, namnvarianter, partiforslag, processer, partitillhorighet, auth, avvikelser, protokollavvikelser, budgetforslag, db, planforutsattningar, rankningar, rattelser, ekonomi, floden, ledamoter, motionarer, motioner, kalender, kommande, markningar, protokoll, resultatbro, sammansattning, sammantradesplan, serier, skatteunderlag, sokindex, sokvektorer, statistik, status, styrande_dokument, topplistor, undersokningar, uppfoljning
+from . import arenden, aterkommande, hjalp, inloggningslogg, protokollgranskning, krockar, motstridigheter, namnvarianter, partiforslag, processer, partitillhorighet, auth, avvikelser, protokollavvikelser, budgetforslag, db, planforutsattningar, rankningar, rattelser, ekonomi, floden, ledamoter, motionarer, motioner, kalender, kommande, markningar, protokoll, resultatbro, sammansattning, sammantradesplan, serier, skatteunderlag, sokindex, sokvektorer, statistik, status, styrande_dokument, topplistor, undersokningar, uppfoljning
 from .behandlingstyper import TYPER
 from .auth import Anvandare, Inloggning, krav_roll
 from .insamling import InsamlingPagar, kor_insamling
@@ -108,6 +108,19 @@ def create_app(
         """Inloggningsloggen (#227): konton, inloggningar och nekade försök per dag de senaste 3 månaderna."""
         with db.connect(database_url) as conn:
             return inloggningslogg.las(conn)
+
+    # Användarmanualen för redaktionen (#241). Läsare får 403, också för skärmbilderna.
+    @app.get("/api/redaktion/hjalp", dependencies=[Depends(krav_roll("redaktor", "utgivare"))])
+    def las_hjalp() -> dict:
+        return hjalp.las()
+
+    @app.get("/api/redaktion/hjalp/bilder/{namn}", response_class=FileResponse,
+             dependencies=[Depends(krav_roll("redaktor", "utgivare"))])
+    def hjalpbild(namn: str) -> FileResponse:
+        sokvag = hjalp.bild(namn)
+        if sokvag is None:
+            raise HTTPException(404, "Bilden finns inte")
+        return FileResponse(sokvag, media_type="image/png", headers={"Cache-Control": "private, max-age=3600"})
 
     @app.get("/api/halsa")
     def halsa() -> dict:

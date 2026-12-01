@@ -58,6 +58,8 @@ PROTOKOLL_URVAL=2 STYRANDE_URVAL=1 uv run --directory backend python -m app.spel
 
 `PROTOKOLL_URVAL=2` begränsar protokollen till två per sida och årsmapp, vilket är vad testerna förväntar sig. Utan det hämtas alla protokoll sedan 2022 (cirka 200 MB). `STYRANDE_URVAL=1` begränsar kommunens styrande dokument till ett per rubrik. Utan det hämtas alla 138 (cirka 190 MB). Ange källans id för att bara spela in en källa, t.ex. `... tests/recordings harnosand-protokoll-kf`. Testerna av protokollen har förväntade värden som är kontrollerade för hand, så de behöver ses över när protokollen spelas in på nytt.
 
+Användarmanualen för redaktörer och utgivare står i [backend/app/manual/hjalp.md](backend/app/manual/hjalp.md) och visas på `/redaktion/hjalp`, bara för redaktionen. Ändras en redaktionssida ska manualen ändras samtidigt. Skärmbilderna tas mot testdata, aldrig mot produktionsdata: `SKARMBILDER=1 npx playwright test hjalp` i `frontend/`.
+
 Hur protokollen hämtas och tolkas står i [docs/protokoll.md](docs/protokoll.md).
 
 Ledamotsregistret, partiet över tid och hur en redaktör slår ihop namn står i [docs/ledamoter.md](docs/ledamoter.md).
