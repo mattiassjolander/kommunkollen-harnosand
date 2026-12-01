@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test'
+import { REDAKTIONSUPPGIFTER as u } from '../src/redaktionsuppgifter'
+import { forstaPlatshallare, visarEpost, visarUppgift } from './redaktionsuppgifter'
 
 // Integritetspolicyn (#198): avsnitten, platshållarna och att listan över kakor och lokal lagring stämmer med vad
 // webbplatsen faktiskt sparar i webbläsaren. axe kontrollerar sidan i ljust och mörkt läge i tillganglighet.spec.ts.
@@ -24,12 +26,10 @@ test('Integritetspolicyn har avsnitten i ordning och visar platshållarna tydlig
   await expect(page.getByTestId('brodsmula')).toHaveText('Om Kommunkollen ›')
   await expect(page.getByTestId('integritet-avsnitt').getByRole('heading', { level: 2 })).toHaveText(AVSNITT)
 
-  // Personuppgiftsansvarig och e-post är platshållare tills redaktionen fyller i dem (#197).
-  const ansvarig = page.getByRole('region', { name: 'Personuppgiftsansvarig' }).getByTestId('platshallare')
-  await expect(ansvarig).toHaveText([
-    '[ANGES AV REDAKTIONEN: personuppgiftsansvarig, namn eller organisation]',
-    '[ANGES AV REDAKTIONEN: redaktionens e-postadress]',
-  ])
+  // Personuppgiftsansvarig är den som driver plattformen. Uppgiften och e-posten kommer ur redaktionsuppgifter.ts.
+  const ansvarig = page.getByRole('region', { name: 'Personuppgiftsansvarig' })
+  await visarUppgift(ansvarig, u.organisation)
+  await visarEpost(ansvarig, u.epost)
 
   // Rättslig grund, lagringstider och rätten att klaga hos IMY.
   await expect(page.getByTestId('journalistiska-andamal')).toContainText('dataskyddslagen 1 kap. 7 §')
@@ -91,6 +91,6 @@ test('Integritet nås från länkraden och fungerar i mörkt läge på mobil', a
   // Sidan skrollar inte i sidled. Tabellen över kakor rullar i sin egen ram.
   const bredd = await page.evaluate(() => document.documentElement.scrollWidth)
   expect(bredd).toBeLessThanOrEqual(375)
-  const ram = await page.getByTestId('platshallare').first().evaluate((e) => getComputedStyle(e).borderTopStyle)
-  expect(ram).toBe('dashed')
+  const platshallare = await forstaPlatshallare(page.locator('main'))
+  if (platshallare) expect(await platshallare.evaluate((e) => getComputedStyle(e).borderTopStyle)).toBe('dashed')
 })

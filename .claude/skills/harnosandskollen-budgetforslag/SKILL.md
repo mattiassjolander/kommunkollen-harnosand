@@ -77,7 +77,7 @@ Ett läsfel rättas i filen. En avvikelse i själva förslaget blir en anmärkni
 - **Budgetförslag**: fältet `anmarkning` i förslagets post.
 - **Planförutsättningar**: en rad under rubriken "Avvikelser och anmärkningar" längst ner i fliken. Raden läses inte in.
 
-En anmärkning säger vad förslaget anger och vad beräkningen ger, med belopp och sida, och värderar inte förslaget eftersom plattformen är partipolitiskt obunden. Ett förslag som ändrar investeringar, balans eller kassaflöde får också en anmärkning (#58, beslut 5). Förebilden är L 2027 i `data/budgetforslag/2027/budget.json`: "Resultatbudgeten räknar med 30 mnkr i lägre kostnader som läggs på resultatet (50 till 80 mnkr), men ramarna per nämnd minskar bara 10 mnkr netto […] så cirka 20 mnkr av resultatet saknar finansiering (sidan 8)."
+En anmärkning säger vad förslaget anger och vad beräkningen ger, med belopp och sida, och värderar inte förslaget eftersom plattformen behandlar alla partier lika. Ett förslag som ändrar investeringar, balans eller kassaflöde får också en anmärkning (#58, beslut 5). Förebilden är L 2027 i `data/budgetforslag/2027/budget.json`: "Resultatbudgeten räknar med 30 mnkr i lägre kostnader som läggs på resultatet (50 till 80 mnkr), men ramarna per nämnd minskar bara 10 mnkr netto […] så cirka 20 mnkr av resultatet saknar finansiering (sidan 8)."
 
 ## 5. Läs in lokalt
 

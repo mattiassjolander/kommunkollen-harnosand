@@ -5,7 +5,7 @@
 //   (Temavaljare.vue och hogtidstema.ts). frontend/e2e/integritet.spec.ts kontrollerar att listan stämmer.
 // - serverloggen och lagringstiden (docker-compose.yaml, x-loggning, och nginx.conf).
 // - inloggningsloggen (#227).
-// Personuppgiftsansvarig och e-post kommer ur redaktionsuppgifter.ts och syns som platshållare tills de är ifyllda.
+// Personuppgiftsansvarig är den som driver plattformen (organisation). Den och e-posten kommer ur redaktionsuppgifter.ts.
 import { computed } from 'vue'
 import Redaktionsuppgift from '../components/Redaktionsuppgift.vue'
 import { datum } from '../format'
@@ -50,8 +50,8 @@ const LAGRING = [
     <section class="kort" aria-labelledby="ip-ansvarig">
       <h2 id="ip-ansvarig">Personuppgiftsansvarig</h2>
       <dl class="uppgifter">
-        <dt>Personuppgiftsansvarig</dt>
-        <dd><Redaktionsuppgift :varde="u.personuppgiftsansvarig" /></dd>
+        <dt>Driver plattformen</dt>
+        <dd><Redaktionsuppgift :varde="u.organisation" /></dd>
         <dt>E-post</dt>
         <dd>
           <a v-if="epostIfylld" :href="`mailto:${u.epost}`">{{ u.epost }}</a>
@@ -59,8 +59,9 @@ const LAGRING = [
         </dd>
       </dl>
       <p>
-        Den personuppgiftsansvariga bestämmer hur uppgifterna behandlas och svarar för att det sker enligt
-        dataskyddsförordningen (GDPR).
+        Uppgifterna om de förtroendevalda kommer ur allmänna handlingar. När vi samlar dem och publicerar dem här är det
+        ändå en egen behandling av personuppgifter. Personuppgiftsansvarig är den som driver plattformen. Den bestämmer
+        hur uppgifterna behandlas och svarar för att det sker enligt dataskyddsförordningen (GDPR).
       </p>
     </section>
 

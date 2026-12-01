@@ -2,6 +2,8 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { API_PORT } from '../playwright.config'
 import { TEMANAMN } from '../src/hogtider'
+import { REDAKTIONSUPPGIFTER } from '../src/redaktionsuppgifter'
+import { visarEpost } from './redaktionsuppgifter'
 
 // Automatiska tillgänglighetskontroller med axe (#199). Huvudvyerna kontrolleras i ljust och mörkt läge mot
 // WCAG 2.1 nivå A och AA. Ett fel stoppar bygget. Kända brister som inte går att rätta här står i UNDANTAG med
@@ -112,9 +114,7 @@ test('sidan Tillgänglighet nås från Om Kommunkollen och har redogörelsens de
   await expect(page.getByTestId('frivillig')).toContainText('frivillig')
   await expect(page.getByTestId('bedomningsdatum')).toHaveText(/^\d{1,2} [a-zä]+ \d{4}$/)
   // Bristerna rapporteras till redaktionens e-post, som är en platshållare tills den är ifylld (#197).
-  await expect(page.getByRole('region', { name: 'Rapportera brister' }).getByTestId('platshallare')).toContainText(
-    'redaktionens e-postadress',
-  )
+  await visarEpost(page.getByRole('region', { name: 'Rapportera brister' }), REDAKTIONSUPPGIFTER.epost)
   await expect(page).toHaveTitle(/^Tillgänglighet · Om Kommunkollen · Kommunkollen Härnösand$/)
 })
 

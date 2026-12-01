@@ -19,26 +19,45 @@ export interface Redaktionsmedlem {
   politiskaUppdrag: string
   anstallningIKommunen: string
 }
-
 export const REDAKTIONSUPPGIFTER = {
-  ansvarigUtgivare: platshallare('ansvarig utgivare'),
+  ansvarigUtgivare: 'Mattias Sjölander',
   /** Vem som driver plattformen och i vilken form, till exempel privatperson eller förening. */
-  organisation: platshallare('vem som driver plattformen och organisationsform'),
-  epost: platshallare('redaktionens e-postadress'),
-  /** Personuppgiftsansvarig enligt dataskyddsförordningen (#198): namn eller organisation och organisationsnummer. */
-  personuppgiftsansvarig: platshallare('personuppgiftsansvarig, namn eller organisation'),
+  organisation: 'Mattias Sjölander, privatperson',
+  epost: 'mattias.sjolander@gmail.com',
   redaktion: [
     {
-      namn: platshallare('namn'),
-      roll: platshallare('roll i redaktionen'),
-      partimedlemskap: platshallare('partimedlemskap'),
-      politiskaUppdrag: platshallare('politiska uppdrag'),
-      anstallningIKommunen: platshallare('anställning eller uppdrag i Härnösands kommun'),
+      namn: 'Mattias Sjölander',
+      roll: 'Ansvarig utgivare',
+      partimedlemskap: 'Miljöpartiet de gröna',
+      politiskaUppdrag: 'Ledamot i kommunfullmäktige',
+      anstallningIKommunen: 'Inga',
+    },
+    {
+      namn: 'Helena Elfvendal',
+      roll: 'Redaktör',
+      partimedlemskap: 'Miljöpartiet de gröna',
+      politiskaUppdrag: 'Ledamot i kommunfullmäktige och andre vice ordförande i samhällsnämnden',
+      anstallningIKommunen: 'Inga',
+    },
+    {
+      namn: 'Knapp-Britta Thyr',
+      roll: 'Redaktör',
+      partimedlemskap: 'Miljöpartiet de gröna',
+      politiskaUppdrag:
+        'Ledamot i kommunfullmäktige, oppositionsråd och andre vice ordförande i kommunstyrelsen',
+      anstallningIKommunen: 'Inga',
+    },
+    {
+      namn: 'Gil Roitto',
+      roll: 'Redaktör',
+      partimedlemskap: 'Miljöpartiet de gröna',
+      politiskaUppdrag: 'Ersättare i kommunfullmäktige och i kommunstyrelsen',
+      anstallningIKommunen: 'Inga',
     },
   ] as Redaktionsmedlem[],
   finansiering: {
-    betalare: platshallare('vem som betalar driften'),
-    driftkostnad: platshallare('ungefärlig driftkostnad per månad, server och domän'),
-    aiKostnad: platshallare('ungefärlig kostnad för AI per månad'),
+    betalare: 'Mattias Sjölander, privat',
+    driftkostnad: 'Cirka 100 kr per år för server och domän',
+    aiKostnad: 'Cirka 250 kr per månad',
   },
 }

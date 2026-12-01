@@ -45,7 +45,7 @@ Klart när varje dokument är läst och varje fynd har ställena med sida, och p
 Skriv `data/styrande-dokument/motstridigheter.json` enligt `docs/styrande-dokument.md`.
 
 - Citaten är ordagranna från sidan, så korta som möjligt men entydiga. Inläsningen kontrollerar att de står på sidan.
-- Förklaringen följer mallen för typen och är högst två meningar. Den återger vad dokumenten säger och värderar inte. Orden *fel*, *brist*, *slarv* och *motsäger sig själv* används inte, och inga personer namnges, inte heller dokumentansvariga. Plattformen är partipolitiskt obunden.
+- Förklaringen följer mallen för typen och är högst två meningar. Den återger vad dokumenten säger och värderar inte. Orden *fel*, *brist*, *slarv* och *motsäger sig själv* används inte, och inga personer namnges, inte heller dokumentansvariga. Plattformen behandlar alla partier lika.
 - En felaktig hänvisning har en uppgift med källa om det som finns, till exempel "Reglementet har kapitel 1–8." med innehållsförteckningens sida.
 
 Är du osäker på om något är en motstridighet, ta med det och säg det i rapporten. Utgivaren avgör i granskningen.

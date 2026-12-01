@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test'
+import { REDAKTIONSUPPGIFTER as u } from '../src/redaktionsuppgifter'
+import { forstaPlatshallare, visarEpost, visarUppgift } from './redaktionsuppgifter'
 
 // Om Kommunkollen (#197): en egen sida med avsnitten i beslutad ordning, platshållare för det redaktionen fyller i,
 // undervyerna i gruppen Om Kommunkollen och länkraden längst ner i sidomenyn.
@@ -24,20 +26,28 @@ test('Om-sidan har avsnitten i ordning och visar platshållarna tydligt', async 
   await expect(page.getByTestId('brodsmula')).toHaveText('Om Kommunkollen ›')
   await expect(page.getByTestId('om-avsnitt').getByRole('heading', { level: 2 })).toHaveText(AVSNITT)
 
-  // Ingenting om personer, kontakt eller pengar är gissat: allt är platshållare som syns.
-  const platshallare = page.getByTestId('platshallare')
-  await expect(platshallare.first()).toBeVisible()
-  for (const vad of [
-    'ansvarig utgivare',
-    'redaktionens e-postadress',
-    'partimedlemskap',
-    'politiska uppdrag',
-    'anställning eller uppdrag i Härnösands kommun',
-    'vem som betalar driften',
-    'ungefärlig kostnad för AI per månad',
-  ]) {
-    await expect(platshallare.filter({ hasText: `[ANGES AV REDAKTIONEN: ${vad}]` })).toHaveCount(1)
+  // Ingenting om personer, kontakt eller pengar är gissat: varje uppgift ur redaktionsuppgifter.ts syns, som
+  // platshållare tills redaktionen har fyllt i den.
+  const vem = page.getByRole('region', { name: 'Vem står bakom' })
+  await visarUppgift(vem, u.ansvarigUtgivare)
+  await visarUppgift(vem, u.organisation)
+  const jav = page.getByTestId('javsdeklaration')
+  await expect(jav.locator('tbody tr')).toHaveCount(u.redaktion.length)
+  for (const [i, m] of u.redaktion.entries()) {
+    const rad = jav.locator('tbody tr').nth(i)
+    for (const varde of [m.namn, m.roll, m.partimedlemskap, m.politiskaUppdrag, m.anstallningIKommunen]) {
+      await visarUppgift(rad, varde)
+    }
   }
+  // Oberoende hänvisar till jävsdeklarationen, där redaktionens partitillhörighet redovisas, i stället för att
+  // påstå att redaktionen saknar en.
+  const oberoende = page.getByRole('region', { name: 'Oberoende' })
+  await expect(oberoende).not.toContainText('obunden')
+  await expect(oberoende.getByRole('link', { name: 'jävsdeklarationen' })).toHaveAttribute('href', '#om-jav')
+  await expect(page.getByTestId('samma-metod')).toContainText('Samma metod gäller för alla partier')
+  const finansiering = page.getByRole('region', { name: 'Finansiering' })
+  for (const varde of Object.values(u.finansiering)) await visarUppgift(finansiering, varde)
+  await visarEpost(page.getByRole('region', { name: 'Kontakt' }), u.epost)
   await expect(page.getByRole('region', { name: 'Finansiering' })).toContainText(
     'inga annonser och får inga bidrag från partier eller från Härnösands kommun',
   )
@@ -103,13 +113,15 @@ test('Om-sidan fungerar i mörkt läge och på mobil', async ({ page }) => {
   // Sidan skrollar inte i sidled, och platshållarna bryts i stället för att sticka ut.
   const bredd = await page.evaluate(() => document.documentElement.scrollWidth)
   expect(bredd).toBeLessThanOrEqual(375)
-  const ram = await page.getByTestId('platshallare').first().evaluate((e) => getComputedStyle(e).borderTopStyle)
-  expect(ram).toBe('dashed')
-  const text = await page.getByTestId('platshallare').first().evaluate((e) => getComputedStyle(e).color)
-  const kort = await page
-    .getByRole('region', { name: 'Vem står bakom' })
-    .evaluate((e) => getComputedStyle(e).backgroundColor)
-  expect(text).not.toBe(kort)
+  const platshallare = await forstaPlatshallare(page.locator('main'))
+  if (platshallare) {
+    expect(await platshallare.evaluate((e) => getComputedStyle(e).borderTopStyle)).toBe('dashed')
+    const text = await platshallare.evaluate((e) => getComputedStyle(e).color)
+    const kort = await page
+      .getByRole('region', { name: 'Vem står bakom' })
+      .evaluate((e) => getComputedStyle(e).backgroundColor)
+    expect(text).not.toBe(kort)
+  }
 
   // Länkraden nås genom menyn.
   await page.getByTestId('menyknapp').click()
