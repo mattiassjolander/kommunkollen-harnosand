@@ -77,6 +77,7 @@ const VYER: { namn: string; till: (page: Page) => Promise<void> }[] = [
   { namn: 'Om Kommunkollen', till: async (page) => void (await page.goto('/om')) },
   { namn: 'Datakällor', till: async (page) => void (await page.goto('/datakallor')) },
   { namn: 'Tillgänglighet', till: async (page) => void (await page.goto('/tillganglighet')) },
+  { namn: 'Integritet', till: async (page) => void (await page.goto('/integritet')) },
 ]
 
 for (const lage of ['light', 'dark'] as const) {

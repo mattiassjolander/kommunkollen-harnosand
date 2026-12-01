@@ -142,6 +142,13 @@ jobs:
       KOMMUNKOLLEN_KATALOG: ${{ github.workspace }}
     steps:
       - uses: actions/checkout@v7
+      # Loggarna innehåller IP-adresser och får inte växa utan gräns (#198, sidan /integritet).
+      - name: Varje tjänst har loggrotation
+        run: |
+          POSTGRES_PASSWORD=ci SESSION_SECRET=ci docker compose config --format json \
+            | jq -e '.services | to_entries | map(select(.value.logging.driver != "json-file"
+                or .value.logging.options["max-size"] == null or .value.logging.options["max-file"] == null) | .key)
+                | if length == 0 then true else ("Loggrotation saknas för: " + join(", ") | halt_error) end'
       - name: Starta databasen med testdata
         run: |
           # AUTH_ANVANDARE med semikolon: skripten får inte köra .env som skript.
