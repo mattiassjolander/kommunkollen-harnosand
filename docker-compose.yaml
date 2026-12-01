@@ -3,6 +3,16 @@
 # Servern:                 docker compose pull && docker compose up -d
 name: kommunkollen
 
+# Loggrotation (#198). Loggarna innehåller IP-adresser och ska sparas i ungefär 14 dagar, inte längre (se sidan
+# /integritet). Docker kan bara begränsa loggen efter storlek, så gränsen bygger på en uppskattning: en sidvisning ger
+# ungefär 15 rader i frontend (cirka 5 kB), och 200 sidvisningar om dagen fyller 15 MB på cirka 14 dagar. Ändra
+# gränserna och texten på /integritet tillsammans. Loggen tas också bort när containern skapas på nytt, vid deploy.
+x-loggning: &loggning
+  driver: json-file
+  options:
+    max-size: "5m"
+    max-file: "3"
+
 services:
   frontend:
     image: ghcr.io/mattiassjolander/kommunkollen-frontend:${TAG:-latest}
@@ -15,6 +25,7 @@ services:
     depends_on:
       - backend
     restart: unless-stopped
+    logging: *loggning
 
   backend:
     image: ghcr.io/mattiassjolander/kommunkollen-backend:${TAG:-latest}
@@ -41,6 +52,7 @@ services:
       db:
         condition: service_healthy
     restart: unless-stopped
+    logging: *loggning
 
   # Schemaläggaren: startar insamlingen enligt schemat. Samma image och miljö som backend.
   insamlare:
@@ -52,6 +64,7 @@ services:
       db:
         condition: service_healthy
     restart: unless-stopped
+    logging: *loggning
 
   # Vektorsökningen (#69) kräver pgvector. Servern byter bild och volym i .env (DB_IMAGE och DB_VOLYM),
   # med säkerhetskopia och återläsning enligt docs/drift.md. Utan pgvector är sökningen enbart fulltext.
@@ -68,6 +81,7 @@ services:
       interval: 5s
       retries: 10
     restart: unless-stopped
+    logging: *loggning
     # Ingen port öppnas: bara backend når databasen via det interna nätverket
 
 volumes:

@@ -18,3 +18,7 @@ Default vocabulary: needs-triage, needs-info, ready-for-agent, ready-for-human, 
 ### Domain docs
 
 Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+
+## Integritet
+
+Ingen besöksstatistik, spårning, kaka utöver den nödvändiga inloggningskakan eller extern resurs (till exempel typsnitt eller CDN) utan att frågan om samtycke och integritetspolicyn tas upp igen (#198, kravspecen avsnitt 18). CSP:n i `frontend/nginx.conf` stödjer regeln. Ändras kakor, lokal lagring, loggar eller lagringstider ska `frontend/src/views/IntegritetView.vue` ändras samtidigt.

@@ -16,7 +16,7 @@ import FlodenView from './views/FlodenView.vue'
 import KommandeView from './views/KommandeView.vue'
 import OmView from './views/OmView.vue'
 import OversiktView from './views/OversiktView.vue'
-import UnderArbeteView from './views/UnderArbeteView.vue'
+import IntegritetView from './views/IntegritetView.vue'
 import TillganglighetView from './views/TillganglighetView.vue'
 import SokView from './views/SokView.vue'
 import ArendeView from './views/politik/ArendeView.vue'
@@ -111,10 +111,10 @@ const router = createRouter({
     ...Object.entries(FLYTTADE).map(
       ([fran, till]): RouteRecordRaw => ({ path: fran, redirect: (to) => ({ path: till, query: to.query, hash: to.hash }) }),
     ),
-    // Om Kommunkollen (#197). Integritet (#198) och Tillgänglighet (#199) visar UnderArbeteView tills sidorna finns.
+    // Om Kommunkollen (#197), Integritet (#198) och Tillgänglighet (#199).
     { path: '/om', component: OmView, meta: { titel: 'Om Kommunkollen' } },
     { path: '/datakallor', component: DatakallorView, meta: { titel: 'Datakällor' } },
-    { path: '/integritet', component: UnderArbeteView, meta: { titel: 'Integritet' } },
+    { path: '/integritet', component: IntegritetView, meta: { titel: 'Integritet' } },
     { path: '/tillganglighet', component: TillganglighetView, meta: { titel: 'Tillgänglighet' } },
     { path: '/sok', component: SokView, meta: { titel: 'Sök' } },
   ],

@@ -25,6 +25,8 @@ export const REDAKTIONSUPPGIFTER = {
   /** Vem som driver plattformen och i vilken form, till exempel privatperson eller förening. */
   organisation: platshallare('vem som driver plattformen och organisationsform'),
   epost: platshallare('redaktionens e-postadress'),
+  /** Personuppgiftsansvarig enligt dataskyddsförordningen (#198): namn eller organisation och organisationsnummer. */
+  personuppgiftsansvarig: platshallare('personuppgiftsansvarig, namn eller organisation'),
   redaktion: [
     {
       namn: platshallare('namn'),
