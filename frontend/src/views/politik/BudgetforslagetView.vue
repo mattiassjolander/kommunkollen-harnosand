@@ -8,10 +8,12 @@
 // D: förslagets åtgärder per nämnd, med hur stor del av förändringen de förklarar.
 // Bara budgetåret visas. En nämnd som förslaget inte anger står som "Anges inte" och räknas inte i B. Ett
 // återkallat förslag visar en notis och inga grafer, och ett förslag som inte är publicerat finns inte för läsaren.
-// Sidan läser jämförelsen för budgetåret och väljer förslaget efter nyckeln.
+// Sidan läser jämförelsen för budgetåret och väljer förslaget efter nyckeln. Nyckeln för ett förslag i en ytterligare
+// budgetbehandling har undermappen som prefix (`november/M+S`, #247), och jämförelsen läses för den budgetbehandlingen.
+// En tidigare årsplan märks "Tidigare årsplan" med länk till den som ersatte den.
 import { computed, inject, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { EjInloggad, hamtaBudget, type Budgetforslag, type Budgetjamforelse } from '../../api'
+import { EjInloggad, budgetbehandlingAv, hamtaBudget, type Budgetforslag, type Budgetjamforelse } from '../../api'
 import { laddaNer } from '../../analys'
 import { datum, siffra, tal, talforandring } from '../../format'
 import { dokumenttitel } from '../../navigering'
@@ -24,6 +26,7 @@ const utloggad = inject<() => void>('utloggad', () => {})
 
 const ar = computed(() => Number(route.params.ar))
 const nyckel = computed(() => String(route.params.nyckel))
+const bb = computed(() => budgetbehandlingAv(nyckel.value))
 const j = ref<Budgetjamforelse | null>(null)
 const laddar = ref(true)
 const fel = ref<string | null>(null)
@@ -35,7 +38,7 @@ async function ladda() {
   saknas.value = false
   j.value = null
   try {
-    j.value = await hamtaBudget(ar.value)
+    j.value = await hamtaBudget(ar.value, bb.value)
   } catch (e) {
     if (e instanceof EjInloggad) return utloggad()
     if (e instanceof Error && e.message === 'API-fel 404') saknas.value = true
@@ -44,7 +47,16 @@ async function ladda() {
     laddar.value = false
   }
 }
-watch(ar, ladda, { immediate: true })
+watch([ar, bb], ladda, { immediate: true })
+// Länken tillbaka till jämförelsen, i samma budgetbehandling när budgetåret har flera.
+const allaLank = computed(() =>
+  (j.value?.budgetbehandlingar.length ?? 0) > 1
+    ? `/politik/budget?ar=${ar.value}&behandling=${encodeURIComponent(bb.value)}`
+    : `/politik/budget?ar=${ar.value}`,
+)
+const bbNamn = computed(() => j.value?.budgetbehandlingar.find((x) => x.budgetbehandling === bb.value)?.namn ?? null)
+const ersattLank = (x: NonNullable<Budgetforslag['ersattes_av']>) =>
+  `/politik/budget?ar=${ar.value}&behandling=${encodeURIComponent(x.budgetbehandling)}`
 
 const f = computed(() => j.value?.forslag.find((x) => x.nyckel === nyckel.value) ?? null)
 const aterkallat = computed(() => j.value?.aterkallat.forslag.find((x) => x.nyckel === nyckel.value) ?? null)
@@ -201,12 +213,12 @@ function exporteraA() {
     rader.push(
       [r.organ, ar.value, r.forandring ?? 'Anges inte', r.ram, r.plan, streck.value ? r.antagen : null, r.kalla].map(cell).join(';'),
     )
-  laddaNer(`kommunkollen-budgetforslag-${ar.value}-${nyckel.value}-forandring.csv`, rader.join('\r\n') + '\r\n')
+  laddaNer(`kommunkollen-budgetforslag-${ar.value}-${nyckel.value.replace('/', '-')}-forandring.csv`, rader.join('\r\n') + '\r\n')
 }
 function exporteraB() {
   const rader = ['Steg;Budgetår;Värde mnkr;Typ;Källa']
   for (const s of brosteg.value) rader.push([s.titel, ar.value, s.varde, s.typ, s.kalla].map(cell).join(';'))
-  laddaNer(`kommunkollen-budgetforslag-${ar.value}-${nyckel.value}-resultat.csv`, rader.join('\r\n') + '\r\n')
+  laddaNer(`kommunkollen-budgetforslag-${ar.value}-${nyckel.value.replace('/', '-')}-resultat.csv`, rader.join('\r\n') + '\r\n')
 }
 </script>
 
@@ -225,7 +237,9 @@ function exporteraB() {
         <span class="prickar"><Partimarkering v-for="p in x.partier" :key="p" :parti="p" /></span>
         {{ x.antagen ? 'Antagen budget' : x.titel }}
       </RouterLink>
-      <RouterLink :to="`/politik/budget?ar=${ar}`" class="alla" data-testid="alla-budgetforslag">Alla budgetförslag {{ ar }}</RouterLink>
+      <RouterLink :to="allaLank" class="alla" data-testid="alla-budgetforslag">
+        Alla budgetförslag {{ ar }}<template v-if="(j.budgetbehandlingar.length ?? 0) > 1 && bbNamn">, {{ bbNamn }}</template>
+      </RouterLink>
     </nav>
 
     <!-- Återkallat för rättning: samma notis som i jämförelsen, och inga grafer. -->
@@ -251,6 +265,11 @@ function exporteraB() {
           <a :href="f.original" target="_blank" rel="noopener" data-testid="originalet">Originalet</a>
         </p>
       </header>
+      <p v-if="f.ersattes_av" class="notis" data-testid="tidigare-arsplan">
+        Tidigare årsplan. Ersattes av
+        <RouterLink :to="ersattLank(f.ersattes_av)">{{ f.ersattes_av.titel }} ({{ f.ersattes_av.partier.join('+') }})</RouterLink><template
+          v-if="f.ersattes_av.behandling">, antagen i {{ f.ersattes_av.behandling.organ }} {{ datum(f.ersattes_av.behandling.datum) }}</template>.
+      </p>
 
       <section class="kort" aria-labelledby="nyckeltal-rubrik" data-testid="nyckeltal">
         <h2 id="nyckeltal-rubrik">Budgetår {{ ar }}</h2>

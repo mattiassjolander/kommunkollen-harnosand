@@ -10,6 +10,10 @@
 // voteringarna, och summeringarna med samma frågor för alla förslag visas märkta Analys (#48).
 // Ett förslag eller planförutsättningar som ändrats efter publicering märks så, med datum och motivering, och
 // läsaren kan öppna den förra versionen (#76).
+// Ett budgetår kan ha flera budgetbehandlingar (#247). Sidan visar som standard den med den gällande årsplanen, och
+// filtret Budgetbehandling (bara när de är fler än en) väljer en annan och speglas i URL:en (`behandling=`, tom för
+// årsmappen). Varje budgetbehandling jämförs mot sin egen årsplan. En tidigare årsplan märks "Tidigare årsplan" med
+// länk till den som ersatte den, och den nyare budgetbehandlingen visar "Ändringar mot tidigare årsplan".
 import { computed, inject, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
@@ -37,7 +41,12 @@ const fel = ref<string | null>(null)
 
 const valtAr = computed<number | null>({
   get: () => (typeof route.query.ar === 'string' ? Number(route.query.ar) : (ar.value[0]?.budgetar ?? null)),
-  set: (v) => router.replace({ query: { ...route.query, ar: v ? String(v) : undefined } }),
+  set: (v) => router.replace({ query: { ...route.query, ar: v ? String(v) : undefined, behandling: undefined } }),
+})
+// Budgetbehandlingen i URL:en. Saknas den visas den med den gällande årsplanen.
+const valdBehandling = computed<string | undefined>({
+  get: () => (typeof route.query.behandling === 'string' ? route.query.behandling : undefined),
+  set: (v) => router.replace({ query: { ...route.query, behandling: v } }),
 })
 
 async function ladda() {
@@ -45,7 +54,7 @@ async function ladda() {
   laddar.value = true
   fel.value = null
   try {
-    j.value = await hamtaBudget(valtAr.value)
+    j.value = await hamtaBudget(valtAr.value, valdBehandling.value)
   } catch (e) {
     if (e instanceof EjInloggad) return utloggad()
     fel.value = e instanceof Error ? e.message : String(e)
@@ -63,7 +72,18 @@ onMounted(async () => {
   if (!ar.value.length) laddar.value = false
   await ladda()
 })
-watch(valtAr, ladda)
+watch([valtAr, valdBehandling], ladda)
+const behandlingar = computed(() => j.value?.budgetbehandlingar ?? [])
+const flera = computed(() => behandlingar.value.length > 1)
+const visad = computed(() => behandlingar.value.find((x) => x.budgetbehandling === j.value?.budgetbehandling) ?? null)
+// Valet visar den visade budgetbehandlingen också när URL:en saknar den.
+const valtVarde = computed<string>({
+  get: () => j.value?.budgetbehandling ?? '',
+  set: (v) => (valdBehandling.value = v),
+})
+const behandlingslankTill = (bb: string) => ({ path: '/politik/budget', query: { ar: String(valtAr.value), behandling: bb } })
+const andr = computed(() => j.value?.andringar ?? null)
+const partiplus = (p: string[]) => p.join('+')
 
 const forslag = computed(() => j.value?.forslag ?? [])
 const andrade = computed(() => forslag.value.filter((f) => f.andring))
@@ -169,12 +189,31 @@ const TABELLER: { nyckel: Plantabell; rubrik: string }[] = [
           <option v-for="a in ar" :key="a.budgetar" :value="a.budgetar">{{ a.budgetar }}</option>
         </select>
       </label>
+      <label v-if="flera">
+        Budgetbehandling
+        <select v-model="valtVarde" data-testid="filter-budgetbehandling">
+          <option v-for="b in behandlingar" :key="b.budgetbehandling" :value="b.budgetbehandling">
+            {{ b.namn }}{{ b.gallande ? ' (gällande årsplan)' : '' }}
+          </option>
+        </select>
+      </label>
     </div>
 
     <p v-if="laddar && !j">Hämtar budgetförslag…</p>
     <template v-else-if="j">
       <section class="kort" aria-labelledby="jamforelse-rubrik">
-        <h2 id="jamforelse-rubrik">Budgetförslag {{ j.budgetar }}</h2>
+        <h2 id="jamforelse-rubrik">Budgetförslag {{ j.budgetar }}<template v-if="flera && visad">, {{ visad.namn }}</template></h2>
+        <p v-if="flera" class="forklaring" data-testid="budgetbehandlingar">
+          Budgeten för {{ j.budgetar }} har behandlats i fullmäktige
+          {{ behandlingar.length === 2 ? 'två' : behandlingar.length }} gånger. Varje behandling jämförs för sig, med
+          förslagen mot den behandlingens årsplan.
+          <template v-if="j.arvda_planforutsattningar">Behandlingen har inga egna planförutsättningar, så budgetårets används.</template>
+        </p>
+        <p v-if="antagen?.ersattes_av" class="notis" data-testid="tidigare-arsplan">
+          {{ antagen.titel }} är en tidigare årsplan. Ersattes av
+          <RouterLink :to="behandlingslankTill(antagen.ersattes_av.budgetbehandling)">{{ antagen.ersattes_av.titel }} ({{ partiplus(antagen.ersattes_av.partier) }})</RouterLink><template
+            v-if="antagen.ersattes_av.behandling">, antagen i {{ antagen.ersattes_av.behandling.organ }} {{ datum(antagen.ersattes_av.behandling.datum) }}</template>.
+        </p>
         <p v-if="plan" class="forklaring">
           Under varje ram står förändringen mot planförutsättningarna. Det beräknade resultatet är planförutsättningarnas
           resultat minus förslagets förändringar av ramarna, justerat för en ändrad skattesats. Skiljer det sig från
@@ -214,6 +253,7 @@ const TABELLER: { nyckel: Plantabell; rubrik: string }[] = [
                   </span>
                   <RouterLink :to="`/politik/budget/${j.budgetar}/${f.nyckel}`" class="titel lank" data-testid="forslagslank">{{ f.titel }}</RouterLink>
                   <span v-if="f.antagen" class="antagen" data-testid="antagen">Antagen budget</span>
+                  <span v-if="f.ersattes_av" class="andrad" data-testid="tidigare-arsplan-etikett">Tidigare årsplan</span>
                   <span v-if="f.typ === 'tillagg'" class="antagen">Tilläggsbudget</span>
                   <span v-if="f.andring" class="andrad" data-testid="andrad-efter-publicering">Ändrad efter publicering</span>
                   <a :href="f.original" class="original" rel="noopener" target="_blank">Originalet</a>
@@ -365,6 +405,60 @@ const TABELLER: { nyckel: Plantabell; rubrik: string }[] = [
         </p>
       </section>
 
+      <section v-if="andr" class="kort" aria-labelledby="andringar-rubrik" data-testid="andringar-mot-tidigare">
+        <h2 id="andringar-rubrik">Ändringar mot tidigare årsplan</h2>
+        <p class="forklaring">
+          {{ andr.gallande.titel }} ({{ partiplus(andr.gallande.partier) }}) ersatte {{ andr.tidigare.titel }}
+          ({{ partiplus(andr.tidigare.partier) }}). Siffrorna är årsplanernas egna, och skillnaden är gällande minus tidigare.
+          En nämnd som en av årsplanerna inte anger har ingen skillnad.
+        </p>
+        <div class="rulla">
+          <table class="tabell" data-testid="andringstabell">
+            <thead>
+              <tr>
+                <th scope="col">Mnkr</th>
+                <th scope="col" class="num">Tidigare årsplan</th>
+                <th scope="col" class="num">Gällande årsplan</th>
+                <th scope="col" class="num">Skillnad</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="r in andr.ramar" :key="r.organ" :data-organ="r.organ">
+                <th scope="row">{{ r.organ }}</th>
+                <td class="num"><template v-if="r.tidigare !== null">{{ tal(r.tidigare, 'mnkr') }}</template><span v-else class="saknas">Anges inte</span></td>
+                <td class="num"><template v-if="r.gallande !== null">{{ tal(r.gallande, 'mnkr') }}</template><span v-else class="saknas">Anges inte</span></td>
+                <td class="num" data-testid="skillnad">{{ r.differens !== null ? talforandring(r.differens, 'mnkr') : '–' }}</td>
+              </tr>
+              <tr data-rad="skattesats" class="summa">
+                <th scope="row">Skattesats</th>
+                <td class="num"><template v-if="andr.skattesats.tidigare !== null">{{ skattesats(andr.skattesats.tidigare) }}</template><span v-else class="saknas">Anges inte</span></td>
+                <td class="num"><template v-if="andr.skattesats.gallande !== null">{{ skattesats(andr.skattesats.gallande) }}</template><span v-else class="saknas">Anges inte</span></td>
+                <td class="num"><template v-if="andr.skattesats.differens_ore !== null">{{ ore(andr.skattesats.differens_ore) }}</template><template v-else>–</template></td>
+              </tr>
+              <tr data-rad="resultat">
+                <th scope="row">Budgeterat resultat</th>
+                <td class="num">
+                  <template v-if="andr.resultat.tidigare !== null">{{ tal(andr.resultat.tidigare, 'mnkr') }}</template>
+                  <span v-else class="saknas">Anges inte</span>
+                  <span v-if="andr.resultat.tidigare_procent !== null" class="diff">{{ tal(andr.resultat.tidigare_procent, '%') }} av skatter och bidrag</span>
+                </td>
+                <td class="num">
+                  <template v-if="andr.resultat.gallande !== null">{{ tal(andr.resultat.gallande, 'mnkr') }}</template>
+                  <span v-else class="saknas">Anges inte</span>
+                  <span v-if="andr.resultat.gallande_procent !== null" class="diff">{{ tal(andr.resultat.gallande_procent, '%') }} av skatter och bidrag</span>
+                </td>
+                <td class="num">{{ andr.resultat.differens !== null ? talforandring(andr.resultat.differens, 'mnkr') : '–' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="kallrad">
+          Källa: {{ andr.tidigare.titel }} och {{ andr.gallande.titel }}. Resultatet i mnkr är procenten av årsplanens
+          skatteintäkter och generella bidrag.
+          <RouterLink :to="behandlingslankTill(andr.tidigare.budgetbehandling)" data-testid="till-tidigare-arsplan">Den tidigare behandlingen</RouterLink>
+        </p>
+      </section>
+
       <section v-if="summerade.length" class="kort analys" aria-labelledby="summering-rubrik" data-testid="summering">
         <h2 id="summering-rubrik">Summering av förslagen <span class="analysetikett">Analys</span></h2>
         <p class="forklaring">
@@ -404,7 +498,7 @@ const TABELLER: { nyckel: Plantabell; rubrik: string }[] = [
       </section>
 
       <section v-if="plan" class="kort" aria-labelledby="plan-rubrik" data-testid="planforutsattningar">
-        <h2 id="plan-rubrik">Planförutsättningar {{ j.budgetar }}</h2>
+        <h2 id="plan-rubrik">Planförutsättningar {{ j.budgetar }}<template v-if="flera && visad && !j.arvda_planforutsattningar">, {{ visad.namn }}</template></h2>
         <p v-if="plan.andring" class="notis" data-testid="plan-andrad">
           <span class="andrad">Ändrade efter publicering</span> {{ datum(plan.andring.publicerad) }}: {{ plan.andring.motivering }}
           <RouterLink :to="`/politik/budget/tidigare/planforutsattningar/${plan.andring.tidigare}`" data-testid="forra-versionen">Förra versionen</RouterLink>

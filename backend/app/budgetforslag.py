@@ -37,6 +37,20 @@ och kan öppna den förra versionen. En ny inläsning av en ändrad fil skapar o
 Ett förslag kan ha en summering med samma frågor för alla förslag (`MALL`), som märks Analys, och en
 hänvisning till behandlingen i kommunfullmäktige där det ställdes. Ur behandlingen kopplas partiets
 yrkande och voteringarna automatiskt (#48).
+
+Ett budgetår kan ha flera budgetbehandlingar (#247), till exempel när en ny majoritet lägger fram en ny årsplan
+efter ett val. Årsmappen är årets första budgetbehandling. Varje ytterligare budgetbehandling har en undermapp,
+t.ex. `2027/november/`, med en egen `budget.json` och en egen `planforutsattningar.xlsx` (bara fliken för
+budgetåret) om förutsättningarna har ändrats. Annars gäller budgetårets. Nyckeln får undermappen som prefix
+(`november/M+S`), så att samma partier i olika budgetbehandlingar inte krockar.
+
+Budgetbehandlingarna ordnas med årsmappen först och sedan undermapparna efter fullmäktiges datum. Den gällande
+årsplanen är den antagna budgeten (antagen, typ budget) i den senaste budgetbehandlingen som har en. En tidigare
+antagen årsplan visas fortfarande, märkt "Tidigare årsplan" med länk till den som ersatte den. Varje
+budgetbehandling jämförs för sig, mot sin egen årsplan, och den nyare får "Ändringar mot tidigare årsplan": ram
+per nämnd, skattesats och resultat, räknade ur de lagrade uppgifterna. Före antagandet läses en ny årsplan in som
+ett vanligt förslag med antagen = nej. Den blir gällande först när en redaktör markerar den som antagen och den
+publiceras. Inget byts automatiskt efter ett datum.
 """
 
 from __future__ import annotations
@@ -68,6 +82,16 @@ FILTYPER = {".pdf": "application/pdf", ".docx": "application/vnd.openxmlformats-
 BESKRIVNING = "budget.json"
 _PARTI = re.compile(r"[A-ZÅÄÖ]{1,4}")
 _NYCKEL = re.compile(r"(?P<partier>[A-Za-zÅÄÖåäö]+(?:\+[A-ZÅÄÖ]{1,4})*)(?:-(?P<variant>[\w-]+))?")
+# Undermappen för en ytterligare budgetbehandling (#247), t.ex. `november`.
+_MAPP = re.compile(r"[a-zåäö][a-zåäö0-9-]*")
+
+
+def _nt(nyckeltal: dict, budgetar: int, budgetbehandling: str = "") -> dict | None:
+    """Planförutsättningarnas nyckeltal för budgetbehandlingen: egna om den har några, annars budgetårets.
+    `nyckeltal` har nycklarna (budgetår, budgetbehandling), eller budgetåret för årets första."""
+    if budgetbehandling and (budgetar, budgetbehandling) in nyckeltal:
+        return nyckeltal[(budgetar, budgetbehandling)]
+    return nyckeltal.get((budgetar, ""), nyckeltal.get(budgetar))
 
 
 # Uppgifterna
@@ -400,6 +424,8 @@ class Forslag:
     antagen: bool
     uppgifter: dict
     anmarkning: str
+    # Undermappen för en ytterligare budgetbehandling (#247), '' för årsmappen.
+    budgetbehandling: str = ""
 
     @property
     def inlast(self) -> dict:
@@ -407,57 +433,83 @@ class Forslag:
                 "typ": self.typ, "antagen": self.antagen, "uppgifter": self.uppgifter, "anmarkning": self.anmarkning}
 
 
-def las_mapp(rot: Path, nyckeltal: dict[int, dict] | None = None) -> list[Forslag]:
-    """Förslagen i `rot/<budgetår>/`, räknade mot planförutsättningarna per budgetår (`nyckeltal`).
+def undermappar(rot: Path) -> list[tuple[int, str, Path]]:
+    """(budgetår, budgetbehandling, mapp) för årsmapparna i `rot` och deras undermappar för ytterligare
+    budgetbehandlingar (#247). Ogiltig för en undermapp vars namn inte är små bokstäver, t.ex. `november`.
+    Undermappen `uppfoljning/` har uppföljningens dokument och är ingen budgetbehandling."""
+    ut = []
+    for katalog in sorted(p for p in rot.iterdir() if p.is_dir()):
+        if not re.fullmatch(r"\d{4}", katalog.name):
+            continue
+        ut.append((int(katalog.name), "", katalog))
+        for under in sorted(p for p in katalog.iterdir() if p.is_dir()):
+            if under.name == uppfoljning.DOKUMENTMAPP:
+                continue  # uppföljningens dokument (#83), ingen budgetbehandling
+            if not _MAPP.fullmatch(under.name):
+                raise Ogiltig(f"{katalog.name}/{under.name}: en budgetbehandling ska ha en mapp med små bokstäver, "
+                              "t.ex. november")
+            ut.append((int(katalog.name), under.name, under))
+    return ut
+
+
+def las_mapp(rot: Path, nyckeltal: dict | None = None) -> list[Forslag]:
+    """Förslagen i `rot/<budgetår>/` och i undermapparna för ytterligare budgetbehandlingar (#247), räknade mot
+    planförutsättningarna (`nyckeltal`, per budgetår eller per (budgetår, budgetbehandling), se `_nt`).
 
     Ogiltig med fil och fel när något inte stämmer."""
     nyckeltal = nyckeltal or {}
     forslag = []
-    for katalog in sorted(p for p in rot.iterdir() if p.is_dir()):
-        if not re.fullmatch(r"\d{4}", katalog.name):
-            continue
-        budgetar = int(katalog.name)
-        nt = nyckeltal.get(budgetar)
-        beskrivning = katalog / BESKRIVNING
-        besk = json.loads(beskrivning.read_text(encoding="utf-8")) if beskrivning.exists() else {}
-        poster = besk.get("forslag", {})
-        # En behandling för hela budgetåret gäller alla förslag som inte anger en egen.
-        gemensam = besk.get("behandling")
-        filer = sorted(p for p in katalog.iterdir() if p.suffix.lower() in FILTYPER)
-        for namn in set(poster) - {f.name for f in filer}:
-            raise Ogiltig(f"{katalog.name}/{BESKRIVNING}: filen {namn} finns inte")
-        for fil in filer:
-            m = _NYCKEL.fullmatch(fil.stem)
-            if not m:
-                raise Ogiltig(f"{katalog.name}/{fil.name}: filnamnet ska vara partiförkortningarna, t.ex. L+M.pdf")
-            post = poster.get(fil.name)
-            sidor = fil.suffix.lower() == ".pdf"
-            try:
-                if post is None:
-                    partier = m["partier"].split("+")
-                    forslag.append(Forslag(budgetar, fil.stem, fil.name, fil.read_bytes(), _partier(partier),
-                                           f"Budgetförslag {budgetar}", "tillagg" if m["variant"] else "budget", False,
-                                           uppgifter({"behandling": gemensam}, budgetar, sidor, nt),
-                                           f"Uppgifter saknas i {BESKRIVNING}."))
-                    continue
-                okanda = set(post) - {"partier", "titel", "typ", "antagen", "anmarkning", "skattesats", "resultat",
-                                      "ramar", "utgangslage", "behandling", "summering"}
-                if okanda:
-                    raise Ogiltig(f"Okända fält: {', '.join(sorted(okanda))}")
-                partier = post.get("partier") or m["partier"].split("+")
-                typ = post.get("typ", "tillagg" if m["variant"] else "budget")
-                if typ not in ("budget", "tillagg"):
-                    raise Ogiltig("typ ska vara budget eller tillagg")
-                forslag.append(Forslag(
-                    budgetar, fil.stem, fil.name, fil.read_bytes(), _partier(partier),
-                    str(post.get("titel") or f"Budgetförslag {budgetar}"), typ, bool(post.get("antagen", False)),
-                    uppgifter({"behandling": gemensam} | {k: post[k] for k in ("skattesats", "resultat", "ramar",
-                                                                              "behandling", "summering") if k in post},
-                              budgetar, sidor, nt),
-                    str(post.get("anmarkning") or ""),
-                ))
-            except Ogiltig as e:
-                raise Ogiltig(f"{katalog.name}/{fil.name}: {e}") from e
+    for budgetar, bb, katalog in undermappar(rot):
+        forslag += _las_katalog(katalog, budgetar, bb, _nt(nyckeltal, budgetar, bb))
+    return forslag
+
+
+def _las_katalog(katalog: Path, budgetar: int, bb: str, nt: dict | None) -> list[Forslag]:
+    """Förslagen i en budgetbehandlings mapp. Nyckeln får undermappen som prefix (`november/M+S`)."""
+    plats = f"{budgetar}/{bb}" if bb else str(budgetar)
+    prefix = f"{bb}/" if bb else ""
+    beskrivning = katalog / BESKRIVNING
+    besk = json.loads(beskrivning.read_text(encoding="utf-8")) if beskrivning.exists() else {}
+    poster = besk.get("forslag", {})
+    # En behandling för hela budgetbehandlingen gäller alla förslag som inte anger en egen.
+    gemensam = besk.get("behandling")
+    filer = sorted(p for p in katalog.iterdir() if p.is_file() and p.suffix.lower() in FILTYPER)
+    for namn in set(poster) - {f.name for f in filer}:
+        raise Ogiltig(f"{plats}/{BESKRIVNING}: filen {namn} finns inte")
+    forslag = []
+    for fil in filer:
+        m = _NYCKEL.fullmatch(fil.stem)
+        if not m:
+            raise Ogiltig(f"{plats}/{fil.name}: filnamnet ska vara partiförkortningarna, t.ex. L+M.pdf")
+        post = poster.get(fil.name)
+        sidor = fil.suffix.lower() == ".pdf"
+        nyckel = prefix + fil.stem
+        try:
+            if post is None:
+                partier = m["partier"].split("+")
+                forslag.append(Forslag(budgetar, nyckel, fil.name, fil.read_bytes(), _partier(partier),
+                                       f"Budgetförslag {budgetar}", "tillagg" if m["variant"] else "budget", False,
+                                       uppgifter({"behandling": gemensam}, budgetar, sidor, nt),
+                                       f"Uppgifter saknas i {BESKRIVNING}.", bb))
+                continue
+            okanda = set(post) - {"partier", "titel", "typ", "antagen", "anmarkning", "skattesats", "resultat",
+                                  "ramar", "utgangslage", "behandling", "summering"}
+            if okanda:
+                raise Ogiltig(f"Okända fält: {', '.join(sorted(okanda))}")
+            partier = post.get("partier") or m["partier"].split("+")
+            typ = post.get("typ", "tillagg" if m["variant"] else "budget")
+            if typ not in ("budget", "tillagg"):
+                raise Ogiltig("typ ska vara budget eller tillagg")
+            forslag.append(Forslag(
+                budgetar, nyckel, fil.name, fil.read_bytes(), _partier(partier),
+                str(post.get("titel") or f"Budgetförslag {budgetar}"), typ, bool(post.get("antagen", False)),
+                uppgifter({"behandling": gemensam} | {k: post[k] for k in ("skattesats", "resultat", "ramar",
+                                                                          "behandling", "summering") if k in post},
+                          budgetar, sidor, nt),
+                str(post.get("anmarkning") or ""), bb,
+            ))
+        except Ogiltig as e:
+            raise Ogiltig(f"{plats}/{fil.name}: {e}") from e
     return forslag
 
 
@@ -476,7 +528,7 @@ def las_in(conn: psycopg.Connection, forslag: list[Forslag], redaktor: str, nu: 
             antal["oforandrade"] += 1
             continue
         varden = {"b": f.budgetar, "n": f.nyckel, "p": f.partier, "t": f.titel, "typ": f.typ, "a": f.antagen,
-                  "fil": f.filnamn, "sha": f.inlast["sha256"], "o": f.innehall, "i": Jsonb(f.inlast),
+                  "fil": f.filnamn, "bb": f.budgetbehandling, "sha": f.inlast["sha256"], "o": f.innehall, "i": Jsonb(f.inlast),
                   "u": Jsonb(f.uppgifter), "anm": f.anmarkning, "r": [redaktor], "nu": nu, "e": ersatter,
                   "andring": pf.INLASNING if ersatter else None}
         if senaste and senaste["status"] in ("utkast", "granskad"):
@@ -492,9 +544,9 @@ def las_in(conn: psycopg.Connection, forslag: list[Forslag], redaktor: str, nu: 
         else:
             conn.execute(
                 """
-                INSERT INTO budgetforslag (budgetar, nyckel, partier, titel, typ, antagen, filnamn, sha256, original, inlast,
-                  uppgifter, anmarkning, status, redaktorer, skapad, andrad, ersatter_id, andring)
-                VALUES (%(b)s, %(n)s, %(p)s, %(t)s, %(typ)s, %(a)s, %(fil)s, %(sha)s, %(o)s, %(i)s, %(u)s, %(anm)s,
+                INSERT INTO budgetforslag (budgetar, budgetbehandling, nyckel, partier, titel, typ, antagen, filnamn, sha256,
+                  original, inlast, uppgifter, anmarkning, status, redaktorer, skapad, andrad, ersatter_id, andring)
+                VALUES (%(b)s, %(bb)s, %(n)s, %(p)s, %(t)s, %(typ)s, %(a)s, %(fil)s, %(sha)s, %(o)s, %(i)s, %(u)s, %(anm)s,
                   'utkast', %(r)s, %(nu)s, %(nu)s, %(e)s, %(andring)s)
                 """, varden,
             )
@@ -503,7 +555,7 @@ def las_in(conn: psycopg.Connection, forslag: list[Forslag], redaktor: str, nu: 
     return antal
 
 
-def for_over(conn: psycopg.Connection, nyckeltal: dict[int, dict], redaktor: str, nu: datetime) -> dict:
+def for_over(conn: psycopg.Connection, nyckeltal: dict, redaktor: str, nu: datetime) -> dict:
     """För över förslag i formatet före #58 till budgetmodellen för budgetåret.
 
     Planåren tas bort, ett resultat i mnkr räknas om till procent och en skattesats i procent till en
@@ -512,13 +564,14 @@ def for_over(conn: psycopg.Connection, nyckeltal: dict[int, dict], redaktor: str
     och ett ersatt eller återkallat ändras där det står och behåller sin status. Committar inte."""
     antal = {"utkast": 0, "nya_utkast": 0, "ersatta": 0}
     rader = conn.execute(
-        "SELECT id, budgetar, nyckel, filnamn, status, uppgifter, inlast, redaktorer FROM budgetforslag ORDER BY id"
+        "SELECT id, budgetar, budgetbehandling, nyckel, filnamn, status, uppgifter, inlast, redaktorer FROM budgetforslag "
+        "ORDER BY id"
     ).fetchall()
     oppna = {(r["budgetar"], r["nyckel"]) for r in rader if r["status"] in ("utkast", "granskad")}
     for r in rader:
         if not tidigare_format(r["uppgifter"]):
             continue
-        nt, sidor = nyckeltal.get(r["budgetar"]), r["filnamn"].lower().endswith(".pdf")
+        nt, sidor = _nt(nyckeltal, r["budgetar"], r["budgetbehandling"]), r["filnamn"].lower().endswith(".pdf")
         try:
             ny = uppgifter(r["uppgifter"], r["budgetar"], sidor, nt)
             inlast = {**r["inlast"], "uppgifter": uppgifter(r["inlast"]["uppgifter"], r["budgetar"], sidor, nt)}
@@ -529,9 +582,9 @@ def for_over(conn: psycopg.Connection, nyckeltal: dict[int, dict], redaktor: str
                 continue  # det öppna utkastet förs över och ersätter det publicerade
             conn.execute(
                 """
-                INSERT INTO budgetforslag (budgetar, nyckel, partier, titel, typ, antagen, filnamn, sha256, original, inlast,
-                  uppgifter, anmarkning, status, redaktorer, skapad, andrad)
-                SELECT budgetar, nyckel, partier, titel, typ, antagen, filnamn, sha256, original, %s, %s, anmarkning,
+                INSERT INTO budgetforslag (budgetar, budgetbehandling, nyckel, partier, titel, typ, antagen, filnamn, sha256,
+                  original, inlast, uppgifter, anmarkning, status, redaktorer, skapad, andrad)
+                SELECT budgetar, budgetbehandling, nyckel, partier, titel, typ, antagen, filnamn, sha256, original, %s, %s, anmarkning,
                   'utkast', %s, %s, %s FROM budgetforslag WHERE id = %s
                 """, (Jsonb(inlast), Jsonb(ny), [redaktor], nu, nu, r["id"]),
             )
@@ -609,17 +662,17 @@ def _summering(u: dict) -> list[dict] | None:
 
 # Redigering och publicering
 
-_KOLUMNER = ("id, budgetar, nyckel, partier, titel, typ, antagen, filnamn, sha256, uppgifter, anmarkning, status, "
+_KOLUMNER = ("id, budgetar, budgetbehandling, nyckel, partier, titel, typ, antagen, filnamn, sha256, uppgifter, anmarkning, status, "
              "redaktorer, skapad, andrad, granskad_av, granskad, publicerad_av, publicerad, inlast, aterkallad_av, aterkallad, "
              "aterkallelse, ersatter_id, andring")
 
 
-def _ut(conn: psycopg.Connection, r: dict, nyckeltal: dict[int, dict], redaktion: bool = False) -> dict:
-    ut = {k: r[k] for k in ("id", "budgetar", "nyckel", "partier", "titel", "typ", "antagen", "filnamn", "anmarkning",
+def _ut(conn: psycopg.Connection, r: dict, nyckeltal: dict, redaktion: bool = False) -> dict:
+    ut = {k: r[k] for k in ("id", "budgetar", "budgetbehandling", "nyckel", "partier", "titel", "typ", "antagen", "filnamn", "anmarkning",
                             "status", "uppgifter")}
     ut["original"] = f"/api/budgetforslag/{r['id']}/original"
     ut["publicerad"] = r["publicerad"].isoformat() if r["publicerad"] else None
-    nt = nyckeltal.get(r["budgetar"])
+    nt = _nt(nyckeltal, r["budgetar"], r["budgetbehandling"])
     ut["berakning"] = None if tidigare_format(r["uppgifter"]) else berakning(r["uppgifter"], nt)
     ut["behandling"] = koppling(conn, r["uppgifter"].get("behandling"), r["partier"])
     ut["summering"] = _summering(r["uppgifter"])
@@ -634,8 +687,9 @@ def _ut(conn: psycopg.Connection, r: dict, nyckeltal: dict[int, dict], redaktion
     return ut
 
 
-def _nyckeltal(conn: psycopg.Connection, publicerade: bool) -> dict[int, dict]:
-    return {ar: pf.nyckeltal(u) for ar, u in pf.aktuella(conn, publicerade).items()}
+def _nyckeltal(conn: psycopg.Connection, publicerade: bool) -> dict[tuple[int, str], dict]:
+    """Nyckeltalen per (budgetår, budgetbehandling) som har egna planförutsättningar (se `_nt`)."""
+    return {k: pf.nyckeltal(u) for k, u in pf.per_budgetbehandling(conn, publicerade).items()}
 
 
 def _hamta(conn: psycopg.Connection, forslag_id: int) -> dict:
@@ -648,7 +702,7 @@ def _hamta(conn: psycopg.Connection, forslag_id: int) -> dict:
 def lista(conn: psycopg.Connection, status: str | None = None) -> list[dict]:
     rader = conn.execute(
         f"SELECT {_KOLUMNER} FROM budgetforslag WHERE (%(s)s::text IS NULL OR status = %(s)s) "
-        "ORDER BY budgetar DESC, antagen DESC, nyckel, id DESC", {"s": status},
+        "ORDER BY budgetar DESC, budgetbehandling, antagen DESC, nyckel, id DESC", {"s": status},
     ).fetchall()
     nt = _nyckeltal(conn, publicerade=False)
     return [_ut(conn, r, nt, redaktion=True) for r in rader]
@@ -666,7 +720,7 @@ def andra(conn: psycopg.Connection, forslag_id: int, data: dict, redaktor: str, 
     okanda = set(data) - {"uppgifter", "partier", "titel", "antagen", "anmarkning"}
     if okanda:
         raise Ogiltig(f"Okända fält: {', '.join(sorted(okanda))}")
-    nt = _nyckeltal(conn, publicerade=False).get(r["budgetar"])
+    nt = _nt(_nyckeltal(conn, publicerade=False), r["budgetar"], r["budgetbehandling"])
     nytt = {
         "uppgifter": uppgifter(data["uppgifter"], r["budgetar"], r["filnamn"].lower().endswith(".pdf"), nt)
         if "uppgifter" in data else r["uppgifter"],
@@ -743,9 +797,9 @@ def ny_version(conn: psycopg.Connection, forslag_id: int, data: dict, redaktor: 
         raise Konflikt("Det finns en senare version av förslaget. Skapa den nya versionen från den")
     ny = conn.execute(
         """
-        INSERT INTO budgetforslag (budgetar, nyckel, partier, titel, typ, antagen, filnamn, sha256, original, inlast,
-          uppgifter, anmarkning, status, redaktorer, skapad, andrad, ersatter_id, andring)
-        SELECT budgetar, nyckel, partier, titel, typ, antagen, filnamn, sha256, original, inlast, uppgifter, anmarkning,
+        INSERT INTO budgetforslag (budgetar, budgetbehandling, nyckel, partier, titel, typ, antagen, filnamn, sha256,
+          original, inlast, uppgifter, anmarkning, status, redaktorer, skapad, andrad, ersatter_id, andring)
+        SELECT budgetar, budgetbehandling, nyckel, partier, titel, typ, antagen, filnamn, sha256, original, inlast, uppgifter, anmarkning,
           'utkast', %s, %s, %s, id, %s FROM budgetforslag WHERE id = %s
         RETURNING id
         """, ([redaktor], nu, nu, mot, forslag_id),
@@ -791,10 +845,11 @@ def kassera(conn: psycopg.Connection, forslag_id: int, data: dict, utgivare: str
 
 def original(conn: psycopg.Connection, forslag_id: int, redaktion: bool) -> tuple[bytes, str, str]:
     """(innehåll, mediatyp, filnamn). Ett opublicerat förslag visas bara för redaktionen."""
-    r = conn.execute("SELECT original, filnamn, status, budgetar FROM budgetforslag WHERE id = %s", (forslag_id,)).fetchone()
+    r = conn.execute("SELECT original, filnamn, status, budgetar, budgetbehandling FROM budgetforslag WHERE id = %s",
+                     (forslag_id,)).fetchone()
     if r is None or (r["status"] != "publicerad" and not redaktion and not pf.tidigare_visas(conn, "budgetforslag", forslag_id)):
         raise LookupError(f"Budgetförslaget {forslag_id} finns inte")
-    return bytes(r["original"]), FILTYPER[Path(r["filnamn"]).suffix.lower()], f"{r['budgetar']}-{r['filnamn']}"
+    return bytes(r["original"]), FILTYPER[Path(r["filnamn"]).suffix.lower()], "-".join(str(x) for x in (r["budgetar"], r["budgetbehandling"], r["filnamn"]) if x)
 
 
 # Jämförelse
@@ -815,33 +870,161 @@ def budgetar(conn: psycopg.Connection) -> list[dict]:
     ).fetchall()
 
 
-def aterkallade(conn: psycopg.Connection, ar: int) -> list[dict]:
-    """De återkallade förslagen för budgetåret som inte har fått en rättad publicerad version, i jämförelsens ordning."""
+def aterkallade(conn: psycopg.Connection, ar: int, budgetbehandling: str = "") -> list[dict]:
+    """De återkallade förslagen i budgetbehandlingen som inte har fått en rättad publicerad version, i jämförelsens
+    ordning."""
     return conn.execute(
         """
         SELECT * FROM (
           SELECT DISTINCT ON (a.nyckel) a.nyckel, a.partier, a.titel, a.typ, a.antagen FROM budgetforslag a
-          WHERE a.budgetar = %(ar)s AND a.status = 'aterkallad' AND a.publicerad IS NOT NULL AND NOT EXISTS (
+          WHERE a.budgetar = %(ar)s AND a.budgetbehandling = %(bb)s AND a.status = 'aterkallad'
+            AND a.publicerad IS NOT NULL AND NOT EXISTS (
             SELECT 1 FROM budgetforslag p WHERE p.budgetar = a.budgetar AND p.nyckel = a.nyckel AND p.status = 'publicerad')
           ORDER BY a.nyckel, a.aterkallad DESC
         ) x ORDER BY antagen DESC, typ, nyckel
-        """, {"ar": ar},
+        """, {"ar": ar, "bb": budgetbehandling},
     ).fetchall()
 
 
-def jamforelse(conn: psycopg.Connection, ar: int) -> dict:
-    """De publicerade förslagen för budgetåret bredvid varandra, mot planförutsättningarna och den antagna budgeten.
+_MANADER = ("januari", "februari", "mars", "april", "maj", "juni", "juli", "augusti", "september", "oktober",
+            "november", "december")
+
+
+def _kf_datum(rader: list[dict]) -> str | None:
+    """Fullmäktiges datum för en budgetbehandling: årsplanens behandling, annars det datum som flest av förslagen
+    hänvisar till (det tidigaste vid lika). None om inget förslag hänvisar till en behandling i KF."""
+    def datum(r: dict) -> str | None:
+        b = r["uppgifter"].get("behandling") if isinstance(r["uppgifter"], dict) else None
+        return b["datum"] if b and b.get("organ", "KF") == "KF" else None
+
+    arsplan = next((datum(r) for r in rader if r["antagen"] and r["typ"] == "budget" and datum(r)), None)
+    if arsplan:
+        return arsplan
+    alla = [d for r in rader if (d := datum(r))]
+    return min(set(alla), key=lambda d: (-alla.count(d), d)) if alla else None
+
+
+def _namn(bb: str, datum: str | None, ar: int) -> str:
+    """Budgetbehandlingens namn i valet: fullmäktiges månad och år ("Juni 2026"), annars undermappens namn
+    ("November"), och för årsmappen utan datum "Budgetår 2027"."""
+    if datum:
+        return f"{_MANADER[int(datum[5:7]) - 1].capitalize()} {datum[:4]}"
+    return bb.capitalize() if bb else f"Budgetår {ar}"
+
+
+def budgetbehandlingar(conn: psycopg.Connection, ar: int) -> list[dict]:
+    """Budgetårets budgetbehandlingar (#247) med publicerade eller återkallade förslag, i ordning: årsmappen först och
+    sedan undermapparna efter fullmäktiges datum (utan datum sist). Varje budgetbehandling har sin årsplan (den antagna
+    budgeten, eller None) och om den är den gällande: årsplanen i den senaste budgetbehandlingen som har en."""
+    rader = conn.execute(
+        f"SELECT id, budgetbehandling, nyckel, partier, titel, typ, antagen, uppgifter, status FROM budgetforslag "
+        f"WHERE budgetar = %s AND (status = 'publicerad' OR {kassering.aterkallad()}) ORDER BY id", (ar,),
+    ).fetchall()
+    ut = []
+    for bb in dict.fromkeys(r["budgetbehandling"] for r in rader):
+        publ = [r for r in rader if r["budgetbehandling"] == bb and r["status"] == "publicerad"]
+        datum = _kf_datum(publ)
+        a = next((r for r in publ if r["antagen"] and r["typ"] == "budget"), None)
+        arsplan = None
+        if a:
+            b = a["uppgifter"].get("behandling")
+            arsplan = {"id": a["id"], "nyckel": a["nyckel"], "titel": a["titel"], "partier": a["partier"],
+                       "behandling": {k: b[k] for k in ("organ", "datum", "paragraf")} if b else None}
+        ut.append({"budgetbehandling": bb, "namn": _namn(bb, datum, ar), "datum": datum, "forslag": len(publ),
+                   "arsplan": arsplan, "gallande": False})
+    ut.sort(key=lambda x: (x["budgetbehandling"] != "", x["datum"] or "9999-99-99", x["budgetbehandling"]))
+    if gallande := next((x for x in reversed(ut) if x["arsplan"]), None):
+        gallande["gallande"] = True
+    return ut
+
+
+def _planforutsattningar(conn: psycopg.Connection, ar: int, bb: str) -> tuple[dict | None, str]:
+    """De publicerade planförutsättningarna för budgetbehandlingen och vilken budgetbehandling de hör till: egna om
+    den har några (också opublicerade eller återkallade), annars budgetårets."""
+    egna = bb and conn.execute(
+        f"SELECT 1 FROM planforutsattningar WHERE budgetar = %s AND budgetbehandling = %s "
+        f"AND (status IN ('utkast', 'granskad', 'publicerad', 'ersatt') OR {kassering.aterkallad()})", (ar, bb),
+    ).fetchone()
+    fran = bb if egna else ""
+    return pf.publicerad(conn, ar, fran), fran
+
+
+def _arsplanens_siffror(f: dict) -> dict:
+    b = f["berakning"] or {}
+    res = b.get("resultat") or {}
+    return {"ramar": {x["organ"]: x["mnkr"] for x in f["uppgifter"]["ramar"]},
+            "skattesats": (b.get("skattesats") or {}).get("procent"),
+            "resultat": res.get("mnkr"), "resultat_procent": res.get("procent")}
+
+
+def andringar_mot_tidigare(tidigare: dict, gallande: dict) -> dict:
+    """Ändringar mot tidigare årsplan (#247): ram per nämnd, skattesats och resultat, tidigare → gällande med
+    skillnaden. Allt räknas ur de lagrade uppgifterna. En nämnd som en av årsplanerna inte anger har ingen skillnad."""
+    t, g = _arsplanens_siffror(tidigare), _arsplanens_siffror(gallande)
+
+    def diff(a: float | None, b: float | None, decimaler: int = 1) -> float | None:
+        return round(b - a, decimaler) if a is not None and b is not None else None
+
+    organ = list(dict.fromkeys([*t["ramar"], *g["ramar"]]))
+    return {
+        "tidigare": {k: tidigare[k] for k in ("id", "nyckel", "titel", "partier", "budgetbehandling")},
+        "gallande": {k: gallande[k] for k in ("id", "nyckel", "titel", "partier", "budgetbehandling")},
+        "ramar": [{"organ": o, "tidigare": t["ramar"].get(o), "gallande": g["ramar"].get(o),
+                   "differens": diff(t["ramar"].get(o), g["ramar"].get(o))} for o in organ],
+        "skattesats": {"tidigare": t["skattesats"], "gallande": g["skattesats"],
+                       "differens_ore": round(d * 100) if (d := diff(t["skattesats"], g["skattesats"], 2)) is not None
+                       else None},
+        "resultat": {"tidigare": t["resultat"], "gallande": g["resultat"], "differens": diff(t["resultat"], g["resultat"]),
+                     "tidigare_procent": t["resultat_procent"], "gallande_procent": g["resultat_procent"]},
+    }
+
+
+def _publicerat_forslag(conn: psycopg.Connection, ar: int, forslag_id: int) -> dict:
+    """Ett publicerat förslag räknat mot sin budgetbehandlings publicerade planförutsättningar."""
+    r = _hamta(conn, forslag_id)
+    plan, _ = _planforutsattningar(conn, ar, r["budgetbehandling"])
+    return _ut(conn, r, {(ar, r["budgetbehandling"]): pf.nyckeltal(plan)} if plan else {})
+
+
+def jamforelse(conn: psycopg.Connection, ar: int, budgetbehandling: str | None = None) -> dict:
+    """De publicerade förslagen i en budgetbehandling bredvid varandra, mot planförutsättningarna och budgetbehandlingens
+    årsplan (den antagna budgeten). Utan `budgetbehandling` visas den med den gällande årsplanen, annars den senaste.
+    LookupError om budgetbehandlingen inte finns för budgetåret.
 
     Förändringarna och det beräknade resultatet räknas bara mot publicerade planförutsättningar.
-    Skillnaden mot den antagna budgeten räknas per nämnd, för resultatet i mnkr och för skattesatsen i öre."""
+    Skillnaden mot den antagna budgeten räknas per nämnd, för resultatet i mnkr och för skattesatsen i öre.
+    En årsplan som har ersatts av en senare antagen årsplan har `ersattes_av`, och en budgetbehandling vars årsplan
+    ersatte en tidigare har `andringar` mot den (#247)."""
+    bbs = budgetbehandlingar(conn, ar)
+    if budgetbehandling is None:
+        vald = next((x for x in bbs if x["gallande"]), bbs[-1] if bbs else None)
+        bb = vald["budgetbehandling"] if vald else ""
+    elif budgetbehandling in {x["budgetbehandling"] for x in bbs} or (not bbs and budgetbehandling == ""):
+        bb = budgetbehandling
+    else:
+        raise LookupError(f"Budgetbehandlingen {budgetbehandling or 'för årsmappen'} finns inte för {ar}")
     rader = conn.execute(
-        f"SELECT {_KOLUMNER} FROM budgetforslag WHERE status = 'publicerad' AND budgetar = %s "
-        "ORDER BY antagen DESC, typ, nyckel", (ar,),
+        f"SELECT {_KOLUMNER} FROM budgetforslag WHERE status = 'publicerad' AND budgetar = %s AND budgetbehandling = %s "
+        "ORDER BY antagen DESC, typ, nyckel", (ar, bb),
     ).fetchall()
-    plan = pf.publicerad(conn, ar)
+    plan, plan_fran = _planforutsattningar(conn, ar, bb)
     nt = {ar: pf.nyckeltal(plan)} if plan else {}
     forslag = [_ut(conn, r, nt) for r in rader]
     antagen = next((f for f in forslag if f["antagen"] and f["typ"] == "budget"), None)
+    # Årsplanerna i budgetbehandlingarnas ordning: den före och den efter den här.
+    med_arsplan = [x for x in bbs if x["arsplan"]]
+    plats = next((i for i, x in enumerate(med_arsplan) if x["budgetbehandling"] == bb), None)
+    for f in forslag:
+        f["ersattes_av"] = None
+    andringar = None
+    if antagen is not None and plats is not None:
+        if plats + 1 < len(med_arsplan):
+            senare = med_arsplan[plats + 1]
+            antagen["ersattes_av"] = {**senare["arsplan"], "budgetbehandling": senare["budgetbehandling"],
+                                      "namn": senare["namn"]}
+        if plats > 0:
+            tidigare = _publicerat_forslag(conn, ar, med_arsplan[plats - 1]["arsplan"]["id"])
+            andringar = andringar_mot_tidigare(tidigare, antagen)
     # Nämnderna i planförutsättningarnas ordning, sedan i den ordning de står i förslagen.
     organ = list(dict.fromkeys([*(nt[ar]["ramar"] if nt else []), *(x["organ"] for f in forslag for x in f["uppgifter"]["ramar"])]))
     for f in forslag:
@@ -859,10 +1042,13 @@ def jamforelse(conn: psycopg.Connection, ar: int) -> dict:
     # Planförutsättningarnas skatteintäkter och generella bidrag och utjämning mot SKR:s prognoser (#62).
     skr = skatteunderlag.jamforelse(conn, ar, round(nt[ar]["skatteintakter"] + nt[ar]["bidrag"], 3) if nt else None)
     # Det som är återkallat för rättning visas som en notis, utan uppgifter ur den återkallade versionen (#76).
-    aterkallat = {"planforutsattningar": plan is None and pf.aterkallad(conn, ar),
-                  "forslag": [{k: x[k] for k in ("nyckel", "partier", "titel", "typ")} for x in aterkallade(conn, ar)]}
-    return {"budgetar": ar, "organ": organ, "antagen": antagen["id"] if antagen else None,
-            "planforutsattningar": plan, "mall": [{"id": f, "fraga": fraga} for f, fraga in MALL],
+    aterkallat = {"planforutsattningar": plan is None and pf.aterkallad(conn, ar, plan_fran),
+                  "forslag": [{k: x[k] for k in ("nyckel", "partier", "titel", "typ")} for x in aterkallade(conn, ar, bb)]}
+    return {"budgetar": ar, "budgetbehandling": bb, "budgetbehandlingar": bbs, "organ": organ,
+            "antagen": antagen["id"] if antagen else None, "planforutsattningar": plan,
+            # Sant när en ytterligare budgetbehandling använder budgetårets planförutsättningar (#247).
+            "arvda_planforutsattningar": bool(bb) and plan_fran == "",
+            "andringar": andringar, "mall": [{"id": f, "fraga": fraga} for f, fraga in MALL],
             "forslag": forslag, "skr": skr, "aterkallat": aterkallat}
 
 
@@ -894,8 +1080,16 @@ def main(argv: list[str] | None = None) -> None:
             try:
                 fil = rot / pf.FILNAMN
                 planer = pf.las_excel(fil) if fil.exists() else []
+                # En budgetbehandling i en undermapp kan ha egna planförutsättningar för budgetåret (#247).
+                for budgetar_, bb, katalog in undermappar(rot):
+                    if bb and (katalog / pf.FILNAMN).exists():
+                        try:
+                            planer += pf.las_excel(katalog / pf.FILNAMN, budgetar_, bb)
+                        except Ogiltig as e:
+                            raise Ogiltig(f"{budgetar_}/{bb}/{e}") from e
                 # Förslagen räknas mot de planförutsättningar som läses in nu, annars de senaste i databasen.
-                nyckeltal = _nyckeltal(conn, publicerade=False) | {x.budgetar: pf.nyckeltal(x.uppgifter) for x in planer}
+                nyckeltal = _nyckeltal(conn, publicerade=False) | {
+                    (x.budgetar, x.budgetbehandling): pf.nyckeltal(x.uppgifter) for x in planer}
                 forslag = las_mapp(rot, nyckeltal)
                 uppf = uppfoljning.las_mapp(rot)
                 antal_pf = pf.las_in(conn, planer, redaktor, nu)
