@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 from test_protokoll import kf, kor
 
 from app import ocr
-from app.protokolltolkning import Rost, Votering, tolka
+from app.protokolltolkning import Rost, Votering, _utfall, tolka
 
 
 @pytest.fixture
@@ -289,6 +289,35 @@ def test_namndernas_listor():
     assert antal(v[33][0]) == (7, 4, 0, 0)
     abdi = roster_for(v[33][0], "Naima Jamal Abdi")
     assert (abdi.parti, abdi.rost, abdi.ersatt, abdi.ersatt_parti) == ("MP", "ja", "Mattias Sjölander", "MP")
+
+
+def test_antal_skrivna_med_ord():
+    # #228: Skolnämnden 2025-05-09 § 45, "Med tre ja-röster mot sju nej-röster". Texten nämner inte den som
+    # avstod, men listan gör det.
+    v, avvikelser = voteringar("skol-2025-05-09-urval.pdf")
+    assert avvikelser == []
+    [x] = v[45]
+    assert (x.ja, x.nej, x.avstar) == (3, 7, None)
+    assert antal(x) == (3, 7, 1, 0)
+
+
+@pytest.mark.parametrize(("text", "vantat"), [
+    # KF 2024-06-17, KS 2025-05-06, SAM 2025-03-27 och KF 2024-03-25.
+    ("Med 27 ja-röster mot 12 nej-röster samt två avstår och två tomma stolar finner ordföranden att …", (27, 12, 2)),
+    ("Med 9 ja-röster mot 5 nej-röster och en avstår finner ordföranden att …", (9, 5, 1)),
+    ("Med 6 stycken ja-röster mot 4 stycken nej-röster och ett avstående finner ordförande att …", (6, 4, 1)),
+    ("… mot 6 röster för Vänsterpartiets förslag, 10 blanka, 1 ogiltig röst, en som avstår och …", (None, None, 1)),
+    ("Med tjugoett ja-röster mot arton nej-röster finner ordföranden att …", (21, 18, None)),
+    ("Fjorton röstar ja och sju röstar nej.", (14, 7, None)),
+    # Siffrorna går före orden.
+    ("Med 21 ja-röster mot 18 nej-röster, alltså tre fler ja-röster, finner …", (21, 18, None)),
+    # Inget räkneord före en röst: ingen siffra gissas.
+    ("… yrkar att frågan ska kunna besvaras med ett ja eller nej. Ett avstånd på 50 meter och en avstyckning.",
+     (None, None, None)),
+])
+def test_rakneord_i_utfallet(text, vantat):
+    v = _utfall(text)
+    assert (v.ja, v.nej, v.avstar) == vantat
 
 
 def test_votering_utan_lasbar_lista_blir_en_avvikelse():
