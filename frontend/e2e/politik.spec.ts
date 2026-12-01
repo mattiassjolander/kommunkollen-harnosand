@@ -208,5 +208,27 @@ test('ett sammanträde ur ett paragrafprotokoll säger det', async ({ page }) =>
   })
   await page.goto('/politik?organ=KF')
   await page.locator('[data-testid="sammantrade"][data-datum="2026-03-23"]').getByRole('rowheader').getByRole('link').click()
-  await expect(page.getByTestId('paragrafprotokoll')).toContainText('ersätts när hela protokollet publiceras')
+  await expect(page.getByTestId('paragrafprotokoll')).toContainText('När hela protokollet publiceras blir det sammanträdets källa')
+})
+
+test('ett sammanträde med protokollet och ett paragrafprotokoll länkar till båda och visar paragrafen ur det', async ({
+  page,
+}) => {
+  // Samhällsnämnden 2026-10-29 (#229): protokollet har inte § 145, som bara finns i paragrafprotokollet (direktjustering).
+  // Samma fall som 2026-11-26 och § 155 på servern.
+  await page.goto('/politik?organ=SAM')
+  await page.locator('[data-testid="sammantrade"][data-datum="2026-10-29"]').getByRole('rowheader').getByRole('link').click()
+  const dokument = page.getByTestId('dokument').getByTestId('dokumentlank')
+  await expect(dokument).toHaveText(['Protokoll', 'Paragrafprotokoll § 145'])
+  await expect(dokument.nth(1)).toHaveAttribute('href', /direktjustering\.pdf$/)
+  await expect(page.getByTestId('paragrafprotokoll')).toHaveCount(0)
+
+  const p145 = page.locator('[data-testid="behandling"][data-paragraf="145"]')
+  await expect(p145.getByTestId('behandlingens-dokument')).toHaveText('Källa: Paragrafprotokoll § 145')
+  await expect(page.locator('[data-testid="behandling"][data-paragraf="144"]').getByTestId('behandlingens-dokument')).toHaveCount(0)
+
+  await p145.getByRole('link').first().click()
+  await expect(page).toHaveURL(/\/paragraf\/145$/)
+  await expect(page.getByTestId('kallrad').getByTestId('original')).toContainText('§ 145 direktjustering')
+  await expect(page.getByTestId('ur-paragrafprotokoll')).toContainText('finns bara i paragrafprotokollet')
 })

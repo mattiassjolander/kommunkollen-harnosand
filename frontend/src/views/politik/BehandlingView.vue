@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, ref, watch, type Ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import {
   BEHANDLINGSTYPER, EjInloggad, hamtaBehandling, Saknas, type Behandling, type Jag, type Votering } from '../../api'
 import { tidsintervall, namnOchParti, rosttext, sammantradesdatum } from '../../format'
@@ -15,6 +15,7 @@ import Tolkningsmarkering from '../../components/Tolkningsmarkering.vue'
 import Markningar from '../../components/Markningar.vue'
 
 const route = useRoute()
+const router = useRouter()
 const utloggad = inject<() => void>('utloggad', () => {})
 const jag = inject<Ref<Jag | null>>('jag', ref(null))
 const arRedaktor = computed(() => jag.value?.roller.includes('redaktor') ?? false)
@@ -28,6 +29,14 @@ async function ladda() {
   fel.value = null
   try {
     b.value = await hamtaBehandling(String(route.params.id), String(route.params.paragraf))
+    // Ett sammanslaget sammanträde (#229): adressen byts till det sammanträde det slogs ihop med.
+    if (b.value.sammantrade.id !== Number(route.params.id)) {
+      router.replace({
+        path: `/politik/sammantraden/${b.value.sammantrade.id}/paragraf/${route.params.paragraf}`,
+        query: route.query,
+        hash: route.hash,
+      })
+    }
   } catch (e) {
     if (e instanceof EjInloggad) return utloggad()
     fel.value = e instanceof Saknas ? 'Paragrafen finns inte i sammanträdet.' : e instanceof Error ? e.message : String(e)
@@ -103,7 +112,7 @@ const voteringsrubrik = (v: Votering, antal: number) => (antal > 1 ? `Votering $
       </p>
       <p v-if="b.markningar.length" class="markningsrad"><Markningar :markningar="b.markningar" /></p>
       <p class="markering"><Tolkningsmarkering :ocr="b.sammantrade.ocr" :granskad="b.sammantrade.granskad" /></p>
-      <Protokollkalla :protokoll="b.sammantrade.protokoll" :paragraf="b.paragraf" />
+      <Protokollkalla :protokoll="b.kalla ?? b.sammantrade.protokoll" :paragraf="b.paragraf" />
     </header>
 
     <section v-if="b.paragraftext" class="kort" aria-labelledby="paragraftext-rubrik">

@@ -45,7 +45,7 @@ Den justerade dokumentationen av ett helt sammanträde: närvaro, behandlingar, 
 _Avoid_: Helprotokoll, mötesanteckningar
 
 **Paragrafprotokoll**:
-Ett protokoll för en eller några enstaka behandlingar, som justeras eller lämnas ut före protokollet för hela sammanträdet (direktjustering, protokollsutdrag). Det gäller bara tills protokollet finns.
+Ett protokoll för en eller några enstaka behandlingar, som justeras eller lämnas ut före protokollet för hela sammanträdet (direktjustering, protokollsutdrag). Det gäller tills protokollet finns, men behandlingar som protokollet inte tar med hämtas fortsatt ur paragrafprotokollet.
 _Avoid_: Utdrag (som begrepp)
 
 **Ledamot**:

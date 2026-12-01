@@ -36,6 +36,7 @@ def main(argv: list[str] | None = None) -> None:
             conn.rollback()
             print(f"Provkörning: {antal['sammantraden']} sammanträden skulle tolkas om. Inget sparades.")
             print(f"{antal['nu_tolkade']} skulle kunna tolkas, {antal['nu_ej_tolkade']} skulle inte längre kunna tolkas.")
+            print(f"{antal['sammanslagna']} sammanträden skulle slås ihop med ett annat (#229).")
             _skriv(plan, nya)
             return
         kallelsepunkter.komplettera(conn)
@@ -47,6 +48,7 @@ def main(argv: list[str] | None = None) -> None:
         f"{antal['sammantraden']} sammanträden tolkades om: {antal['nu_tolkade']} kunde nu tolkas, "
         f"{antal['nu_ej_tolkade']} kunde inte längre tolkas."
     )
+    print(f"{antal['sammanslagna']} sammanträden slogs ihop med ett annat, och deras adresser leder dit (#229).")
     _skriv(plan, nya)
     print(f"{arenden['arenden']} ärenden, varav {arenden['kopplade']} med flera behandlingar.")
     print(f"Sökindexet: {sok['nya']} nya, {sok['andrade']} ändrade och {sok['borttagna']} borttagna enheter.")

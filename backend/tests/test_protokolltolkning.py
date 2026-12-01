@@ -37,12 +37,21 @@ def test_kallelse_fore_och_protokollsutdrag_efter_protokollet_tolkas_inte():
     assert "Samma paragraf förekommer flera gånger" not in t.avvikelser
 
 
+def test_paragrafnummer_som_loptexten_delar():
+    # Löptexten har "§ 15 5", layouttexten "§ 155" på en egen rad (#229).
+    t = tolkning("sam-2026-11-26-par-155.pdf")
+    assert t.avvikelser == []
+    assert [b.paragraf for b in t.behandlingar] == [155]
+    assert t.behandlingar[0].rubrik == "Tilldelningsbeslut Upphandling Livsmedel – Mejeriprodukter"
+
+
 def test_ofullstandig_pdf_sags_i_avvikelserna():
     # Kommunens fil har bara första sidan av protokollets 58.
     t = tolkning("sam-2022-06-16-forsta-sidan.pdf")
     assert str(t.datum) == "2022-06-16"
     assert "Inga behandlingar hittades" in t.avvikelser
     assert "PDF:en har 1 av protokollets 58 sidor" in t.avvikelser
+    assert t.delvis == (1, 58)
 
 
 def test_omtolkning_av_lagrade_protokoll_behaller_sammantradenas_id(database_url, google):

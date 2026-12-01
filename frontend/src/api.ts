@@ -444,7 +444,7 @@ export interface Protokollkalla {
   /** Plattformens egen kopia. */
   kopia: string
   filnamn: string
-  /** 'paragrafprotokoll' gäller bara tills hela protokollet publiceras. */
+  /** Ett 'paragrafprotokoll' är huvudkälla tills hela protokollet publiceras (#229). */
   typ: 'protokoll' | 'paragrafprotokoll'
   version: number
   sha256: string
@@ -452,6 +452,17 @@ export interface Protokollkalla {
   hamtad: string
   tolkad: string
   datakalla: { id: string; titel: string }
+}
+
+/**
+ * Ett av sammanträdets dokument (#229): protokollet, ett paragrafprotokoll eller en del av protokollet.
+ * `text` är länktexten: "Protokoll", "Paragrafprotokoll § 155" eller "Protokoll, sida 1 av 58".
+ */
+export interface Sammantradesdokument extends Protokollkalla {
+  text: string
+  roll: 'protokoll' | 'paragrafprotokoll' | 'del'
+  /** Sammanträdets huvudkälla, som uppgifterna tolkas ur. */
+  huvudkalla: boolean
 }
 
 /** En avvikelse vid tolkningen (#121). Kallelsens avvikelser länkar till kallelsen. */
@@ -650,6 +661,8 @@ export interface Behandlingsrad {
   rattelser?: Rattelser
   /** Votering, reservation, oenighet m.fl. (#162), med publicerade rättelser pålagda. */
   markningar: Markning[]
+  /** Satt när behandlingen bara finns i ett paragrafprotokoll, inte i protokollet (#229). */
+  dokument?: { dokument_id: number; text: string }
 }
 
 export type Behandlingstyp =
@@ -873,10 +886,14 @@ export interface Sammantrade extends Omit<Sammantradesrad, 'sammanstallning'> {
   /** Tom när protokollet har en enda sittning. */
   sittningar: Sittning[]
   sammanstallning: Sammanstallning | null
+  /** Alla sammanträdets dokument (#229), huvudkällan först. */
+  dokument: Sammantradesdokument[]
 }
 
 export interface Behandling extends Behandlingsrad {
   sammantrade: Sammantradesrad
+  /** Dokumentet behandlingen kommer ifrån när det inte är sammanträdets protokoll (#229), annars null. */
+  kalla: Sammantradesdokument | null
   beslutande: Person[]
   jav: Person[]
   /** Ärendet behandlingen hör till (ADR-0003). */
