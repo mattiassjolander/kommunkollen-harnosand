@@ -742,6 +742,7 @@ Beslut fattade 2026-11-13, efter att specen skrevs:
 - **Kostnadshändelser:** beloppssäkerhet per kostnadspost och undvikbarhet per händelse (ADR-0005). En kostnadshändelse kopplas till noll eller flera ärenden, beslut och rekommendationer, och alltid till minst ett källdokument.
 - **Revision:** en revisionsrapport innehåller rekommendationer riktade till organ. Varje rekommendation får organets svar och noll eller flera åtgärder med status (beslutad, påbörjad, genomförd, ej genomförd). Uppföljningsstatus beräknas från åtgärderna.
 - **Utgivningsbevis:** söks hos Mediemyndigheten inför publik lansering.
+- **Licens (#197):** koden är AGPL-3.0. Plattformens egna sammanställningar, analyser och texter är CC0 1.0. Kommunens handlingar och uppgifter från andra källor omfattas inte. Uppgifter om redaktionen, kontakt och finansiering står som tydliga platshållare i `frontend/src/redaktionsuppgifter.ts` tills en människa fyller i dem, och gissas aldrig.
 - **Kommunjämförelser:** grannkommunerna (Sundsvall, Kramfors, Timrå, Sollefteå, Örnsköldsvik) och Koladas grupp "liknande kommuner", med riksgenomsnittet som referenslinje.
 - **Faser:**
   1. Datagrund (källor, insamling, statussida) + ekonomi från Kolada/SCB + Sankey.

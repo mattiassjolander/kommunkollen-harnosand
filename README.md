@@ -113,3 +113,11 @@ Så skapas Google-klienten:
 
    Google tillåter bara `localhost` eller https, inte en lokal IP-adress som `http://192.168.1.11`.
 4. Lägg in id, hemlighet och tillåtelselistan i `.env`.
+
+## Licens
+
+- **Koden** är licensierad under [GNU Affero General Public License 3.0](LICENSE) (AGPL-3.0).
+- **Plattformens egna sammanställningar, analyser och texter** är fria att använda enligt [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/deed.sv).
+- **Kommunens handlingar**, till exempel protokoll, är allmänna handlingar och omfattas inte av licensen. Det gäller också uppgifter från andra källor, som Kolada och SCB, som följer källans villkor, och platsvarumärket Härnösand Höga Kusten.
+
+Om-sidan (`/om`) beskriver samma sak för läsaren. Uppgifterna om redaktionen, kontakten och finansieringen står i `frontend/src/redaktionsuppgifter.ts`.

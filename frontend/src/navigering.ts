@@ -13,6 +13,8 @@ export interface Undervy {
   roller?: Roll[]
   /** Nyckel för antal som väntar (Redaktion). */
   vantar?: 'rattelser' | 'kopplingar' | 'namnvarianter'
+  /** Står också i länkraden längst ner i sidomenyn (Om · Integritet · Tillgänglighet, #197). */
+  lankrad?: boolean
 }
 
 export interface Huvudvy {
@@ -67,7 +69,13 @@ export const HUVUDVYER: Huvudvy[] = [
     till: '/om',
     namn: 'Om Kommunkollen',
     diskret: true,
-    undervyer: [{ till: '/datakallor', namn: 'Datakällor' }],
+    // En ny sida om plattformen läggs till här. Med lankrad står den också i länkraden längst ner i sidomenyn.
+    undervyer: [
+      { till: '/om', namn: 'Om', lankrad: true },
+      { till: '/datakallor', namn: 'Datakällor' },
+      { till: '/integritet', namn: 'Integritet', lankrad: true },
+      { till: '/tillganglighet', namn: 'Tillgänglighet', lankrad: true },
+    ],
   },
   {
     till: '/redaktion',
@@ -99,6 +107,9 @@ export const FLYTTADE: Record<string, string> = {
   '/kommande': '/politik/kommande',
   '/kalender': '/politik/kalender',
 }
+
+/** Länkraden längst ner i sidomenyn: sidorna om plattformen som har lankrad. */
+export const LANKRAD: Undervy[] = HUVUDVYER.flatMap((h) => h.undervyer ?? []).filter((u) => u.lankrad)
 
 export function synlig(v: { roller?: Roll[] }, roller: readonly string[]): boolean {
   return !v.roller || v.roller.some((r) => roller.includes(r))

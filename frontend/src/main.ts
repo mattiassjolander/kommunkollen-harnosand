@@ -14,7 +14,9 @@ import RankningView from './views/RankningView.vue'
 import BudgetOchUtfallView from './views/BudgetOchUtfallView.vue'
 import FlodenView from './views/FlodenView.vue'
 import KommandeView from './views/KommandeView.vue'
+import OmView from './views/OmView.vue'
 import OversiktView from './views/OversiktView.vue'
+import UnderArbeteView from './views/UnderArbeteView.vue'
 import SokView from './views/SokView.vue'
 import ArendeView from './views/politik/ArendeView.vue'
 import AvvikelserView from './views/politik/AvvikelserView.vue'
@@ -56,9 +58,8 @@ const router = createRouter({
     { path: '/undersokningar', component: UndersokningarView, meta: { titel: 'Undersökningar' } },
     { path: '/rankningar', component: RankningarView, meta: { titel: 'Rankningar' } },
     { path: '/rankningar/:id', component: RankningView, meta: { titel: 'Rankning' } },
-    // Grupperna Kommunen i jämförelse och Om Kommunkollen har ingen egen sida och leder till första undervyn.
+    // Gruppen Kommunen i jämförelse har ingen egen sida och leder till första undervyn.
     { path: '/jamforelse', redirect: '/rankningar' },
-    { path: '/om', redirect: '/datakallor' },
     { path: '/politik', component: PolitikView, meta: { titel: 'Sammanträden' } },
     { path: '/politik/kommande', component: KommandeView, meta: { titel: 'Kommande ärenden' } },
     { path: '/politik/kalender', component: KalenderView, meta: { titel: 'Kalender' } },
@@ -109,7 +110,11 @@ const router = createRouter({
     ...Object.entries(FLYTTADE).map(
       ([fran, till]): RouteRecordRaw => ({ path: fran, redirect: (to) => ({ path: till, query: to.query, hash: to.hash }) }),
     ),
+    // Om Kommunkollen (#197). Integritet (#198) och Tillgänglighet (#199) visar UnderArbeteView tills sidorna finns.
+    { path: '/om', component: OmView, meta: { titel: 'Om Kommunkollen' } },
     { path: '/datakallor', component: DatakallorView, meta: { titel: 'Datakällor' } },
+    { path: '/integritet', component: UnderArbeteView, meta: { titel: 'Integritet' } },
+    { path: '/tillganglighet', component: UnderArbeteView, meta: { titel: 'Tillgänglighet' } },
     { path: '/sok', component: SokView, meta: { titel: 'Sök' } },
   ],
 })

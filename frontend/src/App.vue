@@ -19,6 +19,7 @@ import Hogtidsrad from './components/Hogtidsrad.vue'
 import Hogtidssymbol from './components/Hogtidssymbol.vue'
 import Temavaljare from './components/Temavaljare.vue'
 import { useHogtidstema } from './hogtidstema'
+import { LANKRAD } from './navigering'
 import LoggaIn from './views/LoggaIn.vue'
 
 const jag = ref<Jag | null>(null)
@@ -148,6 +149,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tangent))
             <img class="rundlogotyp" src="/platsvarumarke/logotyp-rund-bla.png" alt="" />
             <p>Oberoende granskning. Inte en kanal för Härnösands kommun.</p>
           </div>
+          <!-- Länkraden Om · Integritet · Tillgänglighet (#197). Sidorna anges med lankrad i navigering.ts. -->
+          <nav class="lankrad" aria-label="Om webbplatsen" data-testid="lankrad">
+            <template v-for="(l, i) in LANKRAD" :key="l.till">
+              <span v-if="i" aria-hidden="true"> · </span>
+              <RouterLink :to="l.till">{{ l.namn }}</RouterLink>
+            </template>
+          </nav>
           <div class="anvandare" data-testid="anvandare">
             <template v-if="jag">
               <span class="anvnamn">{{ jag.namn }}</span>
@@ -267,6 +275,18 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tangent))
 }
 .avsandare p {
   margin: 0;
+}
+.lankrad {
+  padding: 0 4px 12px;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+.lankrad a {
+  color: var(--ink-secondary);
+}
+.lankrad a:hover,
+.lankrad a.router-link-active {
+  color: var(--accent);
 }
 .rundlogotyp {
   width: 44px;

@@ -407,6 +407,9 @@ En person som registrerar och redigerar uppgifter på plattformen.
 En person som godkänner en redaktörs registrering för publicering. Ingen godkänner sin egen registrering.
 _Avoid_: Granskare, godkännare
 
+**Ansvarig utgivare**:
+Den person som enligt yttrandefrihetsgrundlagen bär det juridiska ansvaret för det som publiceras på plattformen. Personen anges i utgivningsbeviset och på Om-sidan. Det är inte samma sak som rollen Utgivare.
+
 **Automatiskt tolkad uppgift**:
 En uppgift som plattformen har läst ut ur ett protokoll utan att någon redaktör har granskat den. Den visas för läsare med en markering om att den inte är granskad. När redaktionen har granskat hela protokollet är det ett **granskat protokoll**, och uppgifterna visas då med datumet för granskningen.
 _Avoid_: Ogranskad uppgift, maskinuppgift
