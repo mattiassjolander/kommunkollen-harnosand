@@ -37,7 +37,5 @@ def bilder() -> list[str]:
 
 def bild(namn: str) -> Path | None:
     """Sökvägen till en skärmbild, eller None om namnet inte är en bild i manualens mapp."""
-    if not BILDNAMN.match(namn):
-        return None
-    sokvag = BILDER / namn
-    return sokvag if sokvag.is_file() else None
+    # Namnet slås upp bland filerna som finns, så att sökvägen aldrig byggs av det som skickas in.
+    return {p.name: p for p in BILDER.glob("*.png") if BILDNAMN.match(p.name)}.get(namn)
