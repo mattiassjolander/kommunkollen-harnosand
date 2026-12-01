@@ -434,20 +434,26 @@ def berakning(u: dict, antagen: dict | None, beslut: dict[tuple[str, str, int], 
 
 
 def _antagen(conn: psycopg.Connection, budgetar: int, publicerade: bool) -> dict | None:
-    """Det antagna budgetförslaget för året: ramarna, resultatet i mnkr och länkarna till förslaget och behandlingen."""
+    """Det antagna budgetförslaget för året: ramarna, resultatet i mnkr och länkarna till förslaget och behandlingen.
+
+    Har året flera antagna årsplaner (#247) är det den gällande: den i den senaste budgetbehandlingen, med årsmappen
+    först och undermapparna efter fullmäktiges datum (som `budgetforslag.budgetbehandlingar`)."""
     from . import budgetforslag
 
     r = conn.execute(
-        "SELECT id, titel, uppgifter, partier FROM budgetforslag WHERE budgetar = %s AND antagen AND typ = 'budget' "
-        "AND (status = 'publicerad' OR (NOT %s AND status IN ('utkast', 'granskad'))) "
-        "ORDER BY (status = 'publicerad') DESC, id DESC LIMIT 1", (budgetar, publicerade),
+        "SELECT id, titel, uppgifter, partier, budgetbehandling FROM budgetforslag WHERE budgetar = %s AND antagen "
+        "AND typ = 'budget' AND (status = 'publicerad' OR (NOT %s AND status IN ('utkast', 'granskad'))) "
+        "ORDER BY (status = 'publicerad') DESC, (budgetbehandling <> '') DESC, "
+        "(uppgifter->'behandling'->>'datum' IS NULL AND budgetbehandling <> '') DESC, "
+        "uppgifter->'behandling'->>'datum' DESC NULLS LAST, budgetbehandling DESC, id DESC LIMIT 1", (budgetar, publicerade),
     ).fetchone()
     if r is None:
         return None
     u = r["uppgifter"]
     if budgetforslag.tidigare_format(u):
         return None
-    plan = pf.aktuella(conn, publicerade).get(budgetar)
+    planer = pf.per_budgetbehandling(conn, publicerade)
+    plan = planer.get((budgetar, r["budgetbehandling"])) or planer.get((budgetar, ""))
     nt = pf.nyckeltal(plan) if plan else None
     b = budgetforslag.berakning(u, nt)
     res = u.get("resultat")

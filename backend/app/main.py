@@ -804,9 +804,13 @@ def create_app(
         return _budget(budgetforslag.budgetar)
 
     @app.get("/api/budget/{ar}", dependencies=[Depends(krav_roll("lasare"))])
-    def budgetjamforelse(ar: int) -> dict:
-        """De publicerade förslagen för budgetåret bredvid varandra, mot planförutsättningarna och den antagna budgeten."""
-        return _budget(budgetforslag.jamforelse, ar)
+    def budgetjamforelse(
+        ar: int,
+        budgetbehandling: str | None = Query(None, pattern="^([a-zåäö][a-zåäö0-9-]*)?$"),
+    ) -> dict:
+        """De publicerade förslagen i en budgetbehandling bredvid varandra, mot planförutsättningarna och den antagna
+        budgeten. Utan `budgetbehandling` visas den med den gällande årsplanen; tom är årsmappen (#247)."""
+        return _budget(budgetforslag.jamforelse, ar, budgetbehandling)
 
     @app.get("/api/budgetforslag", dependencies=[Depends(krav_roll("redaktor", "utgivare"))])
     def lista_budgetforslag(

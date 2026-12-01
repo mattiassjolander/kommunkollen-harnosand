@@ -6,6 +6,10 @@ kolumnerna A tabell, B post, C belopp i mnkr och D källa (förslag och sida, t.
 Rubrikrader, rader med formler (resultatprocent, kontrollsummor), tomma belopp och anteckningarna
 längst ner läses inte. Övriga kolumner och flikar som inte heter ett år hoppas över.
 
+En ytterligare budgetbehandling för budgetåret (#247) kan ha egna planförutsättningar: en `planforutsattningar.xlsx` i
+undermappen (`2027/november/`), där bara fliken för budgetåret läses. De lagras med budgetbehandlingen. En
+budgetbehandling utan egna använder budgetårets (`budgetbehandling` '').
+
 Planförutsättningarna går utkast → granskad → publicerad (ADR-0002). Ingen godkänner det hen själv
 läst in. Förslagens förändringar och beräknade resultat visas publikt först när årets
 planförutsättningar är publicerade.
@@ -72,6 +76,8 @@ class Planforutsattning:
     budgetar: int
     filnamn: str
     uppgifter: dict
+    # Undermappen för en ytterligare budgetbehandling (#247), '' för årets första.
+    budgetbehandling: str = ""
 
 
 def _rad(ar: str, n: int, a: Any, b: Any, c: Any, d: Any) -> tuple[str, dict] | None:
@@ -121,8 +127,10 @@ def las_flik(ar: str, rader: list[tuple]) -> dict:
     return {"skattesats": skattesats, "tabeller": tabeller}
 
 
-def las_excel(fil: Path) -> list[Planforutsattning]:
-    """Planförutsättningarna i filen, en per flik som heter ett år. Ogiltig med flik och rad vid fel."""
+def las_excel(fil: Path, budgetar: int | None = None, budgetbehandling: str = "") -> list[Planforutsattning]:
+    """Planförutsättningarna i filen, en per flik som heter ett år. Ogiltig med flik och rad vid fel.
+
+    En fil i undermappen för en budgetbehandling (#247) gäller bara budgetåret (`budgetar`): bara den fliken läses."""
     import openpyxl
 
     try:
@@ -132,16 +140,16 @@ def las_excel(fil: Path) -> list[Planforutsattning]:
     ut = []
     for flik in bok.worksheets:
         namn = str(flik.title).strip()
-        if not re.fullmatch(r"\d{4}", namn):
+        if not re.fullmatch(r"\d{4}", namn) or (budgetar is not None and int(namn) != budgetar):
             continue
         rader = [tuple(c for c in r[:4]) for r in flik.iter_rows(values_only=True)]
         try:
-            ut.append(Planforutsattning(int(namn), fil.name, las_flik(namn, rader)))
+            ut.append(Planforutsattning(int(namn), fil.name, las_flik(namn, rader), budgetbehandling))
         except Ogiltig as e:
             raise Ogiltig(f"{fil.name}: {e}") from e
     bok.close()
     if not ut:
-        raise Ogiltig(f"{fil.name}: ingen flik heter ett budgetår, t.ex. 2027")
+        raise Ogiltig(f"{fil.name}: ingen flik heter {budgetar if budgetar is not None else 'ett budgetår, t.ex. 2027'}")
     return ut
 
 
@@ -153,15 +161,16 @@ def las_in(conn: psycopg.Connection, lista_: list[Planforutsattning], redaktor: 
     antal = {"nya": 0, "uppdaterade": 0, "oforandrade": 0}
     for p in lista_:
         senaste = conn.execute(
-            "SELECT id, status, uppgifter FROM planforutsattningar WHERE budgetar = %s AND status <> 'ersatt' "
-            "AND (status <> 'aterkallad' OR publicerad IS NOT NULL) ORDER BY id DESC LIMIT 1", (p.budgetar,),
+            "SELECT id, status, uppgifter FROM planforutsattningar WHERE budgetar = %s AND budgetbehandling = %s "
+            "AND status <> 'ersatt' AND (status <> 'aterkallad' OR publicerad IS NOT NULL) ORDER BY id DESC LIMIT 1",
+            (p.budgetar, p.budgetbehandling),
         ).fetchone()
         # En ändrad fil ger en ny version av den publicerade eller återkallade.
         ersatter = senaste["id"] if senaste and senaste["status"] in ("publicerad", "aterkallad") else None
         if senaste and senaste["uppgifter"] == p.uppgifter:
             antal["oforandrade"] += 1
             continue
-        varden = {"b": p.budgetar, "fil": p.filnamn, "u": Jsonb(p.uppgifter), "r": [redaktor], "nu": nu, "e": ersatter,
+        varden = {"b": p.budgetar, "bb": p.budgetbehandling, "fil": p.filnamn, "u": Jsonb(p.uppgifter), "r": [redaktor], "nu": nu, "e": ersatter,
                   "a": INLASNING if ersatter else None}
         if senaste and senaste["status"] in ("utkast", "granskad"):
             conn.execute(
@@ -171,8 +180,8 @@ def las_in(conn: psycopg.Connection, lista_: list[Planforutsattning], redaktor: 
             antal["uppdaterade"] += 1
         else:
             conn.execute(
-                "INSERT INTO planforutsattningar (budgetar, filnamn, uppgifter, status, redaktorer, skapad, andrad, "
-                "ersatter_id, andring) VALUES (%(b)s, %(fil)s, %(u)s, 'utkast', %(r)s, %(nu)s, %(nu)s, %(e)s, %(a)s)", varden,
+                "INSERT INTO planforutsattningar (budgetar, budgetbehandling, filnamn, uppgifter, status, redaktorer, skapad, "
+                "andrad, ersatter_id, andring) VALUES (%(b)s, %(bb)s, %(fil)s, %(u)s, 'utkast', %(r)s, %(nu)s, %(nu)s, %(e)s, %(a)s)", varden,
             )
             antal["nya"] += 1
     return antal
@@ -194,13 +203,19 @@ def nyckeltal(u: dict) -> dict:
 
 
 def aktuella(conn: psycopg.Connection, publicerade: bool) -> dict[int, dict]:
-    """Uppgifterna per budgetår: de publicerade, eller för redaktionen de senaste (utkast före publicerade)."""
+    """Uppgifterna per budgetår för årets första budgetbehandling: de publicerade, eller för redaktionen de senaste
+    (utkast före publicerade)."""
+    return {ar: u for (ar, bb), u in per_budgetbehandling(conn, publicerade).items() if bb == ""}
+
+
+def per_budgetbehandling(conn: psycopg.Connection, publicerade: bool) -> dict[tuple[int, str], dict]:
+    """Uppgifterna per (budgetår, budgetbehandling) som har egna planförutsättningar (#247), som `aktuella`."""
     rader = conn.execute(
-        "SELECT DISTINCT ON (budgetar) budgetar, uppgifter FROM planforutsattningar "
-        "WHERE status = 'publicerad' OR (NOT %s AND status IN ('utkast', 'granskad')) ORDER BY budgetar, id DESC",
-        (publicerade,),
+        "SELECT DISTINCT ON (budgetar, budgetbehandling) budgetar, budgetbehandling, uppgifter FROM planforutsattningar "
+        "WHERE status = 'publicerad' OR (NOT %s AND status IN ('utkast', 'granskad')) "
+        "ORDER BY budgetar, budgetbehandling, id DESC", (publicerade,),
     ).fetchall()
-    return {r["budgetar"]: r["uppgifter"] for r in rader}
+    return {(r["budgetar"], r["budgetbehandling"]): r["uppgifter"] for r in rader}
 
 
 # Kontrollsummor: (tabell, posten som anges, posterna den ska vara summan av). Saknade termer räknas som 0.
@@ -252,25 +267,25 @@ def kallor(text: str, forslag: dict[str, int]) -> list[dict]:
 
 # Granskning och publicering
 
-_KOLUMNER = ("id, budgetar, filnamn, uppgifter, status, redaktorer, andrad, granskad_av, granskad, publicerad_av, "
+_KOLUMNER = ("id, budgetar, budgetbehandling, filnamn, uppgifter, status, redaktorer, andrad, granskad_av, granskad, publicerad_av, "
              "publicerad, aterkallad_av, aterkallad, aterkallelse, ersatter_id, andring")
 
 
-def _forslag(conn: psycopg.Connection, budgetar: int, publicerade: bool) -> dict[str, int]:
-    """Förslagen för budgetåret, nyckel → id, för länkarna i källorna."""
+def _forslag(conn: psycopg.Connection, budgetar: int, budgetbehandling: str, publicerade: bool) -> dict[str, int]:
+    """Förslagen i budgetbehandlingen, nyckel utan undermappen → id, för länkarna i källorna."""
     rader = conn.execute(
-        "SELECT DISTINCT ON (nyckel) nyckel, id FROM budgetforslag WHERE budgetar = %s "
+        "SELECT DISTINCT ON (nyckel) nyckel, id FROM budgetforslag WHERE budgetar = %s AND budgetbehandling = %s "
         "AND (status = 'publicerad' OR (NOT %s AND status IN ('utkast', 'granskad'))) "
-        "ORDER BY nyckel, (status = 'publicerad') DESC, id DESC", (budgetar, publicerade),
+        "ORDER BY nyckel, (status = 'publicerad') DESC, id DESC", (budgetar, budgetbehandling, publicerade),
     ).fetchall()
-    return {r["nyckel"]: r["id"] for r in rader}
+    return {r["nyckel"].rsplit("/", 1)[-1]: r["id"] for r in rader}
 
 
 def _ut(conn: psycopg.Connection, r: dict, redaktion: bool) -> dict:
-    lankar = _forslag(conn, r["budgetar"], publicerade=not redaktion)
+    lankar = _forslag(conn, r["budgetar"], r["budgetbehandling"], publicerade=not redaktion)
     u = r["uppgifter"]
     tabeller = {t: [{**p, "kallor": kallor(p["kalla"], lankar)} for p in poster] for t, poster in u["tabeller"].items()}
-    ut = {"id": r["id"], "budgetar": r["budgetar"], "status": r["status"], "filnamn": r["filnamn"],
+    ut = {"id": r["id"], "budgetar": r["budgetar"], "budgetbehandling": r["budgetbehandling"], "status": r["status"], "filnamn": r["filnamn"],
           "skattesats": {**u["skattesats"], "kallor": kallor(u["skattesats"]["kalla"], lankar)},
           "tabeller": tabeller, "kontroller": kontroller(u),
           "publicerad": r["publicerad"].isoformat() if r["publicerad"] else None,
@@ -312,7 +327,7 @@ def _hamta(conn: psycopg.Connection, pf_id: int) -> dict:
 def lista(conn: psycopg.Connection, status: str | None = None) -> list[dict]:
     rader = conn.execute(
         f"SELECT {_KOLUMNER} FROM planforutsattningar WHERE (%(s)s::text IS NULL OR status = %(s)s) "
-        "ORDER BY budgetar DESC, id DESC", {"s": status},
+        "ORDER BY budgetar DESC, budgetbehandling, id DESC", {"s": status},
     ).fetchall()
     return [_ut(conn, r, redaktion=True) for r in rader]
 
@@ -329,9 +344,9 @@ def tidigare(conn: psycopg.Connection, pf_id: int) -> dict:
     return _ut(conn, r, redaktion=False) | {"status": r["status"]}
 
 
-def publicerad(conn: psycopg.Connection, budgetar: int) -> dict | None:
-    r = conn.execute(f"SELECT {_KOLUMNER} FROM planforutsattningar WHERE budgetar = %s AND status = 'publicerad'",
-                     (budgetar,)).fetchone()
+def publicerad(conn: psycopg.Connection, budgetar: int, budgetbehandling: str = "") -> dict | None:
+    r = conn.execute(f"SELECT {_KOLUMNER} FROM planforutsattningar WHERE budgetar = %s AND budgetbehandling = %s "
+                     "AND status = 'publicerad'", (budgetar, budgetbehandling)).fetchone()
     return _ut(conn, r, redaktion=False) if r else None
 
 
@@ -354,8 +369,8 @@ def granska(conn: psycopg.Connection, pf_id: int, utgivare: str, nu: datetime) -
 
 def publicera(conn: psycopg.Connection, pf_id: int, utgivare: str, nu: datetime) -> dict:
     r = _godkann(conn, pf_id, utgivare, "granskad")
-    conn.execute("UPDATE planforutsattningar SET status = 'ersatt' WHERE status = 'publicerad' AND budgetar = %s",
-                 (r["budgetar"],))
+    conn.execute("UPDATE planforutsattningar SET status = 'ersatt' WHERE status = 'publicerad' AND budgetar = %s "
+                 "AND budgetbehandling = %s", (r["budgetar"], r["budgetbehandling"]))
     conn.execute("UPDATE planforutsattningar SET status = 'publicerad', publicerad_av = %s, publicerad = %s WHERE id = %s",
                  (utgivare, nu, pf_id))
     if r["ersatter_id"] is not None:
@@ -392,12 +407,13 @@ def kassera(conn: psycopg.Connection, pf_id: int, data: dict, utgivare: str, nu:
     return las(conn, pf_id)
 
 
-def aterkallad(conn: psycopg.Connection, budgetar: int) -> bool:
-    """Om budgetårets planförutsättningar är återkallade och ingen rättad version är publicerad."""
+def aterkallad(conn: psycopg.Connection, budgetar: int, budgetbehandling: str = "") -> bool:
+    """Om budgetbehandlingens planförutsättningar är återkallade och ingen rättad version är publicerad."""
     return conn.execute(
-        f"SELECT 1 FROM planforutsattningar a WHERE a.budgetar = %(b)s AND {kassering.aterkallad('a')} "
-        "AND NOT EXISTS (SELECT 1 FROM planforutsattningar p WHERE p.budgetar = %(b)s AND p.status = 'publicerad')",
-        {"b": budgetar},
+        f"SELECT 1 FROM planforutsattningar a WHERE a.budgetar = %(b)s AND a.budgetbehandling = %(bb)s "
+        f"AND {kassering.aterkallad('a')} AND NOT EXISTS (SELECT 1 FROM planforutsattningar p WHERE p.budgetar = %(b)s "
+        "AND p.budgetbehandling = %(bb)s AND p.status = 'publicerad')",
+        {"b": budgetar, "bb": budgetbehandling},
     ).fetchone() is not None
 
 
@@ -415,17 +431,17 @@ def ny_version(conn: psycopg.Connection, pf_id: int, data: dict, redaktor: str, 
         status = "kasserade" if kassering.kasserad(r) else r["status"]
         raise Konflikt(f"Planförutsättningarna är {status}. Bara en publicerad eller återkallad version får en ny version")
     mot = motivering(data)
-    if conn.execute("SELECT 1 FROM planforutsattningar WHERE budgetar = %s AND status IN ('utkast', 'granskad')",
-                    (r["budgetar"],)).fetchone():
+    if conn.execute("SELECT 1 FROM planforutsattningar WHERE budgetar = %s AND budgetbehandling = %s "
+                    "AND status IN ('utkast', 'granskad')", (r["budgetar"], r["budgetbehandling"])).fetchone():
         raise Konflikt(f"Det finns redan ett utkast för {r['budgetar']}. Rätta det i stället")
-    if conn.execute("SELECT 1 FROM planforutsattningar WHERE budgetar = %s AND id > %s AND status IN ('publicerad', 'aterkallad') "
-                    "AND publicerad IS NOT NULL",
-                    (r["budgetar"], pf_id)).fetchone():
+    if conn.execute("SELECT 1 FROM planforutsattningar WHERE budgetar = %s AND budgetbehandling = %s AND id > %s "
+                    "AND status IN ('publicerad', 'aterkallad') AND publicerad IS NOT NULL",
+                    (r["budgetar"], r["budgetbehandling"], pf_id)).fetchone():
         raise Konflikt("Det finns en senare version av planförutsättningarna. Skapa den nya versionen från den")
     ny = conn.execute(
-        "INSERT INTO planforutsattningar (budgetar, filnamn, uppgifter, status, redaktorer, skapad, andrad, ersatter_id, "
-        "andring) VALUES (%s, %s, %s, 'utkast', %s, %s, %s, %s, %s) RETURNING id",
-        (r["budgetar"], r["filnamn"], Jsonb(r["uppgifter"]), [redaktor], nu, nu, pf_id, mot),
+        "INSERT INTO planforutsattningar (budgetar, budgetbehandling, filnamn, uppgifter, status, redaktorer, skapad, andrad, "
+        "ersatter_id, andring) VALUES (%s, %s, %s, %s, 'utkast', %s, %s, %s, %s, %s) RETURNING id",
+        (r["budgetar"], r["budgetbehandling"], r["filnamn"], Jsonb(r["uppgifter"]), [redaktor], nu, nu, pf_id, mot),
     ).fetchone()["id"]
     conn.commit()
     return las(conn, ny)

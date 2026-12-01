@@ -91,7 +91,8 @@ const router = createRouter({
       component: TidigareBudgetView,
       meta: { titel: 'Förra versionen' },
     },
-    { path: '/politik/budget/:ar(\\d{4})/:nyckel', component: BudgetforslagetView, meta: { titel: 'Budgetförslag' } },
+    // Nyckeln har undermappen som prefix för en ytterligare budgetbehandling, t.ex. november/M+S (#247).
+    { path: '/politik/budget/:ar(\\d{4})/:nyckel(.*)', component: BudgetforslagetView, meta: { titel: 'Budgetförslag' } },
     { path: '/redaktion/budgetutkast', component: BudgetutkastView, meta: { titel: 'Budgetutkast' } },
     { path: '/politik/ledamoter', component: LedamoterView, meta: { titel: 'Ledamöter' } },
     { path: '/politik/ledamoter/:id', component: LedamotView, meta: { titel: 'Ledamot' } },

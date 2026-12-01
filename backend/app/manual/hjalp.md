@@ -193,6 +193,10 @@ Sidan är till för kontroll. Planerna hämtas av insamlingen och ändras inte h
 
 Planförutsättningar och budget och utfall rättas i filen och läses in igen.
 
+### En ny årsplan för samma budgetår
+
+Ett budgetår kan ha flera budgetbehandlingar, till exempel när en ny majoritet lägger fram en ny årsplan efter ett val. Förslagen i den nya behandlingen står med **Budgetbehandling** och namnet på undermappen, till exempel *november*. Den nya årsplanen läses in som ett vanligt förslag som inte är antaget. När fullmäktige har antagit den skapar redaktören en ny version av den med fullmäktiges behandling som motivering, kryssar i **Antagen** och sparar. När den är publicerad blir den den gällande årsplanen, och den tidigare märks "Tidigare årsplan". Inget byts automatiskt efter ett datum.
+
 ### Publicera (utgivare)
 
 En utgivare som inte har läst in eller ändrat uppgifterna väljer **Granska** och sedan **Publicera**. Ändras ett granskat förslag blir det utkast igen. Avsnittet *Publicerade* visar det läsaren ser nu, och där kan en utgivare återkalla en uppgift som innehåller fel.

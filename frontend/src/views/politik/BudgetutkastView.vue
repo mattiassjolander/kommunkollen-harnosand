@@ -374,9 +374,9 @@ const kontroller = (p: Planutkast, t: Plantabell) => p.kontroller.filter((k) => 
       <ul class="lista">
         <li v-for="p in planer" :key="p.id" class="kort" data-testid="planutkast" :data-budgetar="p.budgetar">
           <div class="huvud">
-            <strong>Planförutsättningar {{ p.budgetar }}</strong>
+            <strong>Planförutsättningar {{ p.budgetar }}<template v-if="p.budgetbehandling">, budgetbehandling {{ p.budgetbehandling }}</template></strong>
             <span class="etikett" :data-status="p.status">{{ p.status === 'utkast' ? 'Utkast' : 'Granskad' }}</span>
-            <span class="meta-inline">{{ p.filnamn }}, flik {{ p.budgetar }}</span>
+            <span class="meta-inline"><template v-if="p.budgetbehandling">{{ p.budgetar }}/{{ p.budgetbehandling }}/</template>{{ p.filnamn }}, flik {{ p.budgetar }}</span>
           </div>
           <p class="meta">
             Läst in eller ändrat av {{ p.redaktorer.join(', ') }}, senast {{ datumTid(p.andrad) }}.
@@ -463,6 +463,7 @@ const kontroller = (p: Planutkast, t: Plantabell) => p.kontroller.filter((k) => 
         <li v-for="f in lista" :key="f.id" class="kort" data-testid="budgetutkast" :data-nyckel="f.nyckel">
           <div class="huvud">
             <strong>{{ f.budgetar }}</strong>
+            <span v-if="f.budgetbehandling" class="etikett" data-testid="budgetbehandling">Budgetbehandling {{ f.budgetbehandling }}</span>
             <span class="partier"><Partimarkering v-for="p in f.partier" :key="p" :parti="p" /></span>
             <span>{{ f.titel }}</span>
             <span v-if="f.antagen" class="etikett">Antagen budget</span>

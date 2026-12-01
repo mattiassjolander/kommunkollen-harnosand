@@ -1545,6 +1545,9 @@ export interface Aterkallelse {
 export interface Budgetforslag {
   id: number
   budgetar: number
+  /** Undermappen för en ytterligare budgetbehandling (#247), '' för årets första. */
+  budgetbehandling: string
+  /** Med undermappen som prefix för en ytterligare budgetbehandling, t.ex. 'november/M+S'. */
   nyckel: string
   partier: string[]
   titel: string
@@ -1563,6 +1566,8 @@ export interface Budgetforslag {
   /** Summeringen i mallens ordning, märkt Analys. Null om förslaget inte har någon. */
   summering: Summeringsrad[] | null
   andring: Andring | null
+  /** En tidigare årsplan (#247): den antagna årsplanen som ersatte den, i en senare budgetbehandling. */
+  ersattes_av?: (Arsplan & { budgetbehandling: string; namn: string }) | null
   differens?: {
     /** Öre. */
     skattesats: number | null
@@ -1604,6 +1609,8 @@ export interface Kontroll {
 export interface Planforutsattningar {
   id: number
   budgetar: number
+  /** Budgetbehandlingen planförutsättningarna hör till (#247), '' för årets första. */
+  budgetbehandling: string
   status: Budgetstatus
   filnamn: string
   skattesats: { procent: number; kalla: string; kallor: Kalla[] }
@@ -1618,8 +1625,57 @@ export interface Planutkast extends Planforutsattningar, Aterkallelse {
   granskad: string | null
   andrad: string
 }
+/** En antagen årsplan (#247). */
+export interface Arsplan {
+  id: number
+  nyckel: string
+  titel: string
+  partier: string[]
+  behandling: { organ: string; datum: string; paragraf: number } | null
+}
+/** Kommunfullmäktiges behandling av budgeten för budgetåret vid ett sammanträde (#247). */
+export interface Budgetbehandling {
+  /** Undermappen, '' för årsmappen (årets första). */
+  budgetbehandling: string
+  /** "Juni 2026": fullmäktiges månad och år. */
+  namn: string
+  datum: string | null
+  forslag: number
+  arsplan: Arsplan | null
+  /** Om årsplanen är den gällande: den i den senaste budgetbehandlingen som har en. */
+  gallande: boolean
+}
+export interface Arsplansandring {
+  organ: string
+  tidigare: number | null
+  gallande: number | null
+  differens: number | null
+}
+/** Ändringar mot tidigare årsplan (#247): tidigare → gällande, räknat ur de lagrade uppgifterna. */
+export interface AndringarMotTidigare {
+  tidigare: Pick<Budgetforslag, 'id' | 'nyckel' | 'titel' | 'partier' | 'budgetbehandling'>
+  gallande: Pick<Budgetforslag, 'id' | 'nyckel' | 'titel' | 'partier' | 'budgetbehandling'>
+  ramar: Arsplansandring[]
+  /** Skattesatsen i procent och skillnaden i öre. */
+  skattesats: { tidigare: number | null; gallande: number | null; differens_ore: number | null }
+  /** Resultatet i mnkr, och i procent av skatter och bidrag. */
+  resultat: {
+    tidigare: number | null
+    gallande: number | null
+    differens: number | null
+    tidigare_procent: number | null
+    gallande_procent: number | null
+  }
+}
 export interface Budgetjamforelse {
   budgetar: number
+  /** Den visade budgetbehandlingen. */
+  budgetbehandling: string
+  /** Budgetårets budgetbehandlingar i ordning. Valet visas bara när de är fler än en. */
+  budgetbehandlingar: Budgetbehandling[]
+  /** Sant när en ytterligare budgetbehandling använder budgetårets planförutsättningar. */
+  arvda_planforutsattningar: boolean
+  andringar: AndringarMotTidigare | null
   organ: string[]
   antagen: number | null
   planforutsattningar: Planforutsattningar | null
@@ -1653,7 +1709,13 @@ export interface SkrJamforelse {
 
 export const hamtaBudgetar = () =>
   hamta<{ budgetar: number; forslag: number; antagen: boolean }[]>('/api/budget')
-export const hamtaBudget = (ar: number) => hamta<Budgetjamforelse>(`/api/budget/${ar}`)
+/** Utan budgetbehandling visas den med den gällande årsplanen. '' är årsmappen (#247). */
+export const hamtaBudget = (ar: number, budgetbehandling?: string) =>
+  hamta<Budgetjamforelse>(
+    `/api/budget/${ar}${budgetbehandling === undefined ? '' : `?budgetbehandling=${encodeURIComponent(budgetbehandling)}`}`,
+  )
+/** Budgetbehandlingen ett förslag hör till, ur nyckeln: 'november/M+S' → 'november'. */
+export const budgetbehandlingAv = (nyckel: string) => (nyckel.includes('/') ? nyckel.split('/')[0] : '')
 export async function hamtaBudgetutkast(status?: Budgetstatus): Promise<Budgetutkast[]> {
   const svar = await fetch(`/api/budgetforslag${status ? `?status=${status}` : ''}`)
   if (svar.status === 401) throw new EjInloggad()

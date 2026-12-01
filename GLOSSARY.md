@@ -269,8 +269,15 @@ Något ett organ har beslutat att göra med anledning av en rekommendation, med 
 ## Budget
 
 **Antagen budget**:
-Den budget kommunfullmäktige har beslutat om för ett år (i Härnösand kallad årsplan).
+Den budget kommunfullmäktige har beslutat om för ett år (i Härnösand kallad årsplan). Ett budgetår kan ha flera antagna budgetar, en per budgetbehandling, och av dem är en den *gällande årsplanen*.
 _Avoid_: Majoritetens budget
+
+**Budgetbehandling**:
+Kommunfullmäktiges behandling av budgeten för ett budgetår vid ett sammanträde. Varje budgetförslag hör till en budgetbehandling. Ett budgetår har oftast en, men kan få fler, till exempel när en ny majoritet lägger fram en ny årsplan.
+
+**Gällande årsplan**:
+Den antagna budget för ett budgetår som fullmäktige antog senast. En tidigare antagen årsplan för samma år är en *tidigare årsplan*.
+_Avoid_: Ersatt årsplan (*ersatt* används om en version av en uppgift som ändrats efter publicering)
 
 **Budgetförslag**:
 Ett partis eller en partigrupps eget förslag till budget, lagt till kommunfullmäktiges budgetbehandling. Det är ett yrkande som ställs i en eller flera voteringar.

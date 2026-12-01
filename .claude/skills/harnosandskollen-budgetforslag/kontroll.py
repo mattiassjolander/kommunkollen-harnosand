@@ -126,7 +126,12 @@ def main(argv: list[str] | None = None) -> None:
     try:
         fil = a.mapp / pf.FILNAMN
         planer = {x.budgetar: x.uppgifter for x in pf.las_excel(fil)} if fil.exists() else {}
-        nyckeltal = {ar: pf.nyckeltal(u) for ar, u in planer.items()}
+        nyckeltal = {(ar, ""): pf.nyckeltal(u) for ar, u in planer.items()}
+        # En ytterligare budgetbehandling i en undermapp kan ha egna planförutsättningar för budgetåret (#247).
+        for ar, bb, katalog in bf.undermappar(a.mapp):
+            if bb and (katalog / pf.FILNAMN).exists():
+                [egen] = pf.las_excel(katalog / pf.FILNAMN, ar, bb)
+                nyckeltal[(ar, bb)] = pf.nyckeltal(egen.uppgifter)
         forslag = bf.las_mapp(a.mapp, nyckeltal)
     except pf.Ogiltig as e:
         sys.exit(f"Inläsningen skulle avbrytas: {e}")
@@ -134,7 +139,7 @@ def main(argv: list[str] | None = None) -> None:
         if a.ar and ar != a.ar:
             continue
         print(f"\n===== Budgetår {ar}")
-        nt = nyckeltal.get(ar)
+        nt = nyckeltal.get((ar, ""))
         if nt is None:
             print("Inga planförutsättningar: förslagen visas utan förändring och beräknat resultat.")
         else:
@@ -147,10 +152,14 @@ def main(argv: list[str] | None = None) -> None:
                 else:
                     print(f"  kontroll {k['tabell']} {k['post']}: angivet {_tal(k['angivet'])}, summa {_tal(k['summa'])}, "
                           f"differens {_tal(k['differens'])}{_flagga(abs(k['differens']) > KONTROLL_MNKR)}")
-        beskrivning = a.mapp / str(ar) / bf.BESKRIVNING
-        poster = json.loads(beskrivning.read_text(encoding="utf-8")).get("forslag", {}) if beskrivning.exists() else {}
-        for f in (x for x in forslag if x.budgetar == ar):
-            forslaget(f, poster.get(f.filnamn, {}), nt)
+        for bb in dict.fromkeys(x.budgetbehandling for x in forslag if x.budgetar == ar):
+            if bb:
+                egna = (ar, bb) in nyckeltal
+                print(f"\n--- Budgetbehandling {bb}: {'egna' if egna else 'budgetårets'} planförutsättningar")
+            beskrivning = a.mapp / str(ar) / bb / bf.BESKRIVNING if bb else a.mapp / str(ar) / bf.BESKRIVNING
+            poster = json.loads(beskrivning.read_text(encoding="utf-8")).get("forslag", {}) if beskrivning.exists() else {}
+            for f in (x for x in forslag if x.budgetar == ar and x.budgetbehandling == bb):
+                forslaget(f, poster.get(f.filnamn, {}), bf._nt(nyckeltal, ar, bb))
 
 
 if __name__ == "__main__":

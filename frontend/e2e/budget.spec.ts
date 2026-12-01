@@ -1,5 +1,6 @@
+import AxeBuilder from '@axe-core/playwright'
 import { execFileSync } from 'node:child_process'
-import { cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
@@ -350,7 +351,8 @@ test('läsaren öppnar ett budgetförslag och ser graferna mot planförutsättni
 // En nämnd som förslaget inte anger visas som "Anges inte", aldrig som noll, och räknas inte i brodiagrammet (#147).
 // Inget förslag i testdatan utelämnar en nämnd, så svaret ändras på vägen.
 test('en nämnd som förslaget inte anger visas som Anges inte (#147)', async ({ page }) => {
-  await page.route('**/api/budget/2027', async (route) => {
+  // Förslagssidan frågar efter förslagets budgetbehandling (`?budgetbehandling=`, #247).
+  await page.route('**/api/budget/2027?*', async (route) => {
     const svar = await route.fetch()
     const j = await svar.json()
     const l = j.forslag.find((f: { nyckel: string }) => f.nyckel === 'L')
@@ -724,4 +726,114 @@ test('en utgivare kasserar granskade planförutsättningar (#208)', async ({ pag
   const efter = await (await page.request.get('/api/budget/2027')).json()
   expect(efter.planforutsattningar.id).toBe(fore.id)
   expect(efter.aterkallat.planforutsattningar).toBe(false)
+})
+
+// Söm 2 (#247): ett budgetår med två budgetbehandlingar. Årsmappen är juni, med den antagna årsplanen och ett
+// förslag, och undermappen `november/` har en ny årsplan från en ny majoritet, antagen i december. Läsaren ser som
+// standard budgetbehandlingen med den gällande årsplanen, väljer mellan behandlingarna, ser ändringarna mot den
+// tidigare årsplanen och att den tidigare är märkt med länk till den som ersatte den. Budgetåret 2021 ligger före
+// de andra testernas år, så standardåret i jämförelsen påverkas inte. Dokumenten är tomma Word-filer.
+test('ett budgetår med två budgetbehandlingar: tidigare och gällande årsplan (#247)', async ({ page, request }) => {
+  const api = `http://127.0.0.1:${API_PORT}`
+  const mapp = mkdtempSync(join(tmpdir(), 'budgetforslag-'))
+  mkdirSync(join(mapp, '2021', 'november'), { recursive: true })
+  for (const fil of ['2021/majoritet.docx', '2021/L.docx', '2021/november/M+S.docx']) writeFileSync(join(mapp, fil), 'PK')
+  writeFileSync(
+    join(mapp, '2021', 'budget.json'),
+    JSON.stringify({
+      behandling: { organ: 'KF', datum: '2020-06-15', paragraf: 90 },
+      forslag: {
+        'majoritet.docx': {
+          partier: ['KD', 'MP', 'S'], titel: 'Årsplan 2021', antagen: true, skattesats: { procent: 23.34 },
+          resultat: { procent: 2.3 }, ramar: [{ organ: 'Skolnämnden', mnkr: 640 }, { organ: 'Socialnämnden', mnkr: 880 }],
+        },
+        'L.docx': { titel: 'Budgetförslag 2021', skattesats: { procent: 23.24 }, resultat: { procent: 2.5 },
+          ramar: [{ organ: 'Skolnämnden', mnkr: 650 }] },
+      },
+    }),
+  )
+  writeFileSync(
+    join(mapp, '2021', 'november', 'budget.json'),
+    JSON.stringify({
+      behandling: { organ: 'KF', datum: '2020-12-14', paragraf: 200 },
+      forslag: {
+        'M+S.docx': {
+          titel: 'Årsplan 2021 November', antagen: true, skattesats: { procent: 23.34 }, resultat: { procent: 2.0 },
+          ramar: [{ organ: 'Skolnämnden', mnkr: 655 }, { organ: 'Kommunstyrelsen', mnkr: 180 }],
+        },
+      },
+    }),
+  )
+  lasIn(mapp)
+
+  // Utgivaren granskar och publicerar förslagen. Den som läste in godkänner inte sitt eget.
+  await request.post(`${api}/api/auth/test/utgivare`)
+  const utkast = (await (await request.get(`${api}/api/budgetforslag?status=utkast`)).json()).filter(
+    (f: { budgetar: number }) => f.budgetar === 2021,
+  )
+  // Vid en ny körning mot samma databas är förslagen redan publicerade och inläsningen ändrar inget.
+  for (const f of utkast) {
+    expect((await request.post(`${api}/api/budgetforslag/${f.id}/granskning`)).ok()).toBeTruthy()
+    expect((await request.post(`${api}/api/budgetforslag/${f.id}/publicering`)).ok()).toBeTruthy()
+  }
+  const publicerade = await (await request.get(`${api}/api/budget/2021`)).json()
+  expect(publicerade.budgetbehandlingar.map((b: { budgetbehandling: string; forslag: number }) => [b.budgetbehandling, b.forslag]))
+    .toEqual([['', 2], ['november', 1]])
+
+  // Ett år med en budgetbehandling ser ut som förut: inget val.
+  await page.goto('/politik/budget?ar=2027')
+  await expect(page.getByTestId('budgetjamforelse')).toBeVisible()
+  await expect(page.getByTestId('filter-budgetbehandling')).toHaveCount(0)
+  await expect(page.getByTestId('andringar-mot-tidigare')).toHaveCount(0)
+
+  // Som standard visas budgetbehandlingen med den gällande årsplanen.
+  await page.goto('/politik/budget?ar=2021')
+  const val = page.getByTestId('filter-budgetbehandling')
+  await expect(val).toHaveValue('november')
+  await expect(val.locator('option')).toHaveText(['Juni 2020', 'December 2020 (gällande årsplan)'])
+  await expect(page.getByRole('heading', { name: 'Budgetförslag 2021, December 2020' })).toBeVisible()
+  await expect(page.locator('th.forslag[data-nyckel]')).toHaveCount(1)
+  await expect(page.getByTestId('tidigare-arsplan')).toHaveCount(0)
+
+  // Ändringar mot tidigare årsplan: tidigare → gällande med skillnaden, och en nämnd som en av dem inte anger.
+  const andr = page.getByTestId('andringar-mot-tidigare')
+  await expect(andr.getByRole('heading', { name: 'Ändringar mot tidigare årsplan' })).toBeVisible()
+  await expect(andr.locator('tr[data-organ="Skolnämnden"] td')).toHaveText(['640,0 mnkr', '655,0 mnkr', '+15,0 mnkr'])
+  await expect(andr.locator('tr[data-organ="Socialnämnden"] td')).toHaveText(['880,0 mnkr', 'Anges inte', '–'])
+  await expect(andr.locator('tr[data-organ="Kommunstyrelsen"] td')).toHaveText(['Anges inte', '180,0 mnkr', '–'])
+  await expect(andr.locator('tr[data-rad="skattesats"] td').last()).toHaveText('oförändrad')
+  await expect(andr.locator('tr[data-rad="resultat"]')).toContainText('2,3 % av skatter och bidrag')
+  await expect(andr.locator('tr[data-rad="resultat"]')).toContainText('2,0 % av skatter och bidrag')
+  const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']
+  expect((await new AxeBuilder({ page }).withTags(WCAG).analyze()).violations).toEqual([])
+
+  // Läsaren väljer juni. Valet speglas i URL:en, och den tidigare årsplanen är märkt och länkar till den nya.
+  await val.selectOption({ label: 'Juni 2020' })
+  await expect(page).toHaveURL(/ar=2021&behandling=($|&)/)
+  await expect(page.getByRole('heading', { name: 'Budgetförslag 2021, Juni 2020' })).toBeVisible()
+  await expect(page.locator('th.forslag[data-nyckel]')).toHaveCount(2)
+  await expect(page.locator('th.forslag[data-nyckel="majoritet"]').getByTestId('tidigare-arsplan-etikett')).toHaveText('Tidigare årsplan')
+  const notis = page.getByTestId('tidigare-arsplan')
+  await expect(notis).toHaveText(
+    'Årsplan 2021 är en tidigare årsplan. Ersattes av Årsplan 2021 November (M+S), antagen i KF 14 dec 2020.',
+  )
+  // Varje budgetbehandling jämförs mot sin egen årsplan.
+  await expect(page.locator('tr[data-organ="Skolnämnden"]').getByTestId('differens')).toHaveText('mot antagen +10,0 mnkr (+1,6 %)')
+  await expect(page.getByTestId('andringar-mot-tidigare')).toHaveCount(0)
+  expect((await new AxeBuilder({ page }).withTags(WCAG).analyze()).violations).toEqual([])
+
+  // Den tidigare årsplanen för sig är också märkt.
+  await page.locator('th.forslag[data-nyckel="majoritet"]').getByTestId('forslagslank').click()
+  await expect(page).toHaveURL(/\/politik\/budget\/2021\/majoritet$/)
+  await expect(page.getByTestId('tidigare-arsplan')).toContainText('Tidigare årsplan. Ersattes av Årsplan 2021 November (M+S)')
+  await page.getByTestId('tidigare-arsplan').getByRole('link', { name: 'Årsplan 2021 November (M+S)' }).click()
+  await expect(page.getByTestId('filter-budgetbehandling')).toHaveValue('november')
+
+  // Den nya årsplanen för sig, med undermappen i adressen.
+  await page.locator('th.forslag[data-nyckel="november/M+S"]').getByTestId('forslagslank').click()
+  await expect(page).toHaveURL(/\/politik\/budget\/2021\/november\/M\+S$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Årsplan 2021 November' })).toBeVisible()
+  await expect(page.getByTestId('tidigare-arsplan')).toHaveCount(0)
+  await page.getByTestId('alla-budgetforslag').click()
+  await expect(page).toHaveURL(/ar=2021&behandling=november/)
 })

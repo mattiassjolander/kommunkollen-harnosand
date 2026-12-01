@@ -11,6 +11,17 @@ Förslagen läggs i `data/budgetforslag/<budgetår>/`, som inte versionshanteras
 - Majoritetens förslag heter `majoritet.pdf` från 2023. Det är kommunens årsplan: majoriteten lägger fram den och fullmäktige antar den. Partierna anges då i `budget.json`. Den behandlas som övriga förslag.
 - Filerna är PDF eller Word (`.docx`) och ligger kvar i originalformatet som källa.
 
+### Flera budgetbehandlingar (#247)
+
+Årsmappen är budgetårets första **budgetbehandling**. Behandlar fullmäktige budgeten för samma budgetår igen, till exempel när en ny majoritet lägger fram en ny årsplan efter ett val, får den nya budgetbehandlingen en undermapp med små bokstäver: `data/budgetforslag/2027/november/`.
+
+- Undermappen har en egen `budget.json` i samma format, med `behandling` för fullmäktiges sammanträde.
+- En egen `planforutsattningar.xlsx` läggs i undermappen bara om förutsättningarna har ändrats. Bara fliken för budgetåret läses. Annars gäller budgetårets planförutsättningar.
+- Nyckeln får undermappen som prefix (`november/M+S`), så att samma partier i olika budgetbehandlingar inte krockar. Filerna i årsmappen behåller sina namn.
+- Undermappen `uppfoljning/` är uppföljningens dokument och ingen budgetbehandling.
+
+Budgetbehandlingarna ordnas med årsmappen först och sedan efter fullmäktiges datum. Den **gällande årsplanen** är den antagna budgeten i den senaste budgetbehandlingen som har en. En ny årsplan läses in med `antagen: false` och blir gällande först när en redaktör markerar den som antagen i en ny version, med hänvisning till fullmäktiges behandling, och en utgivare publicerar den. Inget byts automatiskt efter ett datum.
+
 ## planforutsattningar.xlsx
 
 En flik per budgetår, och fliken heter året (`2027`). Andra flikar, till exempel en översikt, läses inte. Kolumnerna är:

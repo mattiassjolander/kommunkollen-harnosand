@@ -20,10 +20,12 @@ Allt ligger i `data/budgetforslag/` i huvudmappen för repot. Mappen versionshan
 
 - `planforutsattningar.xlsx`: en flik per budgetår, och fliken heter året. Bara den här filen läses. Andra Excelfiler bredvid, till exempel `planforutsattningar 2027.xlsx`, är underlag.
 - `<budgetår>/<partier>.pdf` (eller `.docx`) och `<budgetår>/budget.json`. Budgetåret är året budgeten gäller, inte året förslaget lades fram. Filnamnet är partiförkortningarna i alfabetisk ordning (`L+M.pdf`). Majoritetens förslag heter `majoritet.pdf` och är årsplanen. Det namnet behålls.
+- `<budgetår>/<undermapp>/` för en ytterligare **budgetbehandling** (#247), till exempel en ny årsplan efter ett majoritetsskifte: `2027/november/M+S.pdf` med en egen `2027/november/budget.json`. Undermappen heter med små bokstäver, och årsmappen är årets första budgetbehandling. Lägg `planforutsattningar.xlsx` (bara fliken för budgetåret) i undermappen bara om förutsättningarna har ändrats, annars gäller budgetårets. Nyckeln får undermappen som prefix (`november/M+S`). Undermappen `uppfoljning/` är uppföljningens dokument och ingen budgetbehandling. Flytta eller döp aldrig om befintliga filer i årsmappen.
+- En ny årsplan läses in med `antagen: false` innan fullmäktige har beslutat. Den blir gällande först när en redaktör markerar den som antagen i en ny version, med fullmäktiges behandling som motivering, och en utgivare publicerar den.
 
 Kopiera originalet från användaren till rätt namn och lämna innehållet orört. Det lagras som källa och visas för läsaren.
 
-Klart när filen ligger under rätt budgetår med rätt namn.
+Klart när filen ligger under rätt budgetår, i rätt budgetbehandling, med rätt namn.
 
 ## 2. Tolka dokumentet
 
