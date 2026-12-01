@@ -58,10 +58,12 @@ Inbjudna testpersoner når appen på `https://kommunkollen.mattiastech.se` via e
 2. Cloudflare → `mattiastech.se` → SSL/TLS → Edge Certificates: slå på *Always Use HTTPS* och HSTS.
 3. Google Cloud Console: skapa en OAuth-klient av typen *Webbapplikation* med återkomstadressen `https://kommunkollen.mattiastech.se/api/auth/google/callback` (se README, Inloggning).
 4. Bestäm platsen för säkerhetskopian utanför servern (se Säkerhetskopiering nedan).
+5. Sätt upp webhooken och kontrollen av sajten i Home Assistant (se Övervakning nedan).
 
 **På servern**
 
 1. Installera säkerhetskopieringen (se Säkerhetskopiering nedan) och ta en säkerhetskopia: `ssh kommunkollen "systemctl start kommunkollen-backup"`.
+   Installera sedan vakten och lägg `LARM_WEBHOOK` i `.env` (se Övervakning nedan).
 2. Fyll i `/opt/kommunkollen/.env`:
 
    ```
@@ -283,8 +285,141 @@ ssh kommunkollen "/usr/local/bin/kommunkollen-aterlas --utfor /opt/kommunkollen/
 
 Dumpen har samma version av databasschemat som när den togs. Kör den version av appen som var i drift då, eller en senare, som migrerar vidare när backend startar.
 
+Vakten (se Övervakning nedan) larmar om säkerhetskopian misslyckas eller om den senaste dumpen är äldre än 26 timmar.
+
 Containern ingår **inte** i Proxmox nattliga backupjobb `nattlig-backup` än. Lägg till den på Proxmox-värden:
 
 ```bash
 ssh pve "pvesh set /cluster/backup/nattlig-backup --vmid 101,103,105,106,107"
+```
+
+## Övervakning
+
+Larm går som push till mobilen via Home Assistant (#240). Två delar:
+
+- **Sajten är nere:** Home Assistant frågar `https://kommunkollen.mattiastech.se/api/halsa` utifrån var 5:e minut, via Cloudflare och tunneln. Ingen kod på servern.
+- **Vakten:** systemd-timern `kommunkollen-vakt.timer` på servern kör `deploy/vakt/kommunkollen-vakt.sh` var 5:e minut. Skriptet samlar uppgifterna om disken, SSH och säkerhetskopian och kör `python -m app.vakt` i backend-containern, som kontrollerar alla fall och skickar larmen till en webhook i Home Assistant.
+
+Misslyckade deployer syns redan i e-post från GitHub.
+
+| Fall | Larm när | Inställning i `.env` (standard) |
+| --- | --- | --- |
+| Insamlingen | den senaste körningen av en datakälla (senaste veckan) misslyckades eller fick delvis fel. Larmet anger källorna och felen. | |
+| Säkerhetskopian | `kommunkollen-backup` misslyckades senast, det finns ingen dump eller den senaste dumpen i `BACKUP_KATALOG` är för gammal | `LARM_BACKUP_TIMMAR` (26) |
+| Nekade inloggningar | minst så många nekade inloggningar den senaste timmen (inloggningsloggen) | `LARM_NEKADE_PER_TIMME` (10) |
+| SSH | minst så många rader om misslyckade inloggningar i SSH-loggen under perioden. Ungefärligt: ett försök kan ge mer än en rad. | `LARM_SSH_FORSOK` (20), `LARM_SSH_MINUTER` (10) |
+| Disken | rotfilsystemet är minst så fullt, i procent | `LARM_DISK_PROCENT` (85) |
+| Vakten själv | vakten kunde inte köras, till exempel när backend eller databasen är nere | |
+
+**Hur larmen skickas**
+
+- Ett nytt problem ger ett larm. Samma larm skickas inte igen förrän problemet har varit löst, och när det löses kommer ett meddelande som börjar med "Åtgärdat:". Pågående problem finns i tabellen `larm` (vakten själv: en fil i `/var/lib/kommunkollen-vakt`).
+- Larmet är en POST med JSON till `LARM_WEBHOOK`: `{"lage": "larm" | "atgardat", "nyckel": "disk", "rubrik": "Disken är nästan full", "meddelande": "Disken på servern är 91 % full (gränsen är 85 %)."}`. Nycklarna är `insamling`, `sakerhetskopia`, `inloggningar`, `ssh`, `disk` och `vakten`.
+- Går det inte att nå Home Assistant försöker vakten igen vid nästa kontroll.
+- Utan `LARM_WEBHOOK` skickas inga larm, men varningarna loggas (`journalctl -u kommunkollen-vakt`).
+- Webhookens adress är en hemlighet: den som känner till den kan skicka push till mobilen. Den står bara i `.env` på servern, och vakten skriver aldrig ut den. Inställningarna läses ur `.env` vid varje körning, så ingen omstart behövs.
+- Larmen innehåller inga IP-adresser eller e-postadresser, bara antal.
+
+### Uppsättning i Home Assistant
+
+1. **Webhooken och pushen.** Skapa en automation (Inställningar → Automationer → Skapa → Redigera i YAML). Välj ett långt slumpat webhook-id, till exempel med `openssl rand -hex 24`, och byt `mobile_app_din_telefon` mot tjänsten för din telefon (Utvecklarverktyg → Åtgärder, sök på `notify.mobile_app`):
+
+   ```yaml
+   alias: Kommunkollen larm
+   triggers:
+     - trigger: webhook
+       webhook_id: <slumpat webhook-id>
+       allowed_methods: [POST]
+       local_only: true
+   actions:
+     - action: notify.mobile_app_din_telefon
+       data:
+         title: "Kommunkollen: {{ trigger.json.rubrik }}"
+         message: "{{ trigger.json.meddelande }}"
+         data:
+           tag: "kommunkollen-{{ trigger.json.nyckel }}"
+   mode: queued
+   ```
+
+   `local_only: true` gör att webhooken bara tar emot anrop från hemnätverket. Taggen gör att "Åtgärdat" ersätter larmet på telefonen.
+
+2. **Sajten är nere.** Lägg till en sensor i `configuration.yaml` och starta om Home Assistant:
+
+   ```yaml
+   binary_sensor:
+     - platform: rest
+       name: Kommunkollen
+       resource: https://kommunkollen.mattiastech.se/api/halsa
+       scan_interval: 300
+       timeout: 20
+       device_class: connectivity
+       value_template: "{{ value_json.status == 'ok' }}"
+   ```
+
+   Och en automation som larmar när sensorn inte är `on` (svaret är fel eller saknas helt) och när den kommer tillbaka:
+
+   ```yaml
+   alias: Kommunkollen nere
+   triggers:
+     - trigger: state
+       entity_id: binary_sensor.kommunkollen
+       to: ["off", "unavailable"]
+       for: "00:05:00"
+       id: nere
+     - trigger: state
+       entity_id: binary_sensor.kommunkollen
+       from: ["off", "unavailable"]
+       to: "on"
+       id: uppe
+   actions:
+     - action: notify.mobile_app_din_telefon
+       data:
+         title: >-
+           {{ 'Kommunkollen: Sajten är nere' if trigger.id == 'nere' else 'Kommunkollen: Åtgärdat: Sajten är nere' }}
+         message: >-
+           {{ 'https://kommunkollen.mattiastech.se/api/halsa svarar inte.' if trigger.id == 'nere' else 'Sajten svarar igen.' }}
+         data:
+           tag: kommunkollen-sajten
+   mode: queued
+   ```
+
+   Kontrollen går utifrån, via Cloudflare och tunneln, så den märker också om tunneln är nere.
+
+### Installation på servern
+
+Görs efter användarens ja. Från en utcheckning av repot:
+
+```bash
+scp deploy/vakt/kommunkollen-vakt.sh kommunkollen:/usr/local/bin/kommunkollen-vakt
+scp deploy/vakt/kommunkollen-vakt.service deploy/vakt/kommunkollen-vakt.timer kommunkollen:/etc/systemd/system/
+ssh kommunkollen "chmod 755 /usr/local/bin/kommunkollen-vakt && systemctl daemon-reload"
+```
+
+Lägg till webhooken i `/opt/kommunkollen/.env` på servern (redigera filen, till exempel med `ssh -t kommunkollen nano /opt/kommunkollen/.env`, så att adressen inte hamnar i skalets historik):
+
+```
+LARM_WEBHOOK=http://<Home Assistants adress>:8123/api/webhook/<slumpat webhook-id>
+# Valfritt, standardvärdena räcker oftast:
+# LARM_NEKADE_PER_TIMME=10
+# LARM_SSH_FORSOK=20
+# LARM_SSH_MINUTER=10
+# LARM_DISK_PROCENT=85
+# LARM_BACKUP_TIMMAR=26
+```
+
+Kör vakten en gång och se resultatet, och slå sedan på timern:
+
+```bash
+ssh kommunkollen "systemctl start kommunkollen-vakt; journalctl -u kommunkollen-vakt -n 20 --no-pager"
+ssh kommunkollen "systemctl enable --now kommunkollen-vakt.timer && systemctl list-timers kommunkollen-vakt.timer"
+```
+
+Vakten kräver den version av backend som har tabellen `larm` (migreringen körs när backend startar).
+
+**Prova larmet:** sänk tillfälligt `LARM_DISK_PROCENT` till 1 i `.env` och kör `systemctl start kommunkollen-vakt`. Ett larm om disken ska komma till telefonen. Ta bort raden och kör igen: då kommer "Åtgärdat". Kommer inget, se `journalctl -u kommunkollen-vakt` och automationens spårning i Home Assistant.
+
+**Se pågående larm:**
+
+```bash
+ssh kommunkollen "cd /opt/kommunkollen && docker compose exec db psql -U kommunkollen -d kommunkollen -c 'select nyckel, rubrik, sedan from larm'"
 ```

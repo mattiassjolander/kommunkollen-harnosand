@@ -203,9 +203,72 @@ jobs:
           sed -i '/^BACKUP_MAL=/d' .env
           if deploy/backup/kommunkollen-backup.sh; then echo "::error::Lyckades utan BACKUP_MAL"; exit 1; fi
 
+  vakt:
+    name: Vakten på värden
+    runs-on: ubuntu-latest
+    # Skriptet i deploy/vakt med en fejkad docker och en fejkad webhook (#240). Vakten själv testas i backend.
+    env:
+      KOMMUNKOLLEN_KATALOG: /tmp/vk
+      VAKT_TILLSTAND: /tmp/vk/tillstand
+    steps:
+      - uses: actions/checkout@v7
+      - name: Förbered
+        run: |
+          mkdir -p /tmp/vk/backup /tmp/vk/bin
+          touch -d '3 hours ago' /tmp/vk/backup/kommunkollen-2026-01-01.dump
+          cat > /tmp/vk/.env <<'ENV'
+          AUTH_ANVANDARE=a@example.test=redaktor; b@example.test=lasare
+          BACKUP_KATALOG=/tmp/vk/backup
+          LARM_WEBHOOK="http://127.0.0.1:8099/api/webhook/hemligt-id"
+          LARM_DISK_PROCENT=90
+          ENV
+          # docker compose exec: sparar stdin och lyckas, eller misslyckas om /tmp/vk/nere finns.
+          cat > /tmp/vk/bin/docker <<'SH'
+          #!/usr/bin/env bash
+          cat > /tmp/vk/stdin.json
+          [[ ! -e /tmp/vk/nere ]]
+          SH
+          chmod +x /tmp/vk/bin/docker
+          # Webhooken: sparar varje anrop som en rad.
+          python3 - <<'PY' &
+          import http.server
+          class H(http.server.BaseHTTPRequestHandler):
+              def do_POST(self):
+                  data = self.rfile.read(int(self.headers["Content-Length"]))
+                  open("/tmp/vk/webhook.log", "ab").write(self.path.encode() + b" " + data + b"\n")
+                  self.send_response(200); self.end_headers()
+          http.server.HTTPServer(("127.0.0.1", 8099), H).serve_forever()
+          PY
+          sleep 1
+      - name: Uppgifterna till vakten
+        run: |
+          PATH=/tmp/vk/bin:$PATH deploy/vakt/kommunkollen-vakt.sh
+          jq . /tmp/vk/stdin.json | grep -v LARM_WEBHOOK
+          jq -e '.installningar.LARM_WEBHOOK == "http://127.0.0.1:8099/api/webhook/hemligt-id"
+                 and .installningar.LARM_DISK_PROCENT == "90" and .installningar.LARM_SSH_FORSOK == ""
+                 and (.disk_procent | type) == "number" and (.ssh_misslyckade | type) == "number"
+                 and .sakerhetskopia.misslyckad == false
+                 and (now - .sakerhetskopia.senaste_dump) > 10000 and (now - .sakerhetskopia.senaste_dump) < 12000' \
+            /tmp/vk/stdin.json
+          test ! -e /tmp/vk/webhook.log
+      - name: Vakten kunde inte köras ger ett larm, en gång, och sedan åtgärdat
+        run: |
+          touch /tmp/vk/nere
+          for i in 1 2; do
+            ut=$(PATH=/tmp/vk/bin:$PATH deploy/vakt/kommunkollen-vakt.sh 2>&1) && exit 1
+            echo "$ut"
+            if grep -q hemligt-id <<<"$ut"; then echo "::error::Webhookens adress skrevs ut"; exit 1; fi
+          done
+          rm /tmp/vk/nere
+          PATH=/tmp/vk/bin:$PATH deploy/vakt/kommunkollen-vakt.sh
+          cat /tmp/vk/webhook.log
+          test "$(wc -l < /tmp/vk/webhook.log)" = 2
+          head -n 1 /tmp/vk/webhook.log | grep -q '^/api/webhook/hemligt-id {"lage": "larm", "nyckel": "vakten", "rubrik": "Vakten kunde inte köras"'
+          tail -n 1 /tmp/vk/webhook.log | cut -d' ' -f2- | jq -e '.lage == "atgardat"'
+
   images:
     name: Bygg och publicera images
-    needs: [backend, frontend, nginx, backup]
+    needs: [backend, frontend, nginx, backup, vakt]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
