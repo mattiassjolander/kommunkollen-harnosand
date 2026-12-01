@@ -220,6 +220,17 @@ Märkningar (#162) är regelbaserade uppgifter om en behandling eller ett ärend
 - På ett ärende har en märkning som finns vid flera behandlingar antalet, "Votering (2)".
 - Filtret *Märkning* ligger i filterraden ovanför listan och speglas i URL:en (`markning=`). Det har samma etikett, kontroll och höjd som de andra filtren i raden. I Sök står hjälptexten "Välj en märkning och lämna sökrutan tom för att se alla." under filterraden så länge sökrutan är tom.
 
+## Begreppsförklaringar
+
+Svåra ord i ekonomi, politik och planering förklaras på klarspråk utan att läsaren lämnar sidan (#236).
+
+- Förklaringarna står i `frontend/src/begrepp.ts`. Varje begrepp har en förklaring på en eller två meningar, en källa (till exempel SKR, Kolada, kommunallagen eller plan- och bygglagen) och de ordformer som märks i text. De granskas i PR:en, och det finns inget redaktionsflöde för dem.
+- Text med begrepp skrivs med `BegreppText`. Bara hela ord märks, och bara **första förekomsten i en vy**. Den får en prickad understrykning i textens egen färg, och markören blir ett frågetecken.
+- Förklaringen är en tooltip på `--surface-raised` med hårlinjekant och svag skugga, 13 px text och källan i 12 px `--ink-muted` under. Den visas vid hover, vid tangentbordsfokus och vid tryck på mobil, och stängs med Esc, när fokus lämnar ordet och vid tryck utanför. Pekaren kan flyttas in över förklaringen utan att den stängs (WCAG 1.4.13).
+- Utanför en länk är ordet en knapp med `aria-describedby` till förklaringen. I en länk, som stat-kortens rubriker, kan ordet inte vara en egen knapp: förklaringen beskriver då länken och visas när länken får fokus, och första trycket på en pekskärm visar förklaringen i stället för att följa länken.
+- Förklaringen innehåller inga länkar. Sidan `/begrepp`, med en länk från sidfoten, listar alla begrepp i bokstavsordning med källa, och varje begrepp har ett ankare (`/begrepp#soliditet`).
+- Ett ord med flera betydelser märks inte automatiskt. *Granskning* är revisionens granskning i GLOSSARY.md, så planens granskning märks bara som *granskningsskede* eller *granskningstid*.
+
 ## Ton i text
 
 - Saklig och beskrivande. Skriv vad datan visar, inte vad läsaren ska tycka.

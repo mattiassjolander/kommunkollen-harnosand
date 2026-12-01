@@ -191,6 +191,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tangent))
           <RouterView />
         </main>
         <footer class="sidfot">
+          <!-- Begreppsförklaringar (#236). -->
+          <RouterLink to="/begrepp" class="sidfotslank">Begrepp</RouterLink>
+          <span aria-hidden="true"> · </span>
           <button type="button" class="lank" data-testid="visa-teman" @click="sattVisaTeman(!visaTeman)">
             {{ visaTeman ? 'Visa inte teman' : 'Visa teman' }}
           </button>
@@ -374,6 +377,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tangent))
 }
 .sidfot .lank {
   margin-top: 0;
+}
+.sidfot .sidfotslank {
+  color: var(--accent);
 }
 /* Smal skärm: navigeringen blir en meny som öppnas med en knapp i sidhuvudet. */
 @media (max-width: 900px) {
