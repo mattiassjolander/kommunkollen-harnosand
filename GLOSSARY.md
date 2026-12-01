@@ -501,6 +501,10 @@ Det som en träff på sidan Sök visar: en behandling, en sida i ett protokoll, 
 Alla sökenheter med deras text. Det uppdateras i insamlingen, efter omtolkning och när rättelser publiceras eller återkallas, och kan byggas om med `python -m app.sokindex --bygg-om`.
 _Avoid_: AI-sökning (sökningen hittar och länkar till källorna, den svarar inte själv)
 
+**Sökförslag**:
+En genväg till en sida (en ledamot, ett organ, ett styrande dokument eller ett ärende) som föreslås medan man skriver i sökrutan. Ett sökförslag är inte en sökträff, utan den fulla sökningen körs först när man söker.
+_Avoid_: autocomplete, sökträff
+
 **Stycke**:
 En del av en sökenhets text, cirka 300 ord som överlappar med nästa, med rubriken först. Varje stycke har en vektor från sökmodellen och enhetens sidnummer (ADR-0008).
 

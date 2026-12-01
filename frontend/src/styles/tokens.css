@@ -171,6 +171,14 @@
   --markning-oenighet-text: #e6d2b2;
 }
 
+/* Ytans färger, räknade i :root. Sidhuvudet byter --ink och --accent till vitt, och flytande lager i det (som
+   sökförslagen, #246) använder de här för att få ytans färger tillbaka. */
+:root {
+  --ink-yta: var(--ink);
+  --ink-muted-yta: var(--ink-muted);
+  --accent-yta: var(--accent);
+}
+
 *,
 *::before,
 *::after {

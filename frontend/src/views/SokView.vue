@@ -23,6 +23,7 @@ import Felaktighetsmarkering from '../components/Felaktighetsmarkering.vue'
 import Tolkningsmarkering from '../components/Tolkningsmarkering.vue'
 import Markningar from '../components/Markningar.vue'
 import Markningsfilter from '../components/Markningsfilter.vue'
+import Sokfalt from '../components/Sokfalt.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -152,13 +153,12 @@ const sammantrade = (t: Soktraff) => ({
   <section>
     <h1>Sök</h1>
     <form class="sokform" role="search" aria-label="Sök" @submit.prevent="sokNu">
-      <label class="dold" for="sok-falt">Sökord</label>
-      <input
+      <Sokfalt
         id="sok-falt"
         v-model="text"
-        type="search"
+        etikett="Sökord"
         placeholder="Till exempel förskola, KS/2026-386 eller ett namn"
-        data-testid="sokfalt"
+        testid="sokfalt"
       />
       <button type="submit" class="primar">Sök</button>
     </form>
@@ -309,7 +309,7 @@ h1 {
   gap: 8px;
   max-width: 720px;
 }
-.sokform input {
+.sokform :deep(input) {
   flex: 1;
   min-width: 0;
   padding: 8px 12px;
