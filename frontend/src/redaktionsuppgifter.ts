@@ -24,21 +24,20 @@ export const REDAKTIONSUPPGIFTER = {
   /** Vem som driver plattformen och i vilken form, till exempel privatperson eller förening. */
   organisation: 'Mattias Sjölander, privatperson',
   epost: 'mattias.sjolander@gmail.com',
-  // Jävsdeklarationen: det som inte är angett står kvar som platshållare och fylls i av var och en.
   redaktion: [
     {
       namn: 'Mattias Sjölander',
       roll: 'Ansvarig utgivare',
       partimedlemskap: 'Miljöpartiet de gröna',
       politiskaUppdrag: 'Ledamot i kommunfullmäktige',
-      anstallningIKommunen: platshallare('anställning eller uppdrag i Härnösands kommun'),
+      anstallningIKommunen: 'Inga',
     },
     {
       namn: 'Helena Elfvendal',
       roll: 'Redaktör',
       partimedlemskap: 'Miljöpartiet de gröna',
       politiskaUppdrag: 'Ledamot i kommunfullmäktige och andre vice ordförande i samhällsnämnden',
-      anstallningIKommunen: platshallare('anställning eller uppdrag i Härnösands kommun'),
+      anstallningIKommunen: 'Inga',
     },
     {
       namn: 'Knapp-Britta Thyr',
@@ -46,14 +45,14 @@ export const REDAKTIONSUPPGIFTER = {
       partimedlemskap: 'Miljöpartiet de gröna',
       politiskaUppdrag:
         'Ledamot i kommunfullmäktige, oppositionsråd och andre vice ordförande i kommunstyrelsen',
-      anstallningIKommunen: platshallare('anställning eller uppdrag i Härnösands kommun'),
+      anstallningIKommunen: 'Inga',
     },
     {
       namn: 'Gil Roitto',
       roll: 'Redaktör',
       partimedlemskap: 'Miljöpartiet de gröna',
       politiskaUppdrag: 'Ersättare i kommunfullmäktige och i kommunstyrelsen',
-      anstallningIKommunen: platshallare('anställning eller uppdrag i Härnösands kommun'),
+      anstallningIKommunen: 'Inga',
     },
   ] as Redaktionsmedlem[],
   finansiering: {
