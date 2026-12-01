@@ -7,6 +7,7 @@ import type { RouteLocationRaw } from 'vue-router'
 import type { Nyckeltal } from '../api'
 import { forandring, perPeriod, skillnad as skillnadMotRiket } from '../analys'
 import { datum, procentforandring, siffra, tal, visningsskala } from '../format'
+import BegreppText from './BegreppText.vue'
 import Revisionsmarkering from './Revisionsmarkering.vue'
 
 const props = defineProps<{
@@ -72,9 +73,9 @@ const beteckning = computed(() => {
 <template>
   <article class="statkort" data-testid="statkort" :data-matt="nyckeltal.id">
     <h3>
-      <RouterLink :to="lank">{{ titel ?? serie?.matt.titel ?? nyckeltal.id }}</RouterLink>
+      <RouterLink :to="lank"><BegreppText :text="titel ?? serie?.matt.titel ?? nyckeltal.id" i-lank /></RouterLink>
     </h3>
-    <p v-if="forklaring" class="forklaring" data-testid="forklaring">{{ forklaring }}</p>
+    <p v-if="forklaring" class="forklaring" data-testid="forklaring"><BegreppText :text="forklaring" /></p>
     <template v-if="senaste">
       <p class="varde">
         <span class="tal" data-testid="statvarde">{{ tal(senaste.varde, skala.enhet) }}</span>

@@ -4,6 +4,7 @@ import type { RouteLocationRaw } from 'vue-router'
 import { kortankare, varianter, type Nyckeltalskort } from '../api'
 import { csv, forandring, laddaNer, mandatperioder, perPeriod, skillnad as skillnadMotRiket } from '../analys'
 import { procentforandring, siffra, tal, visningsskala } from '../format'
+import BegreppText from './BegreppText.vue'
 import Kallrad from './Kallrad.vue'
 import Revisionsmarkering from './Revisionsmarkering.vue'
 import Stapeldiagram from './Stapeldiagram.vue'
@@ -120,7 +121,7 @@ const kallnamn = computed(() =>
     :data-visad="visad.id"
   >
     <div class="huvud">
-      <h3>{{ titel ?? nyckeltal.serie?.matt.titel ?? serie?.matt.titel ?? nyckeltal.id }}</h3>
+      <h3><BegreppText :text="titel ?? nyckeltal.serie?.matt.titel ?? serie?.matt.titel ?? nyckeltal.id" /></h3>
       <div class="vaxlar">
         <div
           v-if="nyckeltal.per_invanare"

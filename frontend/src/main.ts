@@ -11,6 +11,7 @@ import SkatteunderlagView from './views/SkatteunderlagView.vue'
 import UndersokningarView from './views/UndersokningarView.vue'
 import RankningarView from './views/RankningarView.vue'
 import RankningView from './views/RankningView.vue'
+import BegreppView from './views/BegreppView.vue'
 import BudgetOchUtfallView from './views/BudgetOchUtfallView.vue'
 import FlodenView from './views/FlodenView.vue'
 import KommandeView from './views/KommandeView.vue'
@@ -119,6 +120,8 @@ const router = createRouter({
     { path: '/integritet', component: IntegritetView, meta: { titel: 'Integritet' } },
     { path: '/tillganglighet', component: TillganglighetView, meta: { titel: 'Tillgänglighet' } },
     { path: '/sok', component: SokView, meta: { titel: 'Sök' } },
+    // Begreppsförklaringar (#236), med en länk från sidfoten.
+    { path: '/begrepp', component: BegreppView, meta: { titel: 'Begrepp' } },
   ],
 })
 
