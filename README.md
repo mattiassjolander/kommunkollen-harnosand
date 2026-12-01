@@ -74,7 +74,7 @@ Hur SKR:s skatteunderlagsprognos hämtas och räknas om för Härnösand står i
 | --- | --- |
 | `DATABASE_URL` | Postgres-anslutning. Utelämnad i utveckling = inbäddad Postgres. |
 | `INSPELNINGAR` | Katalog med inspelade källsvar (bara för test och utveckling). |
-| `INSAMLING_DAGAR` | Dagar i månaden då insamlingen körs automatiskt, t.ex. `1,15` (standard). Tomt stänger av schemat. |
+| `INSAMLING_DAGAR` | När insamlingen körs automatiskt: `alla` (varje dag, standard) eller dagar i månaden, t.ex. `1,15`. Tomt stänger av schemat. |
 | `INSAMLING_KLOCKAN` | Klockslag för den automatiska insamlingen, svensk tid (standard `03:00`). |
 | `KOLADA_ANROP_PER_SEKUND`, `SCB_ANROP_PER_SEKUND`, `SKR_ANROP_PER_SEKUND`, `PROTOKOLL_ANROP_PER_SEKUND` | Högsta anropsfrekvens mot källan (standard 5, 2, 1 respektive 1). `0` tar bort gränsen. |
 | `SOFFICE` | Sökväg till LibreOffice `soffice` om den inte finns i `PATH`. |

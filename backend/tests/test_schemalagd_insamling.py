@@ -68,6 +68,18 @@ def test_schemat_kan_andras_via_konfiguration(monkeypatch):
     assert Schema.fran_miljo() is None  # schemat avstängt
 
 
+def test_standardschemat_kor_varje_dag(monkeypatch):
+    monkeypatch.delenv("INSAMLING_DAGAR", raising=False)
+    monkeypatch.delenv("INSAMLING_KLOCKAN", raising=False)
+    schema = Schema.fran_miljo()
+    assert schema.dagar == tuple(range(1, 32))
+    assert schema.nasta(t(11, 13)) == t(11, 14, 3)
+    assert schema.nasta(t(2, 28, 4)) == t(3, 1, 3)  # över månadsskiftet
+
+    monkeypatch.setenv("INSAMLING_DAGAR", " Alla ")
+    assert Schema.fran_miljo().dagar == tuple(range(1, 32))
+
+
 def test_ogiltigt_schema_ger_tydligt_fel(monkeypatch):
     monkeypatch.setenv("INSAMLING_DAGAR", "1,32")
     with pytest.raises(ValueError, match="INSAMLING_DAGAR"):
