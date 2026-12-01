@@ -19,15 +19,36 @@ export interface Redaktionsmedlem {
   politiskaUppdrag: string
   anstallningIKommunen: string
 }
-
 export const REDAKTIONSUPPGIFTER = {
-  ansvarigUtgivare: platshallare('ansvarig utgivare'),
+  ansvarigUtgivare: 'Mattias Sjölander',
   /** Vem som driver plattformen och i vilken form, till exempel privatperson eller förening. */
-  organisation: platshallare('vem som driver plattformen och organisationsform'),
-  epost: platshallare('redaktionens e-postadress'),
+  organisation: 'Mattias Sjölander, privatperson',
+  epost: 'mattias.sjolander@gmail.com',
+  // Jävsdeklarationen: det som inte är angett står kvar som platshållare och fylls i av var och en.
   redaktion: [
     {
-      namn: platshallare('namn'),
+      namn: 'Mattias Sjölander',
+      roll: 'Ansvarig utgivare',
+      partimedlemskap: platshallare('partimedlemskap'),
+      politiskaUppdrag: platshallare('politiska uppdrag'),
+      anstallningIKommunen: platshallare('anställning eller uppdrag i Härnösands kommun'),
+    },
+    {
+      namn: 'Helena Elfvendal',
+      roll: platshallare('roll i redaktionen'),
+      partimedlemskap: platshallare('partimedlemskap'),
+      politiskaUppdrag: platshallare('politiska uppdrag'),
+      anstallningIKommunen: platshallare('anställning eller uppdrag i Härnösands kommun'),
+    },
+    {
+      namn: 'Knapp-Britta Thyr',
+      roll: platshallare('roll i redaktionen'),
+      partimedlemskap: platshallare('partimedlemskap'),
+      politiskaUppdrag: platshallare('politiska uppdrag'),
+      anstallningIKommunen: platshallare('anställning eller uppdrag i Härnösands kommun'),
+    },
+    {
+      namn: 'Gil Roitto',
       roll: platshallare('roll i redaktionen'),
       partimedlemskap: platshallare('partimedlemskap'),
       politiskaUppdrag: platshallare('politiska uppdrag'),
@@ -35,8 +56,8 @@ export const REDAKTIONSUPPGIFTER = {
     },
   ] as Redaktionsmedlem[],
   finansiering: {
-    betalare: platshallare('vem som betalar driften'),
-    driftkostnad: platshallare('ungefärlig driftkostnad per månad, server och domän'),
-    aiKostnad: platshallare('ungefärlig kostnad för AI per månad'),
+    betalare: 'Mattias Sjölander, privat',
+    driftkostnad: 'Cirka 100 kr per år för server och domän',
+    aiKostnad: 'Cirka 250 kr per månad',
   },
 }
