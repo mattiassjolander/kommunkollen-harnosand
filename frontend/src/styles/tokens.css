@@ -2,25 +2,25 @@
 
 :root {
   color-scheme: light;
-  --page: #f5f5f5;
+  --page: #f3f6f9;
   --surface: #ffffff;
   --surface-raised: #ffffff;
-  --ink: #0b0b0b;
-  --ink-secondary: #52514e;
-  --ink-muted: #6b6a65;
-  --line: #e1e0d9;
-  --line-strong: #c3c2b7;
-  /* Härnösands platsvarumärke (design.md, Platsvarumärket): blå accent, ljusrosa navigering,
-     ljusgrön markering och blått sidhuvud. */
+  --ink: #0b0d10;
+  --ink-secondary: #46505b;
+  --ink-muted: #5a6470;
+  --line: #dfe5ec;
+  --line-strong: #c0c9d3;
+  /* Accenten är Härnösands platsvarumärkes blå (design.md, Platsvarumärket). Sidhuvudet är djupblått i samma
+     kulör, navigeringen ljusgrå och gråtonerna kalla (#260). */
   --accent: #0070b3;
-  --accent-wash: #e6f1e0;
-  --nav: #fce8ec;
-  --sidhuvud: #0070b3;
+  --accent-wash: #e4eff9;
+  --nav: #eef1f4;
+  --sidhuvud: #0c3a5e;
   --sidhuvud-ink: #ffffff;
   /* Sökrutan i sidhuvudet är vit i båda lägena (#251). */
   --sokfalt: #ffffff;
   --sokfalt-ink: #0b0b0b;
-  --sokfalt-ink-muted: #5f5e5a;
+  --sokfalt-ink-muted: #5a6470;
   --logotyp-ljus: block;
   --logotyp-morkt: none;
   /* Högtidsteman (design.md, Högtidsteman): bara platsvarumärkets blå, ljusrosa, ljusgröna och vita,
@@ -88,18 +88,18 @@
 @media (prefers-color-scheme: dark) {
   :root:where(:not([data-theme='light'])) {
     color-scheme: dark;
-    --page: #0d0d0d;
-    --surface: #1a1a19;
-    --surface-raised: #242423;
-    --ink: #f0efec;
-    --ink-secondary: #c3c2b7;
-    --ink-muted: #9c9a94;
-    --line: #2c2c2a;
-    --line-strong: #383835;
+    --page: #0c1014;
+    --surface: #151b21;
+    --surface-raised: #1e252d;
+    --ink: #eef2f6;
+    --ink-secondary: #c0c9d3;
+    --ink-muted: #98a3af;
+    --line: #26303a;
+    --line-strong: #36424e;
     --accent: #6cb6ea;
-    --accent-wash: #1e2c38;
-    --nav: #2a1f22;
-    --sidhuvud: #005a8f;
+    --accent-wash: #1b2b39;
+    --nav: #111820;
+    --sidhuvud: #0a2a45;
     --sidhuvud-ink: #ffffff;
     /* Ljusare rött i mörkt läge, så att texten klarar 4,5:1 mot korten (#199). */
     --status-critical: #e66767;
@@ -133,18 +133,18 @@
 
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --page: #0d0d0d;
-  --surface: #1a1a19;
-  --surface-raised: #242423;
-  --ink: #f0efec;
-  --ink-secondary: #c3c2b7;
-  --ink-muted: #9c9a94;
-  --line: #2c2c2a;
-  --line-strong: #383835;
+  --page: #0c1014;
+  --surface: #151b21;
+  --surface-raised: #1e252d;
+  --ink: #eef2f6;
+  --ink-secondary: #c0c9d3;
+  --ink-muted: #98a3af;
+  --line: #26303a;
+  --line-strong: #36424e;
   --accent: #6cb6ea;
-  --accent-wash: #1e2c38;
-  --nav: #2a1f22;
-  --sidhuvud: #005a8f;
+  --accent-wash: #1b2b39;
+  --nav: #111820;
+  --sidhuvud: #0a2a45;
   --sidhuvud-ink: #ffffff;
   /* Ljusare rött i mörkt läge, så att texten klarar 4,5:1 mot korten (#199). */
   --status-critical: #e66767;

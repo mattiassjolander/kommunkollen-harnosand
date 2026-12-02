@@ -2,7 +2,7 @@
 
 Kommunkollen behandlar alla partier lika och är inte en kanal för något parti (kravspec avsnitt 18). Profilen ska därför se ut som ett **sakligt, oberoende granskningsverktyg**: lugn, informationstät och utan färger eller former som associerar till något parti. Datan ska vara det som syns.
 
-Ramen runt datan (navigering, sidhuvud, accent och logotyp) använder **Härnösands platsvarumärke** "Härnösand Höga Kusten" (se *Platsvarumärket*). Platsvarumärket är fritt att använda för den som vill visa stolthet över platsen. Det är inte kommunens organisationslogotyp, och plattformen anger alltid att den är oberoende av kommunen.
+Ramen runt datan hämtar accentens blå, logotyperna och bilden på Översikt ur **Härnösands platsvarumärke** "Härnösand Höga Kusten" (se *Platsvarumärket*). Platsvarumärket är fritt att använda för den som vill visa stolthet över platsen. Det är inte kommunens organisationslogotyp, och plattformen anger alltid att den är oberoende av kommunen.
 
 ## Principer
 
@@ -20,26 +20,26 @@ Alla färger definieras som CSS-variabler (tokens) i `:root`, med egna värden f
 
 | Roll | Ljust | Mörkt | Användning |
 |---|---|---|---|
-| `--page` | `#f5f5f5` | `#0d0d0d` | Sidans bakgrund |
-| `--surface` | `#ffffff` | `#1a1a19` | Kort, paneler, diagramyta |
-| `--surface-raised` | `#ffffff` | `#242423` | Menyer, tooltips, dialoger |
-| `--ink` | `#0b0b0b` | `#f0efec` | Brödtext, rubriker, siffror |
-| `--ink-secondary` | `#52514e` | `#c3c2b7` | Underrubriker, etiketter |
-| `--ink-muted` | `#6b6a65` | `#9c9a94` | Axlar, källrader, metadata |
-| `--line` | `#e1e0d9` | `#2c2c2a` | Hårlinjer, rutnät, tabellrader |
-| `--line-strong` | `#c3c2b7` | `#383835` | Kantlinjer, baslinjer |
+| `--page` | `#f3f6f9` | `#0c1014` | Sidans bakgrund |
+| `--surface` | `#ffffff` | `#151b21` | Kort, paneler, diagramyta |
+| `--surface-raised` | `#ffffff` | `#1e252d` | Menyer, tooltips, dialoger |
+| `--ink` | `#0b0d10` | `#eef2f6` | Brödtext, rubriker, siffror |
+| `--ink-secondary` | `#46505b` | `#c0c9d3` | Underrubriker, etiketter |
+| `--ink-muted` | `#5a6470` | `#98a3af` | Axlar, källrader, metadata |
+| `--line` | `#dfe5ec` | `#26303a` | Hårlinjer, rutnät, tabellrader |
+| `--line-strong` | `#c0c9d3` | `#36424e` | Kantlinjer, baslinjer |
 | `--accent` | `#0070b3` | `#6cb6ea` | Länkar, fokusring, vald flik, primärknapp, vyrubrik på Översikt |
-| `--accent-wash` | `#e6f1e0` | `#1e2c38` | Markerad rad, vald yta |
-| `--nav` | `#fce8ec` | `#2a1f22` | Navigeringens bakgrund |
-| `--sidhuvud` | `#0070b3` | `#005a8f` | Sidhuvudet med statusindikatorn |
+| `--accent-wash` | `#e4eff9` | `#1b2b39` | Markerad rad, vald yta |
+| `--nav` | `#eef1f4` | `#111820` | Navigeringens bakgrund |
+| `--sidhuvud` | `#0c3a5e` | `#0a2a45` | Sidhuvudet med statusindikatorn |
 | `--sidhuvud-ink` | `#ffffff` | `#ffffff` | Text i sidhuvudet |
 | `--sokfalt` | `#ffffff` | `#ffffff` | Sökrutan i sidhuvudet |
 | `--sokfalt-ink` | `#0b0b0b` | `#0b0b0b` | Text i sökrutan |
-| `--sokfalt-ink-muted` | `#5f5e5a` | `#5f5e5a` | Platshållare, förstoringsglas och /-markering i sökrutan |
+| `--sokfalt-ink-muted` | `#5a6470` | `#5a6470` | Platshållare, förstoringsglas och /-markering i sökrutan |
 
-**Accenten** är platsvarumärkets blå (#0070B3). I mörkt läge används en ljusare blå med samma kulör. Den används för interaktion och markering, aldrig i diagram. Den ljusrosa och den ljusgröna kommer också ur platsvarumärket. Platsvarumärkets gula (#F2B219) och korallröda (#F56365) används inte, eftersom de ligger nära SD:s respektive S:s och V:s färger och inte behövs för någon roll.
+**Accenten** är platsvarumärkets blå (#0070B3). I mörkt läge används en ljusare blå med samma kulör. Den används för interaktion och markering, aldrig i diagram. Resten av ramen är neutral (#260): sidhuvudet är djupblått i accentens kulör, navigeringen ljusgrå och gråtonerna kalla, så att accenten är den enda tydliga färgen i ramen. Sidhuvudet ligger närmast Liberalernas färg men är tydligt mörkare, och det ligger långt från Kristdemokraternas mörkblå. Platsvarumärkets gula (#F2B219) och korallröda (#F56365) används inte, eftersom de ligger nära SD:s respektive S:s och V:s färger och inte behövs för någon roll.
 
-Kontrast (WCAG): accenten mot vit yta 5,3:1, mot sidans bakgrund 4,9:1, mot markering och navigering 4,5:1. Vit text på sidhuvudet 5,3:1 (mörkt läge 7,3:1). Den vita sökrutan mot sidhuvudet 5,3:1 (7,3:1), och platshållaren i rutan 6,5:1. Accenten i mörkt läge mot kort 7,9:1. `--ink-muted` klarar 4,5:1 mot alla ytor och navigeringen i båda lägena (axe, #199).
+Kontrast (WCAG): accenten mot vit yta 5,3:1, mot sidans bakgrund 4,9:1, mot navigeringen 4,7:1 och mot markeringen 4,5:1. I mörkt läge mot kort 7,9:1, mot sidans bakgrund 8,6:1, mot navigeringen 8,1:1 och mot markeringen 6,6:1. Vit text på sidhuvudet 11,8:1 (mörkt läge 14,7:1), och den vita sökrutan mot sidhuvudet lika mycket. Platshållaren i sökrutan 6,0:1. `--ink-muted` mot sidans bakgrund, kort, navigeringen och markeringen minst 5,2:1 (mörkt läge minst 5,7:1), och `--ink-secondary` minst 7,0:1 (8,6:1). Markeringen skiljer sig knappt från navigeringen (1,03:1, mörkt läge 1,23:1). Därför har den valda vyn i navigeringen också en kantlinje i accenten till vänster (se *Navigering*), som mot navigeringen har 4,7:1 (8,1:1).
 
 ### Diagram
 
@@ -156,7 +156,7 @@ De fem organen har varsin färg, så att det syns vilket organ som sammanträder
 
 ### Sidhuvudet
 
-Sidhuvudet är blått (`--sidhuvud`) med vit text och sätter sökningen i fokus (#251).
+Sidhuvudet är djupblått (`--sidhuvud`) med vit text och sätter sökningen i fokus (#251).
 
 - **Ordning.** Brett: sökrutan längst till vänster (flexibel, högst 560 px), fritt utrymme, den korta statusraden, notisikonen (bara för den som är inloggad) och temaknappen. Under 900 px: rad 1 är knappen *Meny*, statusikonen, notisikonen och temaknappen, rad 2 är sökrutan i full bredd.
 - **Sökrutan** är ett vitt fält (`--sokfalt`) med förstoringsglaset i fältet. Förstoringsglaset är skicka-knappen, med `aria-label="Sök"`, och Enter söker. Snabbtangenten `/` sätter fokus i rutan när fokus inte redan står i ett textfält, och en liten `/`-markering står i fältets högerkant tills man skriver (den visas inte under 900 px). Sökrutan föreslår sidor (se *Sökförslag*). På sidan Sök visas den inte, eftersom sidans egen ruta har fokus där.
@@ -173,7 +173,7 @@ Sidhuvudet är blått (`--sidhuvud`) med vit text och sätter sökningen i fokus
   - **Politik och beslut**, med underrubriker: *Sammanträden* (Sammanträden, Kommande ärenden, Kalender, Nyheter från kommunen), *Förtroendevalda* (Ledamöter, Sammansättning), *Dokument* (Budgetförslag, Styrande dokument, Detaljplaner) och *Uppföljning* (Statistik, Topplistor, Avvikelser).
   - **Kommunen i jämförelse:** Rankningar, Undersökningar.
   - **Om Kommunkollen** är en diskret rad längre ner, med mindre text: Om, Datakällor, Integritet och Tillgänglighet. Statuspanelen i sidhuvudet länkar till Datakällor.
-- En huvudvy med undervyer är en grupp. Gruppens namn leder till dess första undervy och fäller ut gruppen. Bredvid namnet står en pil, ▸ när gruppen är stängd och ▾ när den är öppen. Pilen är en knapp med `aria-expanded` och `aria-controls`. Den fäller ut eller in gruppen utan att byta sida och nås med tangentbordet. Den grupp man är i är alltid utfälld. Undervyerna är indragna länkar, och underrubrikerna står i `--ink-muted` med 12 px. Den valda undervyn markeras med `--accent-wash` och `--accent`. Det finns inga flikrader.
+- En huvudvy med undervyer är en grupp. Gruppens namn leder till dess första undervy och fäller ut gruppen. Bredvid namnet står en pil, ▸ när gruppen är stängd och ▾ när den är öppen. Pilen är en knapp med `aria-expanded` och `aria-controls`. Den fäller ut eller in gruppen utan att byta sida och nås med tangentbordet. Den grupp man är i är alltid utfälld. Undervyerna är indragna länkar, och underrubrikerna står i `--ink-muted` med 12 px. Den valda vyn markeras med `--accent-wash`, `--accent` och en kantlinje på 3 px i `--accent` till vänster (#260), som klarar 3:1 mot navigeringen. Det finns inga flikrader.
 - **Redaktion** är en egen huvudvy för redaktör och utgivare. Den står sist i navigeringen, avskild med en linje, och samlar redaktionens verktyg i grupperna *Granska* (Rättelser, Kopplingar, Partitillhörighet, Motstridigheter, Processer, Att anmäla och Tidningsartiklar, med antal som väntar) och *Registrera* (Sammanträdesplaner, Budgetutkast). Varje verktyg visas bara för de roller som har tillgång till det. Att anmäla, protokollavvikelser att lämna till kommunen, är inte publik, och API:t kräver också rollen redaktör eller utgivare.
 - En vy som byter adress styrs om från den gamla adressen, med frågan kvar (`FLYTTADE` i `navigering.ts`).
 - Vyns rubrik (`h1`) är undervyns namn. Ovanför står en brödsmula med huvudvyn, och på en detaljsida också undervyn: *Politik och beslut › Ledamöter ›*. Dokumentets titel följer samma ordning: *Statistik · Politik och beslut · Kommunkollen Härnösand*.
@@ -283,8 +283,8 @@ Härnösands platsvarumärke (grafisk profil, logotyper, ikoner, mönster och bi
 
 - den primära logotypen (blå och vit) och den runda sekundära logotypen (blå), beskurna och nedskalade, i `frontend/public/platsvarumarke/`,
 - ikonerna stjärnan och vågen (linjevarianten), nedskalade på samma ställe, i högtidstemana (se *Högtidsteman*),
-- färgerna blå #0070B3, ljusrosa #FCE8EC, ljusgrön #E6F1E0 och ljusgrå #F5F5F5 (se *Gränssnitt*),
-- bilden från Smitingen som sidhuvud på Översikt, med texten "Foto: Härnösands platsvarumärke".
+- den blå #0070B3 som accent (se *Gränssnitt*), och den blå, ljusrosa #FCE8EC och ljusgröna #E6F1E0 i högtidssymbolerna (se *Högtidsteman*). Ljusrosa och ljusgrönt används inte längre i ramen (#260),
+- bilden "Kväll i Härnösand" (upplysta hus och en bro som speglas i isen en vinterkväll) som sidhuvud på Översikt, med texten "Foto: Härnösands platsvarumärke".
 
 Platsvarumärkets egna regler gäller: logotyperna används som de är och görs aldrig om. Originalfilerna ligger i `platsvarumarke/` i projektmappen och checkas inte in, eftersom bilderna är stora.
 
@@ -303,13 +303,13 @@ Diagram, datafärger, partifärger, statusfärger, `--accent`, navigeringens bak
 
 | Token | Ljust | Mörkt | Användning |
 |---|---|---|---|
-| `--hogtid-linje` | `#0070b3` | `#6cb6ea` | Symbolernas linjer, 1,5 px. Mot navigeringen 4,5:1 (mörkt läge 7,2:1) |
+| `--hogtid-linje` | `#0070b3` | `#6cb6ea` | Symbolernas linjer, 1,5 px. Mot navigeringen 4,7:1 (mörkt läge 8,1:1) |
 | `--hogtid-rosa` | `#fce8ec` | `#fce8ec` | Påskägget |
 | `--hogtid-gron` | `#e6f1e0` | `#e6f1e0` | Blommorna i midsommarkransen |
 | `--hogtid-vit` | `#ffffff` | `#ffffff` | Valsedeln och ljuset |
 | `--flagga-bla`, `--flagga-gul` | `#006aa7`, `#fecc02` | samma | Bara Sverigeflaggan |
 
-Raden i sidhuvudet är vit på sidhuvudets blå (5,3:1, mörkt läge 7,3:1). Ljusa fyllningar har alltid en linje i `--hogtid-linje`, så att symbolen syns mot den ljusrosa navigeringen.
+Raden i sidhuvudet är vit på sidhuvudets blå (11,8:1, mörkt läge 14,7:1). Ljusa fyllningar har alltid en linje i `--hogtid-linje`, så att symbolen syns mot den ljusgrå navigeringen.
 
 **Symboler.** Stjärnan och vågen är platsvarumärkets ikoner (linjevarianten), nedskalade i `frontend/public/platsvarumarke/`. Formen används som den är och fylls med `--hogtid-linje`. Övriga symboler är enkla egna SVG:er med tunna linjer och utan gradienter.
 
