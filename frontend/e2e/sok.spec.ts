@@ -19,8 +19,9 @@ test('sökrutan leder till sidan Sök, med filter, markeringar och länkar till 
   await expect(page.getByRole('heading', { name: 'Sök', level: 1 })).toBeVisible()
   await expect(page.getByTestId('antal-traffar')).toContainText('träffar för ”frågestund”')
   await expect(page.getByTestId('traff').first()).toBeVisible()
-  // Frågan står kvar i sidhuvudets ruta.
-  await expect(ruta.getByTestId('sokruta')).toHaveValue('frågestund')
+  // På sidan Sök står frågan i sidans egen ruta, och sidhuvudets ruta visas inte (#251).
+  await expect(page.getByTestId('sokfalt')).toHaveValue('frågestund')
+  await expect(ruta).toHaveCount(0)
 
   // Antalet per typ är filter.
   const typer = page.getByTestId('typfilter')
@@ -75,7 +76,7 @@ test('sidan Sök i mobilbredd och mörkt läge', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' })
   await page.goto('/sok?q=budget')
   await expect(page.getByTestId('traff').first()).toBeVisible()
-  await expect(page.getByTestId('sokruta')).toBeVisible()
+  await expect(page.getByTestId('sokfalt')).toBeVisible()
   const bredd = await page.evaluate(() => document.documentElement.scrollWidth)
   expect(bredd).toBeLessThanOrEqual(375)
 })

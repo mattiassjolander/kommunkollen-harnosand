@@ -5,6 +5,7 @@ import '@fontsource/inter/600.css'
 import './styles/tokens.css'
 import App from './App.vue'
 import { dokumenttitel, FLYTTADE } from './navigering'
+import { laddaOmVidRedaktionsgrans } from './webbanalys'
 import DatakallorView from './views/DatakallorView.vue'
 import EkonomiView from './views/EkonomiView.vue'
 import SkatteunderlagView from './views/SkatteunderlagView.vue'
@@ -131,6 +132,8 @@ const router = createRouter({
     { path: '/begrepp', component: BegreppView, meta: { titel: 'Begrepp' } },
   ],
 })
+
+laddaOmVidRedaktionsgrans(router)
 
 router.afterEach((to) => {
   document.title = dokumenttitel(to.path, to.meta.titel as string | undefined)
