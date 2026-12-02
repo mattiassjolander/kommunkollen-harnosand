@@ -194,9 +194,6 @@ const lank = (sammantradeId: number, paragraf: number) => `/politik/sammantraden
             <Markningar :markningar="a.markningar" :lankar="false" class="chips" />
             <span class="lage">
               {{ lage(a) }}
-              <span v-if="a.over_ett_ar" class="varning" title="En motion ska besvaras inom ett år (KL 5 kap. 35 §)">
-                · Mer än ett år
-              </span>
             </span>
           </span>
           <span class="dagar" :title="`${a.dagar} dagar sedan`">{{ tal(a.dagar) }} d</span>
@@ -409,9 +406,6 @@ const lank = (sammantradeId: number, paragraf: number) => `/politik/sammantraden
 .lage {
   font-size: 13px;
   color: var(--ink-secondary);
-}
-.varning {
-  color: var(--status-critical);
 }
 .dagar {
   font-size: 13px;

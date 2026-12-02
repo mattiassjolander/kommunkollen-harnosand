@@ -125,7 +125,6 @@ def berakna(rader: list[dict], manader: int, idag: date) -> dict:
                     "sedan": start,
                     "vackt": f["vackt"] is not None,
                     "dagar": (idag - start).days,
-                    "over_ett_ar": f["over_ett_ar"],
                     "frist": None,
                     "motionarer": f.get("motionarer", []),
                 }
@@ -151,7 +150,6 @@ def berakna(rader: list[dict], manader: int, idag: date) -> dict:
             "sedan": senaste["datum"],
             "vackt": False,
             "dagar": (idag - senaste["datum"]).days,
-            "over_ett_ar": False,
             "frist": frist(senaste["beslut"]) if status == "uppdrag" else None,
             "motionarer": [],
         }

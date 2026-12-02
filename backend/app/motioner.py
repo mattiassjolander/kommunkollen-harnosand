@@ -12,9 +12,10 @@ medborgarförslag (e-förslag). Typen räknas med publicerade rättelser pålagd
   Återremiss och bordläggning besvarar inte motionen. Ett medborgarförslag besvaras av den nämnd
   eller styrelse som fattar beslutet i sak. Ett förslag till ett annat organ (arenden.forslag_till)
   besvarar det inte, men "genomförs på det sätt som förvaltningen föreslår" är ett bifall (#182).
-- **Ledtid** är dagarna från väckt till besvarad. En motion ska beredas inom ett år (kommunallagen
-  5 kap. 35 §). Motioner och medborgarförslag som varit obesvarade längre än ett år, eller besvarades
-  efter mer än ett år, markeras.
+- **Ledtid** är dagarna från väckt till besvarad. En motion bör beredas så att fullmäktige kan besluta inom
+  ett år (kommunallagen 5 kap. 35 §). `over_ett_ar` anger att den varit obesvarad längre än ett år eller
+  besvarades efter mer än ett år. Den används av lagvarningarna (#243), som bara redaktionen ser, och tas
+  bort ur den öppna statistiken.
 
 När ett medborgarförslag väcktes står inte i protokollen. Då räknas tiden från den första behandlingen.
 """
@@ -176,6 +177,9 @@ def motioner_och_forslag(conn: psycopg.Connection, fran: int, till: int, organ: 
                                             if p["namn"] and p.get("person_id") is None])
     for m in lista:
         m["motionarer"] = [p | {"person_id": p.get("person_id") or personer.get(p["namn"] or "")} for p in m["motionarer"]]
+    # Mer än ett år är en lagvarning (#243) och visas bara för redaktionen, inte i den öppna statistiken.
+    for f in [*lista, *ut["medborgarforslag"]["lista"]]:
+        f.pop("over_ett_ar", None)
     return ut
 
 
