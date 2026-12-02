@@ -59,6 +59,7 @@ Inbjudna testpersoner når appen på `https://kommunkollen.mattiastech.se` via e
 3. Google Cloud Console: skapa en OAuth-klient av typen *Webbapplikation* med återkomstadressen `https://kommunkollen.mattiastech.se/api/auth/google/callback` (se README, Inloggning).
 4. Bestäm platsen för säkerhetskopian utanför servern (se Säkerhetskopiering nedan).
 5. Sätt upp webhooken och kontrollen av sajten i Home Assistant (se Övervakning nedan).
+6. Slå på besöksstatistiken i Cloudflare Web Analytics och lägg token i `.env` (se Besöksstatistik nedan).
 
 **På servern**
 
@@ -94,6 +95,43 @@ Inbjudna testpersoner når appen på `https://kommunkollen.mattiastech.se` via e
    - Säkerhetskopian körs och går att läsa tillbaka (se nedan).
 
 **Öppna sidan för alla:** sätt `ANONYM_LASNING=true` och starta om. Om-sidan och integritetspolicyn (#197–#199) ska finnas innan dess.
+
+## Besöksstatistik
+
+Besöken räknas med Cloudflare Web Analytics, utan kakor och utan personuppgifter (#242). Det som räknas är sidvisningar, populära sidor, varifrån besökarna kommer (hänvisande webbplats och land), webbläsare och enhetstyp samt hur snabbt sidorna laddas. Ingenting sparas i besökarens webbläsare. Statistiken finns bara i Cloudflare: Analytics & Logs → Web Analytics.
+
+**Hur det fungerar**
+
+- `frontend/index.html` har markeringen `<!--webbanalys-->`. När `WEBBANALYS_TOKEN` är satt byter nginx den mot `<meta name="webbanalys" content="cloudflare">` och beacon-skriptet `https://static.cloudflareinsights.com/beacon.min.js` med token. Skriptet skickar mätningarna till `https://cloudflareinsights.com/cdn-cgi/rum`.
+- CSP:n släpper igenom de två domänerna bara när token är satt (`$csp` i `frontend/nginx.conf`). Utan token, eller med ett värde som inte ser ut som en token, läggs inget in och CSP:n är som förut.
+- Sidorna under `/redaktion` räknas inte. nginx lägger bara in meta-markeringen där, inte skriptet. Skriptet räknar också byten av vy inne i appen, så ett byte till eller från `/redaktion` laddar om sidan (`frontend/src/webbanalys.ts`).
+- Integritetspolicyn (`/integritet`) läser meta-markeringen och säger om statistiken är på.
+- Token är inte hemlig: den står i sidans källkod. Den läses ändå från `.env`, så att samma image fungerar med och utan statistik. Den får bara innehålla bokstäver och siffror (16–64 tecken), annars ignoreras den.
+
+**Slå på statistiken (i Cloudflare och på servern)**
+
+1. Cloudflare → Analytics & Logs → Web Analytics → *Add a site*. Ange `kommunkollen.mattiastech.se`. Välj den manuella installationen (JS-snippet), inte den automatiska.
+2. Kopiera token ur snippeten, värdet i `data-cf-beacon='{"token": "…"}'`. Resten av snippeten behövs inte, nginx lägger in den.
+3. Kontrollera att den automatiska injiceringen är av: Web Analytics → sajten → *Manage site* (eller zonens *Web Analytics*-inställning). Annars lägger Cloudflare in ett andra skript som inte syns i koden, som rapporterar till `/cdn-cgi/rum` på vår egen domän och som CSP:n stoppar.
+4. Lägg in token i `/opt/kommunkollen/.env`:
+
+   ```
+   WEBBANALYS_TOKEN=<token>
+   ```
+
+5. Starta om frontend med taggen som körs:
+
+   ```bash
+   ssh kommunkollen "cd /opt/kommunkollen && TAG=\$(docker inspect kommunkollen-frontend-1 --format '{{.Config.Image}}' | cut -d: -f2) docker compose up -d --no-build frontend"
+   ```
+
+6. Kontrollera:
+   - `curl -s https://kommunkollen.mattiastech.se/ | grep cloudflareinsights` visar skriptet med token, och `curl -s https://kommunkollen.mattiastech.se/redaktion | grep -c beacon.min.js` ger 0.
+   - `curl -sI https://kommunkollen.mattiastech.se/ | grep -i content-security-policy` innehåller `static.cloudflareinsights.com` och `cloudflareinsights.com`.
+   - `/integritet` säger "Vi räknar besöken med Cloudflare Web Analytics".
+   - Webbläsarens konsol visar inga CSP-fel, och efter några minuter syns besöken i Cloudflare.
+
+**Stäng av statistiken:** töm `WEBBANALYS_TOKEN` i `.env` och starta om frontend som ovan. Ta gärna bort sajten i Web Analytics också.
 
 ## Schemalagd insamling
 

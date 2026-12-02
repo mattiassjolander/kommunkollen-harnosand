@@ -5,14 +5,18 @@
 //   (Temavaljare.vue och hogtidstema.ts). frontend/e2e/integritet.spec.ts kontrollerar att listan stämmer.
 // - serverloggen och lagringstiden (docker-compose.yaml, x-loggning, och nginx.conf).
 // - inloggningsloggen (#227).
+// - besöksstatistiken med Cloudflare Web Analytics (#242, nginx.conf och webbanalys.ts). Sidan säger om den är på,
+//   utifrån markeringen som nginx lägger in när WEBBANALYS_TOKEN är satt.
 // Personuppgiftsansvarig är den som driver plattformen (organisation). Den och e-posten kommer ur redaktionsuppgifter.ts.
 import { computed } from 'vue'
 import Redaktionsuppgift from '../components/Redaktionsuppgift.vue'
 import { datum } from '../format'
 import { arPlatshallare, REDAKTIONSUPPGIFTER as u } from '../redaktionsuppgifter'
+import { webbanalysPa } from '../webbanalys'
 
-const SENAST_ANDRAD = '2026-12-01'
+const SENAST_ANDRAD = '2026-12-02'
 const epostIfylld = computed(() => !arPlatshallare(u.epost))
+const statistik = webbanalysPa()
 
 /** Allt som webbplatsen sparar i webbläsaren. */
 const LAGRING = [
@@ -41,9 +45,12 @@ const LAGRING = [
 
 <template>
   <h1>Integritetspolicy</h1>
-  <p class="ingress">
+  <p class="ingress" data-testid="integritet-ingress">
     Här står vilka personuppgifter Kommunkollen behandlar, varför vi gör det och vilka rättigheter du har. Kort sagt:
-    vi har ingen besöksstatistik och ingen spårning, och som läsare får du ingen kaka.
+    <template v-if="statistik">
+      vi räknar besök utan kakor och utan personuppgifter, vi har ingen spårning, och som läsare får du ingen kaka.
+    </template>
+    <template v-else>vi har ingen besöksstatistik och ingen spårning, och som läsare får du ingen kaka.</template>
   </p>
 
   <div class="avsnitt" data-testid="integritet-avsnitt">
@@ -204,9 +211,50 @@ const LAGRING = [
         Kakan och valen behövs för funktioner som du själv har valt att använda. Därför frågar vi inte om samtycke (lagen
         om elektronisk kommunikation 9 kap. 28 §).
       </p>
-      <p data-testid="ingen-sparning">
+      <p v-if="statistik" data-testid="ingen-sparning">
+        Besöksstatistiken sätter ingen kaka och sparar inget i webbläsaren, se nedan. Vi har inga annonser och ingen
+        spårning. Utöver statistikskriptet hämtar sidan inget från andra webbplatser, och typsnitten ligger på vår egen
+        server.
+      </p>
+      <p v-else data-testid="ingen-sparning">
         Vi har ingen besöksstatistik, inga annonser och ingen spårning. Sidan hämtar inget från andra webbplatser, och
         typsnitten ligger på vår egen server.
+      </p>
+    </section>
+
+    <section class="kort" aria-labelledby="ip-statistik" data-testid="besoksstatistik">
+      <h2 id="ip-statistik">Besöksstatistik</h2>
+      <p v-if="statistik" data-testid="statistik-status">
+        Vi räknar besöken med <strong>Cloudflare Web Analytics</strong> för att se hur webbplatsen används: hur många
+        sidor som visas, vilka sidor som är populära och från vilka webbplatser besökarna kommer.
+      </p>
+      <p v-else data-testid="statistik-status">
+        Besöksstatistiken är avstängd just nu, och sidan hämtar inget skript för den. Om vi slår på den används
+        <strong>Cloudflare Web Analytics</strong>, och då gäller det som står här.
+      </p>
+      <ul data-testid="statistik-villkor">
+        <li>
+          Ett litet skript från Cloudflare skickar vid varje sidvisning adressen till sidan, sidan du kom från, vilken typ
+          av webbläsare och enhet du använder och hur snabbt sidan laddades.
+        </li>
+        <li>
+          Skriptet sätter inga kakor och sparar inget i webbläsaren. Det känner inte igen dig vid nästa besök och följer
+          dig inte mellan webbplatser.
+        </li>
+        <li>
+          Statistiken innehåller inga personuppgifter. Cloudflare sparar inte din IP-adress för statistiken, och vi ser
+          bara summor, aldrig enskilda besök.
+        </li>
+        <li>Sidorna för redaktionen (under /redaktion) räknas inte.</li>
+        <li>
+          Statistiken finns hos Cloudflare, som behandlar den enligt
+          <a href="https://www.cloudflare.com/privacypolicy/">Cloudflares integritetspolicy</a>. Se också Vilka som får
+          del av uppgifterna nedan.
+        </li>
+      </ul>
+      <p>
+        Statistiken sparar inget i din webbläsare och innehåller inga personuppgifter. Därför frågar vi inte om samtycke.
+        Om du blockerar skriptet, till exempel med en annonsblockerare, fungerar webbplatsen som vanligt.
       </p>
     </section>
 
@@ -217,6 +265,7 @@ const LAGRING = [
           <strong>Cloudflare</strong> förmedlar trafiken mellan dig och vår server och skyddar den mot angrepp. Cloudflare
           ser därför din IP-adress och vilken sida du besöker. Cloudflare är ett amerikanskt företag, och uppgifterna
           kan föras över till USA enligt EU:s ramverk för dataskydd mellan EU och USA (Data Privacy Framework).
+          <template v-if="statistik">Cloudflare tar också emot besöksstatistiken, se ovan.</template>
         </li>
         <li><strong>Google</strong> får veta när någon i redaktionen loggar in, se ovan.</li>
         <li>Allt annat finns bara på vår egen server. Vi säljer inga uppgifter och lämnar inte ut dem till någon annan.</li>
