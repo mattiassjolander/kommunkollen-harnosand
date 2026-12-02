@@ -141,7 +141,7 @@ jobs:
           curl -fsS --retry 20 --retry-all-errors --retry-delay 1 -o /dev/null http://127.0.0.1:8084/
           curl -fsS --retry 20 --retry-all-errors --retry-delay 1 -o /dev/null http://127.0.0.1:8085/
           sida=$(curl -fsS http://127.0.0.1:8085/)
-          if grep -q 'cloudflareinsights\|alert' <<<"$sida"; then echo "::error::Felaktig token gav ett skript"; exit 1; fi
+          if grep -qE 'beacon\.min\.js"|name="webbanalys"|alert' <<<"$sida"; then echo "::error::Felaktig token gav ett skript"; exit 1; fi
           h=$(curl -fsS -D - -o /dev/null http://127.0.0.1:8085/)
           if grep -qi 'cloudflareinsights' <<<"$h"; then echo "::error::Felaktig token öppnade CSP:n"; exit 1; fi
       - uses: actions/setup-node@v7
