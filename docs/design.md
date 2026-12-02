@@ -33,10 +33,13 @@ Alla färger definieras som CSS-variabler (tokens) i `:root`, med egna värden f
 | `--nav` | `#fce8ec` | `#2a1f22` | Navigeringens bakgrund |
 | `--sidhuvud` | `#0070b3` | `#005a8f` | Sidhuvudet med statusindikatorn |
 | `--sidhuvud-ink` | `#ffffff` | `#ffffff` | Text i sidhuvudet |
+| `--sokfalt` | `#ffffff` | `#ffffff` | Sökrutan i sidhuvudet |
+| `--sokfalt-ink` | `#0b0b0b` | `#0b0b0b` | Text i sökrutan |
+| `--sokfalt-ink-muted` | `#5f5e5a` | `#5f5e5a` | Platshållare, förstoringsglas och /-markering i sökrutan |
 
 **Accenten** är platsvarumärkets blå (#0070B3). I mörkt läge används en ljusare blå med samma kulör. Den används för interaktion och markering, aldrig i diagram. Den ljusrosa och den ljusgröna kommer också ur platsvarumärket. Platsvarumärkets gula (#F2B219) och korallröda (#F56365) används inte, eftersom de ligger nära SD:s respektive S:s och V:s färger och inte behövs för någon roll.
 
-Kontrast (WCAG): accenten mot vit yta 5,3:1, mot sidans bakgrund 4,9:1, mot markering och navigering 4,5:1. Vit text på sidhuvudet 5,3:1 (mörkt läge 7,3:1). Accenten i mörkt läge mot kort 7,9:1. `--ink-muted` klarar 4,5:1 mot alla ytor och navigeringen i båda lägena (axe, #199).
+Kontrast (WCAG): accenten mot vit yta 5,3:1, mot sidans bakgrund 4,9:1, mot markering och navigering 4,5:1. Vit text på sidhuvudet 5,3:1 (mörkt läge 7,3:1). Den vita sökrutan mot sidhuvudet 5,3:1 (7,3:1), och platshållaren i rutan 6,5:1. Accenten i mörkt läge mot kort 7,9:1. `--ink-muted` klarar 4,5:1 mot alla ytor och navigeringen i båda lägena (axe, #199).
 
 ### Diagram
 
@@ -149,6 +152,17 @@ De fem organen har varsin färg, så att det syns vilket organ som sammanträder
 ## Layout
 
 - Desktop-first. Innehållets maxbredd är 1440 px, och en vänsterställd navigering listar huvudvyerna (kravspec avsnitt 14).
+- Sidhuvudets innehåll, `main` och sidfoten delar en behållare (`.behallare` i `App.vue`): samma maxbredd, 1440 px, och samma sidmarginal, 48 px och 16 px under 900 px. Behållaren är vänsterställd mot navigeringen, inte centrerad, så att vänster- och högerkanterna linjerar på alla bredder. Bakgrunderna, som sidhuvudets blå, går över hela bredden. Bilden på Översikt går kant i kant.
+
+### Sidhuvudet
+
+Sidhuvudet är blått (`--sidhuvud`) med vit text och sätter sökningen i fokus (#251).
+
+- **Ordning.** Brett: sökrutan längst till vänster (flexibel, högst 560 px), fritt utrymme, den korta statusraden och temaknappen. Under 900 px: rad 1 är knappen *Meny*, statusikonen och temaknappen, rad 2 är sökrutan i full bredd.
+- **Sökrutan** är ett vitt fält (`--sokfalt`) med förstoringsglaset i fältet. Förstoringsglaset är skicka-knappen, med `aria-label="Sök"`, och Enter söker. Snabbtangenten `/` sätter fokus i rutan när fokus inte redan står i ett textfält, och en liten `/`-markering står i fältets högerkant tills man skriver (den visas inte under 900 px). Sökrutan föreslår sidor (se *Sökförslag*). På sidan Sök visas den inte, eftersom sidans egen ruta har fokus där.
+- **Statusraden** för datainsamlingen syns alltid. Den är en rad, "✓ Uppdaterad 2 dec 03:05", eller "! Delvis inaktuell" när något fallerat, med färg, ikon och text som andra statusar. Raden är en knapp med `aria-expanded` som öppnar en panel med senaste insamling, senast lyckad, nästa insamling, datakällor ("13 av 13 utan fel") och länken *Visa datakällor*. Panelen är ett flytande lager med ytans färger. Den stängs med Esc, och fokus går då tillbaka till knappen, vid klick utanför och när man byter sida. Under 900 px visas bara ikonen, med samma panel, och texten finns kvar för skärmläsare.
+- **Temaknappen** står längst till höger: en måne eller sol utan text, med `aria-label` och tooltip ("Byt till mörkt läge", "Byt till ljust läge"). Utan eget val följer sidan systemets inställning. Valet sparas i webbläsaren.
+- **Högtidsraden** och nedräkningen till Härnösands dag står på en egen tunn rad direkt under sidhuvudets rad, vit på blått och linjerad med samma behållare (se *Högtidsteman*).
 
 ### Navigering
 
@@ -158,16 +172,14 @@ De fem organen har varsin färg, så att det syns vilket organ som sammanträder
   - **Ekonomi:** Nyckeltal, Skatteunderlagsprognos, Budget och utfall, Ekonomiska flöden.
   - **Politik och beslut**, med underrubriker: *Sammanträden* (Sammanträden, Kommande ärenden, Kalender), *Förtroendevalda* (Ledamöter, Sammansättning), *Dokument* (Budgetförslag, Styrande dokument) och *Uppföljning* (Statistik, Topplistor, Avvikelser).
   - **Kommunen i jämförelse:** Rankningar, Undersökningar.
-  - **Om Kommunkollen** är en diskret rad längre ner, med mindre text: Om, Datakällor, Integritet och Tillgänglighet. Statusindikatorn i sidhuvudet länkar till Datakällor.
+  - **Om Kommunkollen** är en diskret rad längre ner, med mindre text: Om, Datakällor, Integritet och Tillgänglighet. Statuspanelen i sidhuvudet länkar till Datakällor.
 - En huvudvy med undervyer är en grupp. Gruppens namn leder till dess första undervy och fäller ut gruppen. Bredvid namnet står en pil, ▸ när gruppen är stängd och ▾ när den är öppen. Pilen är en knapp med `aria-expanded` och `aria-controls`. Den fäller ut eller in gruppen utan att byta sida och nås med tangentbordet. Den grupp man är i är alltid utfälld. Undervyerna är indragna länkar, och underrubrikerna står i `--ink-muted` med 12 px. Den valda undervyn markeras med `--accent-wash` och `--accent`. Det finns inga flikrader.
 - **Redaktion** är en egen huvudvy för redaktör och utgivare. Den står sist i navigeringen, avskild med en linje, och samlar redaktionens verktyg i grupperna *Granska* (Rättelser, Kopplingar, Partitillhörighet, Motstridigheter, Processer och Att anmäla, med antal som väntar) och *Registrera* (Sammanträdesplaner, Budgetutkast). Varje verktyg visas bara för de roller som har tillgång till det. Att anmäla, protokollavvikelser att lämna till kommunen, är inte publik, och API:t kräver också rollen redaktör eller utgivare.
 - En vy som byter adress styrs om från den gamla adressen, med frågan kvar (`FLYTTADE` i `navigering.ts`).
 - Vyns rubrik (`h1`) är undervyns namn. Ovanför står en brödsmula med huvudvyn, och på en detaljsida också undervyn: *Politik och beslut › Ledamöter ›*. Dokumentets titel följer samma ordning: *Statistik · Politik och beslut · Kommunkollen Härnösand*.
 - Katalogen över huvudvyer och undervyer finns på ett ställe (`frontend/src/navigering.ts`). En ny undervy läggs till där, inte som en egen flikrad.
 - Under 900 px bredd fälls navigeringen ihop till knappen *Meny* i sidhuvudet. Menyn öppnas från vänster med samma innehåll, med logotypen och användarrutan i nederkant. Den stängs med Esc, med knappen ✕, vid klick utanför och när man väljer en vy, och fokus går tillbaka till knappen.
-- Statusindikatorn för datainsamlingen ligger alltid synlig i sidhuvudet.
-- Under högtider står en kort rad i sidhuvudet och en liten symbol vid ordmärket (se *Högtidsteman*). Sidfoten har länken "Visa inte teman".
-- Till höger i sidhuvudet finns en knapp som byter mellan ljust och mörkt läge. Utan eget val följer sidan systemets inställning. Valet sparas i webbläsaren.
+- Under högtider står en tunn rad under sidhuvudet och en liten symbol vid ordmärket (se *Högtidsteman*). Sidfoten har länken "Visa inte teman".
 - Filter (år, period, organ, verksamhetsområde) ligger samlade i en rad ovanför diagrammen de påverkar och speglas i URL:en.
 - Avståndsskala med bas 4 px: 4, 8, 12, 16, 24, 32, 48.
 - Hörnradie: 6 px på kort och knappar, 4 px på datamarkeringar.
@@ -269,7 +281,7 @@ På några svenska högtidsdagar och på Härnösands dag får ramen ett diskret
 **Vad ett tema får ändra.** Bara ramen:
 
 - en liten symbol vid ordmärket i navigeringen, högst 24 px och dold för skärmläsare,
-- en kort rad i sidhuvudet, bredvid statusindikatorn.
+- en kort rad på en egen tunn rad under sidhuvudet (se *Sidhuvudet*).
 
 Diagram, datafärger, partifärger, statusfärger, `--accent`, navigeringens bakgrund och säkerhetsmarkeringar ändras aldrig. Inget rör sig: temana har inga animationer eller övergångar.
 

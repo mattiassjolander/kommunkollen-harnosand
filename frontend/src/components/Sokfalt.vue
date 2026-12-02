@@ -8,7 +8,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { datum } from '../format'
 import { filtrera, gruppera, hamtaForslag, MINSTA_LANGD, type Sokforslag, type Traff } from '../sokforslag'
 
-const props = defineProps<{ id: string; etikett: string; placeholder: string; testid: string }>()
+// snabbtangent: tangenten som sätter fokus i fältet (/ i sidhuvudet, #251), för aria-keyshortcuts.
+const props = defineProps<{ id: string; etikett: string; placeholder: string; testid: string; snabbtangent?: string }>()
 const text = defineModel<string>({ required: true })
 
 const route = useRoute()
@@ -108,6 +109,7 @@ const meta = (t: Traff) => {
       autocomplete="off"
       role="combobox"
       aria-autocomplete="list"
+      :aria-keyshortcuts="snabbtangent"
       :aria-expanded="oppen"
       :aria-controls="listId"
       :aria-activedescendant="oppen && aktiv >= 0 ? radId(aktiv) : undefined"

@@ -12,12 +12,16 @@ test.beforeAll(async ({ request }) => {
 test('statusindikatorn syns i sidhuvudet på alla sidor', async ({ page }) => {
   for (const sida of ['/ekonomi', '/datakallor']) {
     await page.goto(sida)
+    // Den korta raden i sidhuvudet, och detaljerna i panelen (#251).
     const indikator = page.getByTestId('statusindikator')
+    const knapp = indikator.getByTestId('statusknapp')
+    await expect(knapp).toHaveAccessibleName(/^Datainsamlingens status: Uppdaterad \d{1,2} [a-zä]+ \d{2}:\d{2}$/)
+    await knapp.click()
     await expect(indikator).toContainText('Fullständigt uppdaterad')
-    await expect(indikator).toContainText('Senaste insamling:')
-    await expect(indikator).toContainText('Senast lyckad:')
-    await expect(indikator.getByTestId('nasta-korning')).toContainText(/Nästa insamling: \d{1,2} [a-zä]+ \d{4}, 03:00/)
-    await expect(indikator).toContainText('13 av 13 kontrollerade utan fel') // Kolada, SCB, SKR, protokollen från fem organ, sammanträdesplanerna, de styrande dokumenten, Valmyndigheten och två rankningar
+    await expect(indikator).toContainText('Senaste insamling')
+    await expect(indikator).toContainText('Senast lyckad')
+    await expect(indikator.getByTestId('nasta-korning')).toContainText(/Nästa insamling\s*\d{1,2} [a-zä]+ \d{4}, 03:00/)
+    await expect(indikator).toContainText('13 av 13 utan fel') // Kolada, SCB, SKR, protokollen från fem organ, sammanträdesplanerna, de styrande dokumenten, Valmyndigheten och två rankningar
   }
 })
 

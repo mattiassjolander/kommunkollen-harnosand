@@ -169,34 +169,44 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tangent))
       </aside>
       <div v-if="menyOppen" class="skugga" aria-hidden="true" @click="stangMeny()"></div>
       <div class="kolumn">
-        <header class="sidhuvud">
-          <button
-            ref="menyknapp"
-            type="button"
-            class="menyknapp"
-            aria-controls="navigering"
-            :aria-expanded="menyOppen"
-            data-testid="menyknapp"
-            @click="menyOppen ? stangMeny() : oppnaMeny()"
-          >
-            <span aria-hidden="true">☰</span> Meny
-          </button>
-          <Statusindikator />
-          <Hogtidsrad v-if="hogtid" :tema="hogtid" />
-          <Sokruta />
-          <Temavaljare />
+        <!-- Sidhuvudet, innehållet och sidfoten delar behållaren .behallare, så att kanterna linjerar (#251). -->
+        <header class="sidhuvud" data-testid="sidhuvud">
+          <div class="behallare huvudrad">
+            <button
+              ref="menyknapp"
+              type="button"
+              class="menyknapp"
+              aria-controls="navigering"
+              :aria-expanded="menyOppen"
+              data-testid="menyknapp"
+              @click="menyOppen ? stangMeny() : oppnaMeny()"
+            >
+              <span aria-hidden="true">☰</span> Meny
+            </button>
+            <!-- På sidan Sök har sidans egen ruta fokus. -->
+            <Sokruta v-if="route.path !== '/sok'" />
+            <Statusindikator />
+            <Temavaljare />
+          </div>
+          <div v-if="hogtid" class="hogtidsyta">
+            <div class="behallare">
+              <Hogtidsrad :tema="hogtid" />
+            </div>
+          </div>
         </header>
-        <main id="innehall" class="innehall" tabindex="-1">
+        <main id="innehall" class="innehall behallare" tabindex="-1">
           <Brodsmula />
           <RouterView />
         </main>
         <footer class="sidfot">
-          <!-- Begreppsförklaringar (#236). -->
-          <RouterLink to="/begrepp" class="sidfotslank">Begrepp</RouterLink>
-          <span aria-hidden="true"> · </span>
-          <button type="button" class="lank" data-testid="visa-teman" @click="sattVisaTeman(!visaTeman)">
-            {{ visaTeman ? 'Visa inte teman' : 'Visa teman' }}
-          </button>
+          <div class="behallare" data-testid="sidfot">
+            <!-- Begreppsförklaringar (#236). -->
+            <RouterLink to="/begrepp" class="sidfotslank">Begrepp</RouterLink>
+            <span aria-hidden="true"> · </span>
+            <button type="button" class="lank" data-testid="visa-teman" @click="sattVisaTeman(!visaTeman)">
+              {{ visaTeman ? 'Visa inte teman' : 'Visa teman' }}
+            </button>
+          </div>
         </footer>
       </div>
     </div>
@@ -340,12 +350,32 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tangent))
   --accent: var(--sidhuvud-ink);
   background: var(--sidhuvud);
   color: var(--sidhuvud-ink);
-  padding: 12px 48px;
+}
+/* Den gemensamma behållaren för sidhuvudets innehåll, main och sidfoten: samma maxbredd och sidmarginal,
+   vänsterställd mot sidomenyn. Bakgrunderna går över hela bredden (#251). */
+.behallare {
+  max-width: 1440px;
+  padding-left: 48px;
+  padding-right: 48px;
+}
+/* Bred skärm: sökrutan till vänster, fritt utrymme, statusraden och temaknappen till höger. */
+.huvudrad {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 8px 16px;
-  flex-wrap: wrap;
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+.huvudrad > :deep(.indikator) {
+  margin-left: auto;
+}
+/* Högtidsraden och nedräkningen till Härnösands dag står på en egen tunn rad under sidhuvudets rad. */
+.hogtidsyta {
+  border-top: 1px solid rgba(255, 255, 255, 0.25);
+}
+.hogtidsyta .behallare {
+  padding-top: 4px;
+  padding-bottom: 6px;
 }
 /* Länken för att hoppa förbi navigeringen syns när den har fokus (#199, WCAG 2.4.1). */
 .hoppa {
@@ -366,11 +396,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tangent))
   outline: none;
 }
 .innehall {
-  padding: 32px 48px;
-  max-width: 1440px;
+  padding-top: 32px;
+  padding-bottom: 32px;
 }
 .sidfot {
-  padding: 16px 48px 24px;
+  padding: 16px 0 24px;
   border-top: 1px solid var(--line);
   font-size: 12px;
   color: var(--ink-secondary);
@@ -442,15 +472,28 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tangent))
     font: inherit;
     font-size: 14px;
     cursor: pointer;
+    height: 36px;
   }
-  .sidhuvud {
-    padding: 12px 16px;
+  .behallare {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  /* Rad 1: Meny, statusikonen och temaknappen. Rad 2: sökrutan i full bredd. */
+  .huvudrad {
+    flex-wrap: wrap;
+    padding-top: 8px;
+  }
+  .huvudrad > :deep(.sokruta) {
+    order: 1;
+    flex-basis: 100%;
+    max-width: none;
   }
   .innehall {
-    padding: 16px;
+    padding-top: 16px;
+    padding-bottom: 16px;
   }
   .sidfot {
-    padding: 12px 16px 16px;
+    padding: 12px 0 16px;
   }
 }
 </style>

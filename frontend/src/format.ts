@@ -45,6 +45,14 @@ export function datumTid(iso: string | null): string {
   return `${datum(iso)}, ${klockslag.format(new Date(iso))}`
 }
 
+const kortdag = new Intl.DateTimeFormat('sv-SE', { day: 'numeric', month: 'short', timeZone: TZ })
+
+/** Kort form utan år, för statusraden i sidhuvudet (#251): "2 dec 03:05". */
+export function kortDatumTid(iso: string): string {
+  const d = new Date(iso)
+  return `${kortdag.format(d).replace('.', '')} ${klockslag.format(d)}`
+}
+
 const tabelldag = new Intl.DateTimeFormat('sv-SE', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: TZ })
 
 /** Tabellformat: "2026-11-13 14:02", eller bara "2026-08-28" för ett datum utan tid. */
