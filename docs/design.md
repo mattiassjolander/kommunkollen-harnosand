@@ -253,6 +253,16 @@ Sökrutan i sidhuvudet och rutan på sidan Sök föreslår sidor medan man skriv
 - Det markerade förslaget får `--accent-wash` och en kantlinje i `--accent` till vänster. I sidhuvudet använder listan ytans färger (`--ink-yta`, `--accent-yta`), inte sidhuvudets vita.
 - WAI-ARIA combobox: pil upp och pil ned flyttar, Enter öppnar det markerade förslaget (utan markering söker den), Esc stänger. Antalet förslag meddelas i en live-region.
 
+## Nytt sedan senast
+
+Den som är inloggad ser en notisruta överst i innehållet, ovanför brödsmulan, med det som är nytt sedan förra gången (#239, `NyttSedanSenast.vue`).
+
+- Rutan är ett kort (`--surface`, hårlinjekant, ingen skugga) med rubriken *Nytt sedan senast* (H2), tiden den räknar från i 12 px `--ink-muted` och knappen *Rensa alla* till höger.
+- Grupperna står i ett rutnät, i ordningen sammanträden med nytt protokoll, kallelser, beslut, voteringar, nyheter från kommunen, publicerat av redaktionen och, för redaktör och utgivare, nya förslag som väntar i redaktionen. Varje grupp har en rubrik (13 px, 600) med antalet i en liten etikett på `--accent-wash`, och högst 10 länkar. Finns fler står "och N till" under.
+- En post är organets namn och datumet i `--ink-secondary` och en länk: till sidan på plattformen, eller till kommunens dokument för en kallelse och till kommunens sida för en nyhet. Inga organ- eller partifärger.
+- Inget nytt ger ingen ruta. *Rensa alla* tar bort rutan, flyttar fokus till innehållet och visar "Rensat." som statusrad tills man byter sida.
+- Rutan och grupperna är regioner med rubrikerna som namn, så att skärmläsare kan hoppa till dem.
+
 ## Ton i text
 
 - Saklig och beskrivande. Skriv vad datan visar, inte vad läsaren ska tycka.

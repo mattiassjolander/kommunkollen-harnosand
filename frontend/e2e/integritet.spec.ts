@@ -12,6 +12,7 @@ const AVSNITT = [
   'Rättslig grund',
   'Inloggning med Google',
   'Inloggningsloggen',
+  'Nytt sedan senast',
   'Hur länge vi sparar uppgifterna',
   'Kakor och lagring',
   'Besöksstatistik',

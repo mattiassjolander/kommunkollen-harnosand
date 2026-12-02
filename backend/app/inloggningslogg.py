@@ -36,7 +36,9 @@ def kod(hemlighet: str, epost: str) -> str:
 
 
 def gallra(conn: psycopg.Connection) -> int:
-    """Tar bort poster äldre än 3 månader. Returnerar antalet borttagna."""
+    """Tar bort poster äldre än 3 månader, och läsmarkeringar för Nytt sedan senast (#239) som är lika gamla.
+    Returnerar antalet borttagna poster i loggen."""
+    conn.execute(f"DELETE FROM lasmarkering WHERE rensad < now() - interval '{SPARAS}'")
     return conn.execute(f"DELETE FROM inloggningslogg WHERE tid < now() - interval '{SPARAS}'").rowcount
 
 

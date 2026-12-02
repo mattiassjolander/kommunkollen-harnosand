@@ -16,6 +16,7 @@ import Huvudnavigering from './components/Huvudnavigering.vue'
 import Sokruta from './components/Sokruta.vue'
 import Statusindikator from './components/Statusindikator.vue'
 import Hogtidsrad from './components/Hogtidsrad.vue'
+import NyttSedanSenast from './components/NyttSedanSenast.vue'
 import Hogtidssymbol from './components/Hogtidssymbol.vue'
 import Temavaljare from './components/Temavaljare.vue'
 import { useHogtidstema } from './hogtidstema'
@@ -195,6 +196,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tangent))
           </div>
         </header>
         <main id="innehall" class="innehall behallare" tabindex="-1">
+          <!-- Nytt sedan senast (#239): notisrutan för den som är inloggad, överst i innehållet. -->
+          <NyttSedanSenast v-if="jag" :key="jag.epost" />
           <Brodsmula />
           <RouterView />
         </main>

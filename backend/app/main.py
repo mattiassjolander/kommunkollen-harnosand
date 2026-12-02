@@ -17,7 +17,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, RedirectResponse
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import arenden, artikellankar, aterkommande, detaljplaner, hjalp, inloggningslogg, protokollgranskning, krockar, motstridigheter, namnvarianter, nyheter, partiforslag, processer, partitillhorighet, auth, avvikelser, protokollavvikelser, budgetforslag, db, planforutsattningar, rankningar, rattelser, ekonomi, floden, ledamoter, motionarer, motioner, kalender, kommande, markningar, protokoll, resultatbro, sammansattning, sammantradesplan, serier, skatteunderlag, sokindex, sokvektorer, statistik, status, styrande_dokument, topplistor, undersokningar, uppfoljning
+from . import arenden, artikellankar, aterkommande, detaljplaner, hjalp, inloggningslogg, protokollgranskning, krockar, motstridigheter, namnvarianter, nyheter, nytt, partiforslag, processer, partitillhorighet, auth, avvikelser, protokollavvikelser, budgetforslag, db, planforutsattningar, rankningar, rattelser, ekonomi, floden, ledamoter, motionarer, motioner, kalender, kommande, markningar, protokoll, resultatbro, sammansattning, sammantradesplan, serier, skatteunderlag, sokindex, sokvektorer, statistik, status, styrande_dokument, topplistor, undersokningar, uppfoljning
 from .behandlingstyper import TYPER
 from .auth import Anvandare, Inloggning, krav_roll
 from .insamling import InsamlingPagar, kor_insamling
@@ -114,6 +114,25 @@ def create_app(
         """Inloggningsloggen (#227): konton, inloggningar och nekade försök per dag de senaste 3 månaderna."""
         with db.connect(database_url) as conn:
             return inloggningslogg.las(conn)
+
+    # Nytt sedan senast (#239): notisrutan efter inloggning. Alla inloggade, alla roller. Kontot pekas ut med
+    # inloggningsloggens pseudonyma kod.
+    def inloggad(anv: Anvandare | None = Depends(krav_roll("lasare"))) -> Anvandare:
+        if anv is None:
+            raise HTTPException(401, "Inloggning krävs")
+        return anv
+
+    @app.get("/api/nytt")
+    def nytt_sedan_senast(anv: Anvandare = Depends(inloggad)) -> dict:
+        with db.connect(database_url) as conn:
+            return nytt.las(conn, inloggningslogg.kod(hemlighet, anv.epost), anv.roller)
+
+    @app.post("/api/nytt/rensning")
+    def rensa_nytt(anv: Anvandare = Depends(inloggad)) -> dict:
+        with db.connect(database_url) as conn:
+            rensad = nytt.rensa(conn, inloggningslogg.kod(hemlighet, anv.epost))
+            conn.commit()
+        return {"rensad": rensad}
 
     # Användarmanualen för redaktionen (#241). Läsare får 403, också för skärmbilderna.
     @app.get("/api/redaktion/hjalp", dependencies=[Depends(krav_roll("redaktor", "utgivare"))])
