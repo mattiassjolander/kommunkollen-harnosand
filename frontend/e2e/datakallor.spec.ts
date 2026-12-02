@@ -21,7 +21,7 @@ test('statusindikatorn syns i sidhuvudet på alla sidor', async ({ page }) => {
     await expect(indikator).toContainText('Senaste insamling')
     await expect(indikator).toContainText('Senast lyckad')
     await expect(indikator.getByTestId('nasta-korning')).toContainText(/Nästa insamling\s*\d{1,2} [a-zä]+ \d{4}, 03:00/)
-    await expect(indikator).toContainText('13 av 13 utan fel') // Kolada, SCB, SKR, protokollen från fem organ, sammanträdesplanerna, de styrande dokumenten, Valmyndigheten och två rankningar
+    await expect(indikator).toContainText('14 av 14 utan fel') // Kolada, SCB, SKR, protokollen från fem organ, sammanträdesplanerna, de styrande dokumenten, detaljplanerna, Valmyndigheten och två rankningar
   }
 })
 

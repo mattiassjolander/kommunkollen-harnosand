@@ -36,6 +36,8 @@ import LedamotView from './views/politik/LedamotView.vue'
 import LedamoterView from './views/politik/LedamoterView.vue'
 import StyrandeDokumentView from './views/politik/StyrandeDokumentView.vue'
 import StyrdokumentView from './views/politik/StyrdokumentView.vue'
+import DetaljplanerView from './views/politik/DetaljplanerView.vue'
+import DetaljplanView from './views/politik/DetaljplanView.vue'
 import MotstridigheterView from './views/politik/MotstridigheterView.vue'
 import MotstridighetsforslagView from './views/politik/MotstridighetsforslagView.vue'
 import ProcesserView from './views/politik/ProcesserView.vue'
@@ -99,6 +101,8 @@ const router = createRouter({
     { path: '/politik/ledamoter/:id', component: LedamotView, meta: { titel: 'Ledamot' } },
     { path: '/politik/sammansattning', component: SammansattningView, meta: { titel: 'Sammansättning' } },
     { path: '/politik/styrande-dokument', component: StyrandeDokumentView, meta: { titel: 'Styrande dokument' } },
+    { path: '/politik/detaljplaner', component: DetaljplanerView, meta: { titel: 'Detaljplaner' } },
+    { path: '/politik/detaljplaner/:id(\\d+)', component: DetaljplanView, meta: { titel: 'Detaljplan' } },
     { path: '/politik/styrande-dokument/:id(\\d+)', component: StyrdokumentView, meta: { titel: 'Styrande dokument' } },
     {
       path: '/politik/styrande-dokument/motstridigheter',

@@ -1,12 +1,11 @@
 """Ekonomiska flöden (Sankey) från SCB:s räkenskapssammandrag."""
 
 import json
-import shutil
 
 import pytest
 from fastapi.testclient import TestClient
 
-from conftest import INSPELNINGAR, skapa_app
+from conftest import INSPELNINGAR, kopiera_inspelningar, skapa_app
 
 DRIFT = "api.scb.se/OV0104/v1/doris/sv/ssd/OE/OE0107/OE0107B/Driftredovisning"
 RESULT = "api.scb.se/OV0104/v1/doris/sv/ssd/OE/OE0107/OE0107A/ResultKnN"
@@ -119,7 +118,7 @@ def test_utan_ar_visas_senaste_fullstandiga_aret(api):
 
 def test_ofullstandigt_ar_markeras_och_fylls_inte_ut(database_url, google, tmp_path):
     # SCB saknar (..) Pedagogisk verksamhets bruttokostnad för 2023.
-    shutil.copytree(INSPELNINGAR, tmp_path / "rec")
+    kopiera_inspelningar(tmp_path / "rec")
     fil = tmp_path / "rec" / manifest()[DRIFT]
     data = json.loads(fil.read_text(encoding="utf-8-sig"))
     kolumner = [k["code"] for k in data["columns"] if k["type"] == "c"]
@@ -139,7 +138,7 @@ def test_ofullstandigt_ar_markeras_och_fylls_inte_ut(database_url, google, tmp_p
 
 def test_ett_ar_dar_summorna_inte_gar_ihop_visas_inte(database_url, google, tmp_path):
     # Årets resultat för 2022 ändras så att resultaträkningen inte längre går ihop.
-    shutil.copytree(INSPELNINGAR, tmp_path / "rec")
+    kopiera_inspelningar(tmp_path / "rec")
     fil = tmp_path / "rec" / manifest()[RESULT]
     data = json.loads(fil.read_text(encoding="utf-8-sig"))
     for rad in data["data"]:

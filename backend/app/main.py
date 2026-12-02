@@ -17,7 +17,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, RedirectResponse
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import arenden, aterkommande, hjalp, inloggningslogg, protokollgranskning, krockar, motstridigheter, namnvarianter, partiforslag, processer, partitillhorighet, auth, avvikelser, protokollavvikelser, budgetforslag, db, planforutsattningar, rankningar, rattelser, ekonomi, floden, ledamoter, motionarer, motioner, kalender, kommande, markningar, protokoll, resultatbro, sammansattning, sammantradesplan, serier, skatteunderlag, sokindex, sokvektorer, statistik, status, styrande_dokument, topplistor, undersokningar, uppfoljning
+from . import arenden, aterkommande, detaljplaner, hjalp, inloggningslogg, protokollgranskning, krockar, motstridigheter, namnvarianter, partiforslag, processer, partitillhorighet, auth, avvikelser, protokollavvikelser, budgetforslag, db, planforutsattningar, rankningar, rattelser, ekonomi, floden, ledamoter, motionarer, motioner, kalender, kommande, markningar, protokoll, resultatbro, sammansattning, sammantradesplan, serier, skatteunderlag, sokindex, sokvektorer, statistik, status, styrande_dokument, topplistor, undersokningar, uppfoljning
 from .behandlingstyper import TYPER
 from .auth import Anvandare, Inloggning, krav_roll
 from .insamling import InsamlingPagar, kor_insamling
@@ -25,6 +25,7 @@ from .recorded import InspeladTransport
 from .robust import Robusthet
 from .schema import SVERIGE, Schema
 from .sources.base import Datakalla
+from .sources.detaljplaner import Detaljplaner, hamta_dokument_fran_miljo
 from .sources.foretagsklimat import Foretagsklimat
 from .sources.kolada import Kolada
 from .sources.miljobarometern import Miljobarometern
@@ -63,6 +64,7 @@ def standardkallor() -> list[Datakalla]:
         Foretagsklimat(anrop_per_sekund=_anropsgrans("RANKNINGAR", 1)),
         Miljobarometern(anrop_per_sekund=_anropsgrans("RANKNINGAR", 1)),
         StyrandeDokument(urval=urval_fran_miljo(), anrop_per_sekund=_anropsgrans("PROTOKOLL", 1)),
+        Detaljplaner(hamta_dokument=hamta_dokument_fran_miljo(), anrop_per_sekund=_anropsgrans("PROTOKOLL", 1)),
     ]
 
 
@@ -496,6 +498,8 @@ def create_app(
             if resultat is not None:
                 # Styrande dokument som behandlingen fastställde (#63).
                 resultat["styrande_dokument"] = styrande_dokument.for_behandling(conn, sammantrade_id, paragraf)
+                # Detaljplaner som en redaktör har kopplat till behandlingen (#237).
+                resultat["detaljplaner"] = detaljplaner.for_behandling(conn, sammantrade_id, paragraf)
             till = protokoll.omdirigering(conn, sammantrade_id) if resultat is None else None
         if till is not None:
             return RedirectResponse(f"/api/sammantraden/{till}/behandlingar/{paragraf}", status_code=308)
@@ -1103,6 +1107,56 @@ def create_app(
     def kassera_personuppgift(uppgift_id: int, data: dict, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
         """Kasserar ett utkast eller en granskad uppgift (#205): {motivering}."""
         return _sammansattning(sammansattning.kassera_uppgift, uppgift_id, data, anv.epost)
+
+    # Detaljplaner och planprogram (#237). Kopplingarna till behandlingar är förslag som en redaktör beslutar om.
+    @app.get("/api/detaljplaner", dependencies=[Depends(krav_roll("lasare"))])
+    def detaljplaner_lista() -> dict:
+        with db.connect(database_url) as conn:
+            return detaljplaner.lista(conn)
+
+    @app.get("/api/detaljplaner/kopplingar")
+    def detaljplanekopplingar(status: str = Query("forslag", pattern="^(forslag|bekraftad|avvisad)$"),
+                              mina: bool = False, anv: Anvandare = Depends(krav_roll("redaktor"))) -> list[dict]:
+        """Förslagen på kopplingar mellan planer och behandlingar, eller de beslutade. `mina` = bara egna beslut."""
+        with db.connect(database_url) as conn:
+            return detaljplaner.lista_kopplingar(conn, status, anv.epost if mina else None)
+
+    @app.post("/api/detaljplaner/kopplingar/{koppling_id}/beslut")
+    def besluta_detaljplanekoppling(koppling_id: int, data: dict,
+                                   anv: Anvandare = Depends(krav_roll("redaktor"))) -> dict:
+        """{status: bekraftad | avvisad | forslag, motivering}. Att ändra ett beslut kräver motivering."""
+        with db.connect(database_url) as conn:
+            try:
+                resultat = detaljplaner.besluta(conn, koppling_id, str(data.get("status", "")), anv.epost,
+                                                data.get("motivering"))
+            except LookupError as e:
+                raise HTTPException(404, str(e)) from e
+            except detaljplaner.OgiltigtBeslut as e:
+                raise HTTPException(422, str(e)) from e
+            conn.commit()
+            return resultat
+
+    @app.get("/api/detaljplaner/{plan_id}", dependencies=[Depends(krav_roll("lasare"))])
+    def detaljplan(plan_id: int) -> dict:
+        with db.connect(database_url) as conn:
+            resultat = detaljplaner.las(conn, plan_id)
+        if resultat is None:
+            raise HTTPException(404, f"Planen {plan_id} finns inte")
+        return resultat
+
+    @app.get("/api/detaljplaner/{plan_id}/dokument/{dokument_id}", dependencies=[Depends(krav_roll("lasare"))])
+    def detaljplan_dokument(plan_id: int, dokument_id: int) -> Response:
+        """Plattformens kopia av en planhandling, så att den finns kvar när kommunen tar bort den."""
+        with db.connect(database_url) as conn:
+            d = detaljplaner.fil(conn, plan_id, dokument_id)
+        if d is None:
+            raise HTTPException(404, f"Dokumentet {dokument_id} finns inte för planen {plan_id}")
+        filnamn = d["url"].rsplit("/", 1)[-1]
+        filnamn = filnamn.encode("ascii", "replace").decode().replace("?", "_").replace('"', "").replace("%", "_")
+        return Response(
+            bytes(d["innehall"]), media_type="application/pdf",
+            headers={"Content-Disposition": f'inline; filename="{filnamn}"', "ETag": f'"{d["sha256"]}"'},
+        )
 
     @app.get("/api/styrande-dokument", dependencies=[Depends(krav_roll("lasare"))])
     def styrande_dokument_lista() -> dict:

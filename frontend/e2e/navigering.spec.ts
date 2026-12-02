@@ -67,6 +67,7 @@ test('menyn har grupper med pilar som fäller ut utan att byta sida (#160)', asy
     'Sammansättning',
     'Budgetförslag',
     'Styrande dokument',
+    'Detaljplaner',
     'Statistik',
     'Topplistor',
     'Avvikelser',

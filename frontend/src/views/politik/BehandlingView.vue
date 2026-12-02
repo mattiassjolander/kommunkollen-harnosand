@@ -153,6 +153,16 @@ const voteringsrubrik = (v: Votering, antal: number) => (antal > 1 ? `Votering $
       </ul>
     </section>
 
+    <section v-if="b.detaljplaner?.length" class="kort" aria-labelledby="plan-rubrik" data-testid="kopplade-planer">
+      <h2 id="plan-rubrik">Detaljplaner</h2>
+      <p class="arendetext">Behandlingen gäller enligt redaktionen:</p>
+      <ul>
+        <li v-for="pl in b.detaljplaner" :key="pl.id">
+          <RouterLink :to="`/politik/detaljplaner/${pl.id}`">{{ pl.namn }}</RouterLink>
+        </li>
+      </ul>
+    </section>
+
     <section v-if="b.yrkanden.length" class="kort" aria-labelledby="yrk-rubrik" data-testid="yrkanden">
       <h2 id="yrk-rubrik">Yrkanden</h2>
       <ul class="yrkanden">

@@ -922,6 +922,8 @@ export interface Behandling extends Behandlingsrad {
   reservationer: { text: string; personer: Namngiven[]; partier: string[] }[]
   /** Styrande dokument som behandlingen fastställde, enligt dokumentinformationen (#63). */
   styrande_dokument?: { id: number; titel: string }[]
+  /** Detaljplaner och planprogram som en redaktör har kopplat till behandlingen (#237). */
+  detaljplaner?: { id: number; namn: string; typ: Plantyp | null }[]
 }
 
 export class Saknas extends Error {}
@@ -2565,6 +2567,121 @@ export interface Styrdokument extends Omit<Styrdokumentrad, 'motstridigheter' | 
 
 export const hamtaStyrandeDokument = () => hamta<Styrdokumentlista>('/api/styrande-dokument')
 export const hamtaStyrdokument = (id: number) => hamtaEllerSaknas<Styrdokument>(`/api/styrande-dokument/${id}`)
+
+// Detaljplaner och planprogram (#237)
+
+export type Plantyp = 'detaljplan' | 'planprogram'
+export type Skedesid = 'samrad' | 'granskning' | 'antagande' | 'overklagad' | 'laga_kraft'
+
+export interface Planskede {
+  skede: Skedesid
+  namn: string
+  /** Datumet för skedet som det står på kommunens sida. */
+  datum: string | null
+}
+
+export interface Planrad {
+  id: number
+  /** Planens namn i kommunens meny. */
+  namn: string
+  /** Rubriken på plansidan. */
+  rubrik: string | null
+  typ: Plantyp | null
+  /** null: skedet gick inte att läsa säkert, se avvikelser. */
+  skede: Planskede | null
+  /** När skedet inte gick att läsa nu: det senast lästa skedet. */
+  senast_kanda_skede: (Planskede & { sedd: string }) | null
+  avvikelser: string[]
+  under_framtagande: boolean
+  /** När planen försvann ur kommunens lista. */
+  inte_under_framtagande: string | null
+  kommunens_url: string
+}
+
+export interface Detaljplankalla {
+  titel: string
+  url: string
+  kontrollerad: string | null
+}
+
+export interface Planlista {
+  planer: Planrad[]
+  kalla: Detaljplankalla
+}
+
+export interface Plandokument {
+  id: number
+  titel: string
+  /** Rubriken som länken står under på kommunens sida, t.ex. Samrådshandling. */
+  grupp: string | null
+  kommunens_url: string
+  /** Plattformens kopia, när filen har hämtats. */
+  kopia: string | null
+  storlek: number | null
+  /** När länken försvann från kommunens sida. */
+  borttagen: string | null
+}
+
+export interface Plan extends Planrad {
+  /** Skedena som sidan har rubriker för, med texten under rubriken. */
+  skeden: (Planskede & { rubrik: string; text: string })[]
+  diarienummer: string[]
+  sidan_uppdaterad: string | null
+  forst_sedd: string
+  senast_last: string | null
+  /** Skedena som plattformen har läst, äldst först. */
+  historik: (Planskede & { sedd: string })[]
+  dokument: Plandokument[]
+  /** Behandlingar som en redaktör har kopplat till planen. */
+  behandlingar: (Behandlingsref & { grund: Plankopplingsgrund; underlag: string })[]
+  kalla: Detaljplankalla
+}
+
+export type Plankopplingsgrund = 'diarienummer' | 'namn' | 'fastighetsbeteckning'
+
+export interface Plankoppling {
+  id: number
+  status: Exclude<Kopplingsstatus, 'automatisk'>
+  grund: Plankopplingsgrund
+  /** Det som förekommer i behandlingens rubrik. */
+  underlag: string
+  redaktor: string | null
+  beslutad: string | null
+  plan: { id: number; namn: string; typ: Plantyp | null }
+  behandling: Behandlingsref
+  historik: Kopplingsbeslut[]
+}
+
+export const hamtaDetaljplaner = () => hamta<Planlista>('/api/detaljplaner')
+export const hamtaDetaljplan = (id: number) => hamtaEllerSaknas<Plan>(`/api/detaljplaner/${id}`)
+
+export async function hamtaPlankopplingar(
+  status: Exclude<Kopplingsstatus, 'automatisk'> = 'forslag',
+  mina = false,
+): Promise<Plankoppling[]> {
+  const svar = await fetch(`/api/detaljplaner/kopplingar?status=${status}${mina ? '&mina=true' : ''}`)
+  if (svar.status === 401) throw new EjInloggad()
+  if (svar.status === 403) throw new Error('Kräver rollen redaktör.')
+  if (!svar.ok) throw new Error(`API-fel ${svar.status}`)
+  return svar.json()
+}
+
+/** Bekräftar eller avvisar ett förslag, eller ändrar ett tidigare beslut (då med motivering). */
+export async function beslutaPlankoppling(
+  id: number,
+  status: Exclude<Kopplingsstatus, 'automatisk'>,
+  motivering?: string,
+): Promise<Plankoppling> {
+  const svar = await fetch(`/api/detaljplaner/kopplingar/${id}/beslut`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status, motivering }),
+  })
+  if (svar.status === 401) throw new EjInloggad()
+  if (svar.status === 403) throw new Error('Kräver rollen redaktör.')
+  if (!svar.ok) throw new Error((await svar.json().catch(() => null))?.detail ?? `API-fel ${svar.status}`)
+  return svar.json()
+}
 
 // Motstridigheter i styrande dokument (#151)
 

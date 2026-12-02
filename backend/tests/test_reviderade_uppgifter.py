@@ -1,11 +1,10 @@
 """Reviderade uppgifter: ett ändrat värde blir en ny version och historiken bevaras (kravspec 11.5, 12.3)."""
 
 import json
-import shutil
 
 from fastapi.testclient import TestClient
 
-from conftest import INSPELNINGAR, skapa_app
+from conftest import INSPELNINGAR, kopiera_inspelningar, skapa_app
 
 MATT = "kolada:N03007"
 NYCKEL = "api.kolada.se/v3/data/kpi/N03007/municipality/2280"
@@ -35,7 +34,7 @@ def punkt(api: TestClient, period: str) -> dict:
 
 def test_reviderat_varde_blir_ny_version_och_tidigare_finns_kvar(database_url, google, tmp_path):
     katalog = tmp_path / "rec"
-    shutil.copytree(INSPELNINGAR, katalog)
+    kopiera_inspelningar(katalog)
     api = TestClient(skapa_app(database_url, google, inspelningar=katalog, anonym_lasning=True))
     assert api.post("/api/auth/test/redaktor").status_code == 200
 
@@ -77,7 +76,7 @@ def test_reviderat_varde_blir_ny_version_och_tidigare_finns_kvar(database_url, g
 
 def test_revidering_till_saknat_varde_bevarar_det_tidigare(database_url, google, tmp_path):
     katalog = tmp_path / "rec"
-    shutil.copytree(INSPELNINGAR, katalog)
+    kopiera_inspelningar(katalog)
     api = TestClient(skapa_app(database_url, google, inspelningar=katalog, anonym_lasning=True))
     api.post("/api/auth/test/redaktor")
     api.post("/api/insamlingar")

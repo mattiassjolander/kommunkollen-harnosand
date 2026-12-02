@@ -498,6 +498,25 @@ export const BEGREPP: Begrepp[] = [
     kalla: kalla('13 kap.', PBL),
     former: ['laga kraft', 'lagakraftvunnen', 'lagakraftvunna'],
   },
+  // Skedena för detaljplaner (#237).
+  {
+    id: 'antagande-planering',
+    ord: 'antagande (planering)',
+    kategori: 'Planering',
+    forklaring:
+      'Skedet när kommunen beslutar att anta planen, oftast i kommunfullmäktige eller en nämnd. Beslutet kan överklagas under tre veckor efter att det har tillkännagetts.',
+    kalla: kalla('5 kap. och 13 kap.', PBL),
+    former: ['antagandeskede', 'antagandeskedet', 'antagandehandling', 'antagandehandlingar', 'antagandehandlingarna'],
+  },
+  {
+    id: 'overklagande',
+    ord: 'överklagande',
+    kategori: 'Planering',
+    forklaring:
+      'En begäran om att en högre instans ska pröva ett beslut. Ett beslut att anta en detaljplan överklagas till mark- och miljödomstolen, och planen vinner inte laga kraft förrän överklagandet är avgjort.',
+    kalla: kalla('13 kap.', PBL),
+    former: ['överklagande', 'överklagandet', 'överklagad', 'överklagat'],
+  },
 ]
 
 const PER_FORM = new Map(BEGREPP.flatMap((b) => b.former.map((f) => [f.toLocaleLowerCase('sv'), b] as const)))

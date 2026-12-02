@@ -470,6 +470,35 @@ _Avoid_: Fel (om tolkningens avvikelser)
 En uppgift i ett protokoll som inte stämmer med en annan uppgift i samma protokoll, eller som saknas där den ska stå, enligt plattformens kontroller (#47): röster som inte går ihop med antalet beslutande, olika parti för samma person, en ersättare för någon som själv är beslutande, paragrafnummer som saknas eller upprepas, parti som saknas i närvarolistan och namn som stavas olika. Den är ett möjligt fel i källan som kan anmälas till kommunen, till skillnad från tolkningens avvikelser. Kontrollerna hoppar över det tolkningen inte säkert har läst rätt. En redaktör sätter status: *ny*, *anmäld till kommunen*, *rättad av kommunen* eller *inte ett fel*, med datum och anteckning, och statusen bevaras vid omtolkning. När kommunen publicerar ett nytt protokoll där uppgifterna stämmer märks avvikelsen "Reviderad av källan". En protokollavvikelse som en redaktör har bekräftat kan rättas som en felaktighet i protokollet.
 _Avoid_: Fel i protokollet (innan någon har tittat på originalet), protokollfel
 
+## Detaljplaner
+
+**Detaljplan**:
+En plan som bestämmer hur mark och vatten får användas inom ett område, enligt plan- och bygglagen. Plattformen följer planerna på kommunens sida Detaljplaner under framtagande. Gällande planer, som bara finns i kommunens kartverktyg, ingår inte.
+
+**Planprogram**:
+Ett program som pekar ut inriktningen för ett större område inför en eller flera detaljplaner. Det har samma sida och samma skeden hos kommunen som en detaljplan, och plattformen visar det tillsammans med detaljplanerna.
+_Avoid_: Program (för sig, som kan betyda mycket annat)
+
+**Skede**:
+Var planen står i processen: samråd, granskning, antagande, överklagad eller laga kraft. Skedet läses ur planens sida hos kommunen efter fasta regler: en rubrik som är exakt ett skede och har löpande text under sig. Det senaste skedet i processens ordning gäller, och datumet är det första fullständiga datumet i texten under rubriken.
+_Avoid_: Status, fas
+
+**Skedet kunde inte läsas**:
+En avvikelse när planens sida saknar en rubrik för ett skede, eller har en rubrik som nämner ett skede utan att vara det. Plattformen gissar inte skedet utan visar det senast lästa.
+
+**Skedeshistorik**:
+Skedena som plattformen har läst för en plan, med datum. En ny rad sparas när ett läst skede skiljer sig från det förra. Kommunens sida har ingen egen historik.
+
+**Inte längre under framtagande**:
+En plan som har försvunnit från kommunens lista över planer under framtagande. Den finns kvar hos plattformen med sitt senast kända skede och datumet då den försvann.
+_Avoid_: Avslutad, arkiverad (säger mer än plattformen vet)
+
+**Planhandling**:
+En PDF som planens sida länkar till, till exempel plankarta, planbeskrivning eller samrådsredogörelse. Plattformen sparar en kopia, och en handling som tas bort från sidan märks borttagen med datum.
+
+**Plankoppling**:
+En koppling mellan en plan och en behandling i ett protokoll. Plattformen föreslår den när planens diarienummer, namn eller fastighetsbeteckning förekommer i behandlingen. Namn och fastighetsbeteckning räknas bara när rubriken handlar om en plan. En redaktör bekräftar eller avvisar förslaget, och bara bekräftade kopplingar visas för läsaren.
+
 ## Datainsamling
 
 **Datakälla**:

@@ -31,6 +31,17 @@ from app.robust import Robusthet
 
 INSPELNINGAR = Path(__file__).parent / "recordings"
 
+
+def kopiera_inspelningar(mal: Path) -> Path:
+    """Kopierar inspelningarna till `mal`, för tester som ändrar i en. Manifestet pekar också på fixturerna för
+    detaljplanerna (../fixtures/detaljplaner), så de kopieras bredvid."""
+    import shutil
+
+    shutil.copytree(INSPELNINGAR, mal)
+    shutil.copytree(INSPELNINGAR.parent / "fixtures" / "detaljplaner", mal.parent / "fixtures" / "detaljplaner",
+                    dirs_exist_ok=True)
+    return mal
+
 GOOGLE_CLIENT_ID = "test-klient.apps.googleusercontent.com"
 TILLATNA = "anna@example.se=redaktor+utgivare; Bo@Example.se=lasare"
 
@@ -49,6 +60,8 @@ def utan_anropsgrans(monkeypatch):
     monkeypatch.setenv("KALLELSE_MAX_STORLEK_FOR_LISTA", "2000000")
     # Inspelningarna har en fil per rubrik på sidan med kommunens styrande dokument (#63).
     monkeypatch.setenv("STYRANDE_URVAL", "1")
+    # Inspelningarna har plansidorna men inte planhandlingarna (#237).
+    monkeypatch.setenv("DETALJPLAN_UTAN_DOKUMENT", "1")
 
 
 @pytest.fixture(autouse=True)
