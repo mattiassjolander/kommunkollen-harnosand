@@ -150,8 +150,9 @@ test.describe('sökrutorna', () => {
     await expect(page.getByTestId('sokforslag')).toBeVisible()
     await falt.press('Enter')
     await expect(page).toHaveURL(/\/sok\?q=budget$/)
-    await expect(page.getByTestId('sokforslag')).toHaveCount(2) // båda rutorna, men stängda
-    await expect(page.getByTestId('sokforslag').first()).toBeHidden()
+    // Bara sidans egen ruta: sidhuvudets visas inte på sidan Sök (#251).
+    await expect(page.getByTestId('sokforslag')).toHaveCount(1)
+    await expect(page.getByTestId('sokforslag')).toBeHidden()
 
     // Rutan på sidan Sök har samma förslag. Pil upp går till sista raden, "Sök på … i allt".
     const sokfalt = page.getByTestId('sokfalt')
@@ -180,7 +181,7 @@ test.describe('sökrutorna', () => {
   test('axe utan fel med listan öppen, i ljust och mörkt läge', async ({ page }) => {
     for (const tema of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme: tema })
-      await page.goto('/sok')
+      await page.goto('/')
       await page.getByTestId('sokruta').fill('skol')
       await page.getByTestId('sokruta').press('ArrowDown')
       await expect(page.getByTestId('sokforslag').first()).toBeVisible()

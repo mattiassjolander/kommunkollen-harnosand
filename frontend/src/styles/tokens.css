@@ -17,6 +17,10 @@
   --nav: #fce8ec;
   --sidhuvud: #0070b3;
   --sidhuvud-ink: #ffffff;
+  /* Sökrutan i sidhuvudet är vit i båda lägena (#251). */
+  --sokfalt: #ffffff;
+  --sokfalt-ink: #0b0b0b;
+  --sokfalt-ink-muted: #5f5e5a;
   --logotyp-ljus: block;
   --logotyp-morkt: none;
   /* Högtidsteman (design.md, Högtidsteman): bara platsvarumärkets blå, ljusrosa, ljusgröna och vita,
