@@ -182,6 +182,15 @@ Omtolkningen håller transaktionen öppen i några minuter.
 ssh kommunkollen "cd /opt/kommunkollen && docker compose exec backend /app/.venv/bin/python -m app.tolka_om --prov"
 ```
 
+Lagvarningarna (#243) räknas om efter varje insamling och omtolkning. För att se vad kontrollerna hittar utan att
+spara något (antal per kontroll och några exempel):
+
+```bash
+ssh kommunkollen "cd /opt/kommunkollen && docker compose exec backend /app/.venv/bin/python -m app.lagvarningar"
+```
+
+Med `--spara` sparas resultatet direkt, med redaktörens status bevarad, utan att vänta på nästa insamling.
+
 Slå ihop planerade sammanträden med protokollet samma dag, när mötet började mer än en timme senare än
 planerat och protokollet lästes in före #107. Utan `--utfor` visas bara paren. Ta en säkerhetskopia först:
 

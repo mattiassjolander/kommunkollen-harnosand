@@ -424,7 +424,7 @@ Loggen över vem som har loggat in och när, de senaste 3 månaderna. Bara utgiv
 En kort kod som räknas fram ur ett kontos e-postadress med serverns hemlighet. Samma konto får alltid samma kod, även om namnet ändras, men koden går inte att räkna tillbaka till adressen.
 
 **Nytt sedan senast**:
-Det som är nytt för ett inloggat konto sedan kontots föregående inloggning, eller sedan kontot senast klickade *Rensa alla*, grupperat per typ med antal. Redaktör och utgivare ser också nya förslag som väntar i redaktionen. Det nås via notisikonen i sidhuvudet och på sidan med samma namn.
+Det som är nytt för ett inloggat konto sedan kontots föregående inloggning, eller sedan kontot senast klickade *Rensa alla*, grupperat per typ med antal. Redaktör och utgivare ser också nya förslag som väntar i redaktionen och nya lagvarningar. Det nås via notisikonen i sidhuvudet och på sidan med samma namn.
 
 **Läsmarkering**:
 Tiden då ett konto senast klickade *Rensa alla* för Nytt sedan senast. Den sparas på servern med kontots pseudonyma kod och gallras efter 3 månader, som inloggningsloggen.
@@ -475,6 +475,10 @@ _Avoid_: Fel (om tolkningens avvikelser)
 **Protokollavvikelse**:
 En uppgift i ett protokoll som inte stämmer med en annan uppgift i samma protokoll, eller som saknas där den ska stå, enligt plattformens kontroller (#47): röster som inte går ihop med antalet beslutande, olika parti för samma person, en ersättare för någon som själv är beslutande, paragrafnummer som saknas eller upprepas, parti som saknas i närvarolistan och namn som stavas olika. Den är ett möjligt fel i källan som kan anmälas till kommunen, till skillnad från tolkningens avvikelser. Kontrollerna hoppar över det tolkningen inte säkert har läst rätt. En redaktör sätter status: *ny*, *anmäld till kommunen*, *rättad av kommunen* eller *inte ett fel*, med datum och anteckning, och statusen bevaras vid omtolkning. När kommunen publicerar ett nytt protokoll där uppgifterna stämmer märks avvikelsen "Reviderad av källan". En protokollavvikelse som en redaktör har bekräftat kan rättas som en felaktighet i protokollet.
 _Avoid_: Fel i protokollet (innan någon har tittat på originalet), protokollfel
+
+**Lagvarning**:
+En kontroll som visar att uppgifterna tyder på att något *kan* avvika från en bestämd paragraf i kommunallagen (#243). Den anger lagrummet, de uppgifter den bygger på med källa och sida, och formuleringen "kan avvika". Den visas bara för redaktionen. En redaktör sätter status *ny*, *bedömd som avvikelse*, *inte en avvikelse* eller *anmäld*, med anteckning, och statusen bevaras vid omtolkning. Kontrollerna är regelbaserade och gäller bara det som plattformen säkert har läst in: en jävig ledamot som röstar (5 kap. 47 §, 6 kap. 30 §), högst hälften av fullmäktiges ledamöter närvarande (5 kap. 45 §) och en motion som inte besvarats inom ett år (5 kap. 35 §).
+_Avoid_: Lagbrott, överträdelse (plattformen gör ingen rättslig bedömning)
 
 ## Detaljplaner
 

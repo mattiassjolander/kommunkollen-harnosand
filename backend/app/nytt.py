@@ -18,6 +18,8 @@ Tidsstämplarna tas ur datan, och inga kolumner har lagts till för rutan:
 - nyheter från kommunen (#238): när nyheten först sågs i kommunens nyhetsflöde (nyhet.forst_sedd).
 - redaktionens publicerade uppgifter: när uppgiften publicerades, och bara uppgifter som fortfarande är publicerade.
 - förslag som väntar (bara redaktör och utgivare): när utkastet skapades, och bara utkast och granskade uppgifter.
+- nya lagvarningar (#243, bara redaktör och utgivare): när kontrollen först hittade varningen, och bara varningar
+  som fortfarande hittas och har status ny.
 """
 
 from __future__ import annotations
@@ -30,7 +32,7 @@ from .schema import SVERIGE
 from .sources.harnosand import organ_ref
 
 # Ordningen grupperna visas i.
-GRUPPER = ("protokoll", "kallelser", "beslut", "voteringar", "nyheter", "publicerat", "forslag")
+GRUPPER = ("protokoll", "kallelser", "beslut", "voteringar", "nyheter", "publicerat", "forslag", "lagvarningar")
 
 REDAKTIONSROLLER = {"redaktor", "utgivare"}
 
@@ -78,6 +80,7 @@ def las(conn: psycopg.Connection, kod: str, roller, poster_per_grupp: int | None
     }
     if REDAKTIONSROLLER & set(roller):
         poster["forslag"] = _uppgifter(conn, fran, "skapad", ("utkast", "granskad"), redaktion=True)
+        poster["lagvarningar"] = _lagvarningar(conn, fran)
     grupper = [
         {"typ": typ, "antal": len(poster[typ]), "poster": poster[typ][:poster_per_grupp]}
         for typ in GRUPPER
@@ -226,3 +229,16 @@ def _uppgifter(conn, fran, tid: str, status: tuple[str, ...], redaktion: bool) -
             ut.append(_post(r["text"], r["tid"], r["organ"], r["datum"], till=verktyg if redaktion else r["till"]))
     ut.sort(key=lambda p: p["tid"], reverse=True)
     return ut
+
+
+def _lagvarningar(conn, fran) -> list[dict]:
+    """Nya lagvarningar (#243). De länkar till redaktionens sida, filtrerad på organet och statusen ny."""
+    from .lagvarningar import KONTROLLER, LAGRUM
+
+    rader = conn.execute(
+        """SELECT kontroll, lagrum, organ, datum, hittad FROM lagvarning
+           WHERE hittad > %s AND hittas AND status = 'ny' ORDER BY datum DESC NULLS LAST, id DESC""",
+        (fran,),
+    ).fetchall()
+    return [_post(f"{KONTROLLER[r['kontroll']]} (KL {LAGRUM[r['lagrum']]})", r["hittad"], r["organ"], r["datum"],
+                  till=f"/redaktion/lagvarningar?organ={r['organ']}&status=ny") for r in rader]

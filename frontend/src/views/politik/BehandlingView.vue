@@ -10,6 +10,7 @@ import Kallelsemarkering from '../../components/Kallelsemarkering.vue'
 import Periodmarkering from '../../components/Periodmarkering.vue'
 import Partimarkering from '../../components/Partimarkering.vue'
 import Protokollkalla from '../../components/Protokollkalla.vue'
+import Lagvarningsmarkering from '../../components/Lagvarningsmarkering.vue'
 import Rattelseformular from '../../components/Rattelseformular.vue'
 import Rattelsemarkering from '../../components/Rattelsemarkering.vue'
 import Tolkningsmarkering from '../../components/Tolkningsmarkering.vue'
@@ -115,6 +116,8 @@ const voteringsrubrik = (v: Votering, antal: number) => (antal > 1 ? `Votering $
       <p class="markering"><Tolkningsmarkering :ocr="b.sammantrade.ocr" :granskad="b.sammantrade.granskad" /></p>
       <Protokollkalla :protokoll="b.kalla ?? b.sammantrade.protokoll" :paragraf="b.paragraf" />
     </header>
+
+    <Lagvarningsmarkering :sammantrade-id="b.sammantrade.id" :paragraf="b.paragraf" />
 
     <section v-if="b.paragraftext" class="kort" aria-labelledby="paragraftext-rubrik">
       <h2 id="paragraftext-rubrik">I paragrafen</h2>

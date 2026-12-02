@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Motioner och medborgarförslag (#45): väckta och besvarade per år, utfall per parti, och varje
-// motion och förslag med ledtid. Över ett år markeras sakligt (kommunallagen 5 kap. 35 §).
+// motion och förslag med ledtid. Att en motion inte besvarats inom ett år är en lagvarning för redaktionen (#243)
+// och markeras inte här.
 import { computed, inject, ref, type Ref } from 'vue'
 import type { Forlopp, Jag, Motionsstatistik } from '../api'
 import { parti, sammantradesdatum, tal } from '../format'
@@ -44,7 +45,7 @@ const partinamn = (p: string) => (p === 'okant' ? 'Parti anges inte' : parti(p))
     <h2 id="motioner-rubrik">Motioner</h2>
     <p class="forklaring">
       En motion väcks när kommunfullmäktige överlämnar den till kommunstyrelsen för beredning, och besvaras när
-      fullmäktige fattar beslut i sak. Den ska enligt kommunallagen beredas inom ett år.
+      fullmäktige fattar beslut i sak. Enligt kommunallagen bör den beredas så att fullmäktige kan besluta inom ett år.
     </p>
     <div class="nyckeltal">
       <div class="tal"><span class="varde" data-testid="vackta">{{ tal(summa.vackta) }}</span><span class="etikett">Väckta</span></div>
@@ -158,7 +159,6 @@ const partinamn = (p: string) => (p === 'okant' ? 'Parti anges inte' : parti(p))
             <td>{{ f.utfall ? utfallsnamn[f.utfall] : '' }}</td>
             <td class="num">
               {{ ledtid(f) }}
-              <span v-if="f.over_ett_ar" class="over" data-testid="over-ett-ar">{{ f.besvarad ? 'Mer än ett år' : 'Obesvarad mer än ett år' }}</span>
             </td>
           </tr>
           <tr v-if="rattar === f.arende_id" class="rattelserad">
@@ -212,7 +212,6 @@ const partinamn = (p: string) => (p === 'okant' ? 'Parti anges inte' : parti(p))
             <td>
               <RouterLink v-if="f.besvarad" :to="lank(f.besvarad)">{{ sammantradesdatum(f.besvarad.sammantrade.datum) }}</RouterLink>
               <span v-else>Obesvarat</span>
-              <span v-if="f.over_ett_ar" class="over">Mer än ett år efter första behandlingen</span>
             </td>
             <td>{{ (f.besvarad ?? f.forsta_behandling).sammantrade.organ.namn }}</td>
             <td>{{ f.utfall ? utfallsnamn[f.utfall] : '' }}</td>
@@ -325,18 +324,10 @@ const partinamn = (p: string) => (p === 'okant' ? 'Parti anges inte' : parti(p))
   display: block;
   white-space: nowrap;
 }
-.not,
-.over {
+.not {
   display: block;
   font-size: 12px;
   color: var(--ink-secondary);
-}
-.over {
-  display: inline-block;
-  margin-top: 2px;
-  padding: 0 6px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius);
 }
 .forslag {
   font-style: italic;

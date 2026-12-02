@@ -15,7 +15,7 @@ import argparse
 import os
 from datetime import datetime, timezone
 
-from . import db, kalender, kallelsepunkter, namnvarianter, sammantradesplan, sokindex
+from . import db, kalender, kallelsepunkter, lagvarningar, namnvarianter, sammantradesplan, sokindex
 from .arenden import koppla
 from .protokoll import tolka_om
 
@@ -44,6 +44,8 @@ def main(argv: list[str] | None = None) -> None:
         sammantradesplan.lagra_beslut(conn, kalender.idag())
         # Dokumenten är desamma, så deras text läses inte om. Det gör `python -m app.sokindex --bygg-om`.
         sok = sokindex.indexera(conn, extrahera=False)
+        # Lagvarningarna (#243) räknas om. Redaktörens status bevaras.
+        lag = lagvarningar.uppdatera(conn, idag=kalender.idag())
     print(
         f"{antal['sammantraden']} sammanträden tolkades om: {antal['nu_tolkade']} kunde nu tolkas, "
         f"{antal['nu_ej_tolkade']} kunde inte längre tolkas."
@@ -52,6 +54,8 @@ def main(argv: list[str] | None = None) -> None:
     _skriv(plan, nya)
     print(f"{arenden['arenden']} ärenden, varav {arenden['kopplade']} med flera behandlingar.")
     print(f"Sökindexet: {sok['nya']} nya, {sok['andrade']} ändrade och {sok['borttagna']} borttagna enheter.")
+    print(f"Lagvarningar: {lag['hittade']} hittade, varav {lag['nya']} nya. {lag['borttagna']} togs bort och "
+          f"{lag['inaktuella']} med status hittas inte längre.")
 
 
 def _namn(conn) -> set[str]:

@@ -12,6 +12,7 @@ export const RUBRIK: Record<Nyttyp, string> = {
   nyheter: 'Nyheter från kommunen',
   publicerat: 'Publicerat av redaktionen',
   forslag: 'Nya förslag som väntar i redaktionen',
+  lagvarningar: 'Nya lagvarningar',
 }
 
 /** Poster per grupp i notispanelen. */

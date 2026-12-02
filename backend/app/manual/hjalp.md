@@ -52,16 +52,17 @@ Sidorna finns under **Redaktion** i sidomenyn, i grupperna Granska, Registrera o
 | [Motstridigheter](/redaktion/motstridigheter) | Granska förslag till motstridigheter i styrande dokument | Redaktör och utgivare |
 | [Processer](/redaktion/processer) | Lägga till och granska processer ur styrande dokument | Redaktör och utgivare |
 | [Att anmäla](/redaktion/att-anmala) | Följa upp protokollavvikelser som kan anmälas till kommunen | Redaktör och utgivare |
+| [Lagvarningar](/redaktion/lagvarningar) | Bedöma uppgifter som kan avvika från kommunallagen | Redaktör och utgivare |
 | [Tidningsartiklar](/redaktion/tidningsartiklar) | Granska och publicera länkar till tidningsartiklar | Redaktör och utgivare |
 | [Sammanträdesplaner](/redaktion/sammantradesplaner) | Jämföra planerna på webbsidan med organens beslut | Redaktör |
 | [Budgetutkast](/redaktion/budgetutkast) | Kontrollera, rätta och publicera planförutsättningar, budgetförslag och budget och utfall | Redaktör och utgivare |
 | [Inloggningar](/redaktion/inloggningar) | Se vem som har loggat in och när | Utgivare |
 
-En del redaktionellt arbete görs på de vanliga sidorna, där redaktionen ser extra rutor: rättelseformuläret längst ner på en behandling, rutan Tidningsartiklar på ett sammanträde och en behandling, granskningen av protokollet på sammanträdet, sammanslagning och partiperioder på en ledamots sida och kön och födelseår under [Sammansättning](/politik/sammansattning).
+En del redaktionellt arbete görs på de vanliga sidorna, där redaktionen ser extra rutor: rättelseformuläret längst ner på en behandling, rutan Tidningsartiklar på ett sammanträde och en behandling, granskningen av protokollet och lagvarningarna på sammanträdet och behandlingen, sammanslagning och partiperioder på en ledamots sida och kön och födelseår under [Sammansättning](/politik/sammansattning).
 
 ### Nytt sedan senast
 
-När du har loggat in visar klockan i sidhuvudet, notisikonen, hur många saker som är nya. Klicka på den för att se **Nytt sedan senast**: vad som har hänt sedan din förra inloggning: sammanträden med nytt protokoll, kallelser, beslut, voteringar, nyheter från kommunen och det som redaktionen har publicerat, till exempel tidningslänkar. Som redaktör eller utgivare ser du också nya förslag som väntar i redaktionen. Panelen visar de tre senaste i varje grupp, och **Visa allt nytt** öppnar en sida med allt. Klicka **Rensa alla** när du har sett det, så visas bara det som kommer efter det. Att öppna panelen eller sidan rensar ingenting.
+När du har loggat in visar klockan i sidhuvudet, notisikonen, hur många saker som är nya. Klicka på den för att se **Nytt sedan senast**: vad som har hänt sedan din förra inloggning: sammanträden med nytt protokoll, kallelser, beslut, voteringar, nyheter från kommunen och det som redaktionen har publicerat, till exempel tidningslänkar. Som redaktör eller utgivare ser du också nya förslag som väntar i redaktionen och nya lagvarningar. Panelen visar de tre senaste i varje grupp, och **Visa allt nytt** öppnar en sida med allt. Klicka **Rensa alla** när du har sett det, så visas bara det som kommer efter det. Att öppna panelen eller sidan rensar ingenting.
 
 ## Rättelser
 
@@ -174,6 +175,22 @@ Plattformens kontroller hittar uppgifter i ett protokoll som inte stämmer med a
 4. För att anmäla: öppna **Sammanställning till nämndsekreteraren** vid sammanträdet, välj **Kopiera** och skicka texten till kommunen. Sätt sedan statusen *anmäld till kommunen*.
 
 När kommunen publicerar ett nytt protokoll där uppgifterna stämmer märks avvikelsen *Reviderad av källan*. En protokollavvikelse som du har bekräftat kan rättas med en rättelse där felet finns i protokollet.
+
+## Lagvarningar
+
+En lagvarning visar att uppgifterna tyder på att något *kan* avvika från en bestämd paragraf i kommunallagen. Plattformen gör ingen rättslig bedömning, och varningen kan bero på en ofullständig uppgift. Kontrollerna är regelbaserade och körs efter varje insamling och omtolkning:
+
+- **Jävig ledamot röstar** (5 kap. 47 §, nämnder 6 kap. 30 §): närvarolistan anger en ledamot som jävig i en paragraf, och voteringslistan anger en röst från samma ledamot i paragrafen.
+- **Högst hälften av ledamöterna närvarande** (5 kap. 45 §): närvarolistan anger högst hälften så många beslutande som kommunfullmäktige har ledamöter enligt Valmyndigheten. Nämnderna kontrolleras inte, eftersom deras antal ledamöter saknas.
+- **Motion inte besvarad inom ett år** (5 kap. 35 §): en motion som fullmäktige överlämnade för beredning har inte besvarats inom ett år, eller besvarades senare. Plattformen ser inte om fullmäktige har fått en anmälan om att motionen inte kunde beredas i tid.
+
+Det som inte säkert har lästs in kontrolleras inte, till exempel ett protokoll som läses med OCR eller en närvarolista som tolkningen har flaggat.
+
+1. Öppna [Lagvarningar](/redaktion/lagvarningar) och filtrera på lagrum, organ och status. Lagvarningarna syns också i en ruta på sammanträdet och paragrafen, bara för redaktionen.
+2. Läs förklaringen och öppna underlaget: sammanträdet, paragrafen och sidan i protokollet.
+3. Välj **Ändra status** (redaktör): *bedömd som avvikelse*, *inte en avvikelse* eller *anmäld*, med datum och anteckning. Statusen finns kvar vid omtolkning. En varning med status som kontrollen inte längre hittar står kvar med texten att den inte längre hittas.
+
+Lagvarningar visas aldrig för läsare. En bedömning som ska publiceras går genom samma flöde som annat innehåll: utkast, granskad och publicerad.
 
 ## Tidningsartiklar
 
