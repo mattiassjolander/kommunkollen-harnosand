@@ -1,4 +1,4 @@
-"""Nytt sedan senast (#239): notisrutan efter inloggning, med "Rensa alla"."""
+"""Nytt sedan senast (#239, #258): det nya efter inloggning, med "Rensa alla"."""
 
 from fastapi.testclient import TestClient
 
@@ -203,3 +203,19 @@ def test_nyheter_fran_kommunen_och_publicerade_tidningslankar(api, database_url)
     [a] = g["publicerat"]["poster"]
     assert a["text"] == "Tidningsartikel: Fullmäktige sa nej"
     assert a["till"] == f"/politik/sammantraden/{sid}/paragraf/1"
+
+
+def test_panelen_far_de_senaste_och_vyn_alla(api, database_url):
+    """Notispanelen (#258) ber om 3 poster per grupp, vyn Nytt sedan senast om alla. Antalet räknar alltid alla."""
+    logga_in(api, "lasare", database_url, for_dagar_sedan=5)
+    for dag in range(1, 6):
+        kallelse(database_url, "KS", f"2026-12-0{dag}", dagar_sedan=1)
+    logga_in(api, "lasare", database_url)
+
+    panel = api.get("/api/nytt", params={"poster": 3}).json()["grupper"][0]
+    assert panel["antal"] == 5
+    assert [p["datum"] for p in panel["poster"]] == ["2026-12-05", "2026-12-04", "2026-12-03"]
+    vy = api.get("/api/nytt").json()["grupper"][0]
+    assert vy["antal"] == 5
+    assert len(vy["poster"]) == 5
+    assert api.get("/api/nytt", params={"poster": 0}).status_code == 422

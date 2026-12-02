@@ -21,6 +21,7 @@ import OversiktView from './views/OversiktView.vue'
 import IntegritetView from './views/IntegritetView.vue'
 import TillganglighetView from './views/TillganglighetView.vue'
 import SokView from './views/SokView.vue'
+import NyttView from './views/NyttView.vue'
 import ArendeView from './views/politik/ArendeView.vue'
 import AvvikelserView from './views/politik/AvvikelserView.vue'
 import BudgetforslagView from './views/politik/BudgetforslagView.vue'
@@ -134,6 +135,7 @@ const router = createRouter({
     { path: '/integritet', component: IntegritetView, meta: { titel: 'Integritet' } },
     { path: '/tillganglighet', component: TillganglighetView, meta: { titel: 'Tillgänglighet' } },
     { path: '/sok', component: SokView, meta: { titel: 'Sök' } },
+    { path: '/nytt', component: NyttView, meta: { titel: 'Nytt sedan senast' } },
     // Begreppsförklaringar (#236), med en länk från sidfoten.
     { path: '/begrepp', component: BegreppView, meta: { titel: 'Begrepp' } },
   ],
