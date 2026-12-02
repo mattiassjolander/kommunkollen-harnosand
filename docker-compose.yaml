@@ -22,6 +22,8 @@ services:
     environment:
       # Samma som backend: med false skickar nginx X-Robots-Tag: noindex och robots.txt med Disallow: / (#220).
       ANONYM_LASNING: ${ANONYM_LASNING:-true}
+      # Besöksstatistik med Cloudflare Web Analytics (#242). Tomt = inget skript och oförändrad CSP. Se docs/drift.md.
+      WEBBANALYS_TOKEN: ${WEBBANALYS_TOKEN:-}
     depends_on:
       - backend
     restart: unless-stopped

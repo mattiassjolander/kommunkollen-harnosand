@@ -6,6 +6,13 @@
     <title>Kommunkollen Härnösand</title>
     <!-- Sparat ljust eller mörkt läge sätts innan sidan ritas. Egen fil, eftersom CSP:n inte tillåter skript i sidan. -->
     <script src="/tema.js"></script>
+    <!--
+      Besöksstatistik utan kakor (#242). När WEBBANALYS_TOKEN är satt byter nginx markeringen nedan mot
+      <meta name="webbanalys" content="cloudflare"> och Cloudflares beacon-skript:
+      <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "…"}'></script>
+      Sidor under /redaktion får bara meta-markeringen. Utan token läggs inget in. Se nginx.conf och docs/drift.md.
+    -->
+    <!--webbanalys-->
   </head>
   <body>
     <div id="app"></div>

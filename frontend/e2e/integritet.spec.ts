@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { REDAKTIONSUPPGIFTER as u } from '../src/redaktionsuppgifter'
 import { forstaPlatshallare, visarEpost, visarUppgift } from './redaktionsuppgifter'
 
@@ -14,6 +14,7 @@ const AVSNITT = [
   'Inloggningsloggen',
   'Hur länge vi sparar uppgifterna',
   'Kakor och lagring',
+  'Besöksstatistik',
   'Vilka som får del av uppgifterna',
   'Dina rättigheter',
   'Ändringar',
@@ -93,4 +94,73 @@ test('Integritet nås från länkraden och fungerar i mörkt läge på mobil', a
   expect(bredd).toBeLessThanOrEqual(375)
   const platshallare = await forstaPlatshallare(page.locator('main'))
   if (platshallare) expect(await platshallare.evaluate((e) => getComputedStyle(e).borderTopStyle)).toBe('dashed')
+})
+
+// Besöksstatistiken (#242) läggs in av nginx när WEBBANALYS_TOKEN är satt. Med token testas den mot nginx-containern i
+// e2e-nginx/webbanalys.spec.ts. Här, mot Vite, finns ingen token.
+test('utan token finns inget statistikskript och policyn säger att statistiken är avstängd', async ({ page }) => {
+  const cloudflare: string[] = []
+  page.on('request', (r) => {
+    if (r.url().includes('cloudflareinsights')) cloudflare.push(r.url())
+  })
+  for (const adress of ['/', '/integritet']) {
+    await page.goto(adress)
+    await page.waitForLoadState('networkidle')
+    await expect(page.locator('script[src*="cloudflareinsights"]')).toHaveCount(0)
+    await expect(page.locator('meta[name="webbanalys"]')).toHaveCount(0)
+  }
+  expect(cloudflare).toEqual([])
+  await expect(page.getByTestId('statistik-status')).toContainText('avstängd')
+  await expect(page.getByTestId('statistik-villkor')).toContainText('inga kakor')
+  await expect(page.getByTestId('statistik-villkor')).toContainText('inga personuppgifter')
+  await expect(page.getByTestId('statistik-villkor')).toContainText('/redaktion')
+})
+
+/** Lägger in nginx markering för påslagen statistik i sidan, som nginx gör när WEBBANALYS_TOKEN är satt. */
+async function medStatistikMarkering(page: Page) {
+  await page.route(
+    (url) => !url.pathname.startsWith('/api') && !url.pathname.includes('.'),
+    async (route) => {
+      if (route.request().resourceType() !== 'document') return route.fallback()
+      const svar = await route.fetch()
+      const html = (await svar.text()).replace('<!--webbanalys-->', '<meta name="webbanalys" content="cloudflare">')
+      expect(html).toContain('<meta name="webbanalys"')
+      return route.fulfill({ response: svar, body: html })
+    },
+  )
+}
+
+test('med statistiken på laddas sidan om vid byte till och från redaktionen', async ({ page }) => {
+  await medStatistikMarkering(page)
+  expect((await page.request.post('/api/auth/test/redaktor')).ok()).toBeTruthy()
+  await page.goto('/integritet')
+  await expect(page.getByTestId('statistik-status')).toContainText('Vi räknar besöken')
+
+  // Ett byte inom de publika sidorna laddar inte om sidan.
+  await page.evaluate(() => ((window as unknown as { kvar: boolean }).kvar = true))
+  await page.getByRole('link', { name: 'Tillgänglighet' }).first().click()
+  await expect(page).toHaveURL(/\/tillganglighet$/)
+  expect(await page.evaluate(() => (window as unknown as { kvar?: boolean }).kvar)).toBe(true)
+
+  // Till redaktionen: sidan laddas om, så att den inte får statistikskriptet.
+  await page.getByRole('link', { name: 'Redaktion', exact: true }).first().click()
+  await expect(page).toHaveURL(/\/redaktion\//)
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  expect(await page.evaluate(() => (window as unknown as { kvar?: boolean }).kvar)).toBeUndefined()
+
+  // Tillbaka till en publik sida: sidan laddas om igen.
+  await page.evaluate(() => ((window as unknown as { kvar: boolean }).kvar = true))
+  await page.getByRole('link', { name: 'Integritet' }).first().click()
+  await expect(page).toHaveURL(/\/integritet$/)
+  await expect(page.getByTestId('statistik-status')).toBeVisible()
+  expect(await page.evaluate(() => (window as unknown as { kvar?: boolean }).kvar)).toBeUndefined()
+})
+
+test('utan statistik laddas sidan inte om vid byte till redaktionen', async ({ page }) => {
+  expect((await page.request.post('/api/auth/test/redaktor')).ok()).toBeTruthy()
+  await page.goto('/integritet')
+  await page.evaluate(() => ((window as unknown as { kvar: boolean }).kvar = true))
+  await page.getByRole('link', { name: 'Redaktion', exact: true }).first().click()
+  await expect(page).toHaveURL(/\/redaktion\//)
+  expect(await page.evaluate(() => (window as unknown as { kvar?: boolean }).kvar)).toBe(true)
 })
