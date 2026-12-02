@@ -91,6 +91,7 @@ export const HUVUDVYER: Huvudvy[] = [
       { till: '/redaktion/motstridigheter', namn: 'Motstridigheter', grupp: 'Granska', roller: REDAKTION },
       { till: '/redaktion/processer', namn: 'Processer', grupp: 'Granska', roller: REDAKTION },
       { till: '/redaktion/att-anmala', namn: 'Att anmäla', grupp: 'Granska', roller: REDAKTION },
+      { till: '/redaktion/lagvarningar', namn: 'Lagvarningar', grupp: 'Granska', roller: REDAKTION },
       { till: '/redaktion/tidningsartiklar', namn: 'Tidningsartiklar', grupp: 'Granska', roller: REDAKTION },
       { till: '/redaktion/sammantradesplaner', namn: 'Sammanträdesplaner', grupp: 'Registrera', roller: ['redaktor'] },
       { till: '/redaktion/budgetutkast', namn: 'Budgetutkast', grupp: 'Registrera', roller: REDAKTION },

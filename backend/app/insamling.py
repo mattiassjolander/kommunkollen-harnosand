@@ -7,13 +7,14 @@ finns kvar.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 
 import httpx
 import psycopg
 
-from . import detaljplaner, kalender, kallelsepunkter, motstridigheter, namnvarianter, nyheter, rankningar, sammansattning, sammantradesplan, skatteunderlag, sokindex, styrande_dokument
+from . import detaljplaner, kalender, kallelsepunkter, lagvarningar, motstridigheter, namnvarianter, nyheter, rankningar, sammansattning, sammantradesplan, skatteunderlag, sokindex, styrande_dokument
 from .arenden import koppla
 from .protokoll import lagra_dokument
 from .robust import Robusthet, kallklient
@@ -302,6 +303,15 @@ def _kor(
     # påverkar inte insamlingens resultat.
     sokindex.uppdatera(conn, extrahera=korning_id)
     conn.commit()
+
+    # Lagvarningar (#243) mot de lagrade uppgifterna, efter sökindexet så att protokollens text finns för sidorna.
+    # Ett fel här påverkar inte heller insamlingens resultat.
+    try:
+        lagvarningar.uppdatera(conn, idag=kalender.idag())
+        conn.commit()
+    except Exception:  # noqa: BLE001
+        conn.rollback()
+        logging.getLogger(__name__).exception("Lagvarningarna kunde inte uppdateras")
 
     resultat = [
         Kallresultat(datakalla_id=r["datakalla_id"], status=r["status"], antal_nya=r["antal_nya"],

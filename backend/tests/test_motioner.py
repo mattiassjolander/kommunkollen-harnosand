@@ -126,7 +126,9 @@ def test_motioner_ur_protokollen(api):  # noqa: F811
     friskvard = next(m for m in s["motioner"]["lista"] if "friskvårdsbidraget" in m["rubrik"])
     assert friskvard["vackt"]["datum"] == "2026-03-23"
     assert [(p["namn"], p["parti"]) for p in friskvard["motionarer"]] == [("Olle Löfgren", "L")]
-    assert (friskvard["besvarad"], friskvard["over_ett_ar"]) == (None, False)
+    assert friskvard["besvarad"] is None
+    # Mer än ett år är en lagvarning för redaktionen (#243) och finns inte i den öppna statistiken.
+    assert "over_ett_ar" not in friskvard
     assert friskvard["behandlingar"][0]["sammantrade"]["id"] == friskvard["vackt"]["sammantrade_id"]
     assert next(p for p in s["motioner"]["per_parti"] if p["parti"] == "L")["vackta"] == 3
     assert api.get("/api/statistik/motioner", params={"fran": 2024, "till": 2025}).json()["motioner"]["lista"] == []

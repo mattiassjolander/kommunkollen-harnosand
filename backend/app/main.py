@@ -17,7 +17,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, RedirectResponse
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import arenden, artikellankar, aterkommande, detaljplaner, hjalp, inloggningslogg, protokollgranskning, krockar, motstridigheter, namnvarianter, nyheter, nytt, partiforslag, processer, partitillhorighet, auth, avvikelser, protokollavvikelser, budgetforslag, db, planforutsattningar, rankningar, rattelser, ekonomi, floden, ledamoter, motionarer, motioner, kalender, kommande, markningar, protokoll, resultatbro, sammansattning, sammantradesplan, serier, skatteunderlag, sokindex, sokvektorer, statistik, status, styrande_dokument, topplistor, undersokningar, uppfoljning
+from . import arenden, artikellankar, aterkommande, detaljplaner, hjalp, inloggningslogg, lagvarningar, protokollgranskning, krockar, motstridigheter, namnvarianter, nyheter, nytt, partiforslag, processer, partitillhorighet, auth, avvikelser, protokollavvikelser, budgetforslag, db, planforutsattningar, rankningar, rattelser, ekonomi, floden, ledamoter, motionarer, motioner, kalender, kommande, markningar, protokoll, resultatbro, sammansattning, sammantradesplan, serier, skatteunderlag, sokindex, sokvektorer, statistik, status, styrande_dokument, topplistor, undersokningar, uppfoljning
 from .behandlingstyper import TYPER
 from .auth import Anvandare, Inloggning, krav_roll
 from .insamling import InsamlingPagar, kor_insamling
@@ -497,6 +497,33 @@ def create_app(
             except LookupError as e:
                 raise HTTPException(404, str(e)) from e
             except protokollavvikelser.Ogiltig as e:
+                raise HTTPException(422, str(e)) from e
+
+    # Lagvarningar (#243): uppgifterna tyder på att något kan avvika från kommunallagen. Bara för redaktionen.
+    @app.get("/api/lagvarningar", dependencies=[Depends(krav_roll("redaktor", "utgivare"))])
+    def lista_lagvarningar(
+        lagrum: str | None = Query(None, pattern="^(" + "|".join(lagvarningar.LAGRUM) + ")$"),
+        organ: str | None = None,
+        status: str | None = Query(None, pattern="^(" + "|".join(lagvarningar.STATUSAR) + ")$"),
+        sammantrade: int | None = None,
+        paragraf: int | None = None,
+    ) -> dict:
+        """Lagvarningarna med filter, eller med `sammantrade` (och `paragraf`) bara de för ett sammanträde."""
+        with db.connect(database_url) as conn:
+            if sammantrade is not None:
+                return {"varningar": lagvarningar.for_sammantrade(conn, sammantrade, paragraf)}
+            return lagvarningar.lista(conn, lagrum, organ, status)
+
+    @app.post("/api/lagvarningar/{varning_id}/status")
+    def satt_lagvarningens_status(varning_id: int, data: dict,
+                                  anv: Anvandare = Depends(krav_roll("redaktor"))) -> dict:
+        """Redaktören sätter status: {status: ny|avvikelse|inte_avvikelse|anmald, datum, anteckning}."""
+        with db.connect(database_url) as conn:
+            try:
+                return lagvarningar.satt_status(conn, varning_id, data, anv.epost)
+            except LookupError as e:
+                raise HTTPException(404, str(e)) from e
+            except lagvarningar.Ogiltig as e:
                 raise HTTPException(422, str(e)) from e
 
     @app.get("/api/sammantraden/{sammantrade_id}", response_model=None, dependencies=[Depends(krav_roll("lasare"))])

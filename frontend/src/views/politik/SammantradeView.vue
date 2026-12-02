@@ -20,6 +20,7 @@ import Partimarkering from '../../components/Partimarkering.vue'
 import Rattelseformular from '../../components/Rattelseformular.vue'
 import Rattelsemarkering from '../../components/Rattelsemarkering.vue'
 import Protokollkalla from '../../components/Protokollkalla.vue'
+import Lagvarningsmarkering from '../../components/Lagvarningsmarkering.vue'
 import Tolkningsmarkering from '../../components/Tolkningsmarkering.vue'
 import Protokollgranskning from '../../components/Protokollgranskning.vue'
 import Felaktighetsmarkering from '../../components/Felaktighetsmarkering.vue'
@@ -169,6 +170,7 @@ const delegation = computed(
     </header>
 
     <Protokollgranskning v-if="kanGranska" :sammantrade-id="s.id" @andrat="granskningenAndrad" />
+    <Lagvarningsmarkering :sammantrade-id="s.id" />
 
     <Protokollsammanstallning
       v-model="visa"

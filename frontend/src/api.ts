@@ -156,7 +156,15 @@ async function hamta<T>(url: string): Promise<T> {
 }
 
 // Nytt sedan senast (#239): det som är nytt sedan föregående inloggning eller "Rensa alla", per typ.
-export type Nyttyp = 'protokoll' | 'kallelser' | 'beslut' | 'voteringar' | 'nyheter' | 'publicerat' | 'forslag'
+export type Nyttyp =
+  | 'protokoll'
+  | 'kallelser'
+  | 'beslut'
+  | 'voteringar'
+  | 'nyheter'
+  | 'publicerat'
+  | 'forslag'
+  | 'lagvarningar'
 export interface Nyttpost {
   text: string
   tid: string
@@ -783,7 +791,6 @@ export interface Forlopp {
   besvarad: (Forloppsbehandling & { beslut: string | null }) | null
   utfall: Motionsutfall | null
   ledtid_dagar: number | null
-  over_ett_ar: boolean
   aterremisser: number
   bordlaggningar: number
   behandlingar: Forloppsbehandling[]
@@ -1102,6 +1109,88 @@ export async function sattProtokollavvikelsestatus(
   if (!svar.ok) throw new Error((await svar.json().catch(() => null))?.detail ?? `API-fel ${svar.status}`)
   return svar.json()
 }
+// Lagvarningar (#243): uppgifterna tyder på att något kan avvika från kommunallagen. Bara för redaktionen.
+
+export type Lagvarningskontroll = 'jav' | 'beslutforhet' | 'motion'
+export type Lagvarningsstatus = 'ny' | 'avvikelse' | 'inte_avvikelse' | 'anmald'
+
+/** En uppgift som varningen bygger på, med källa. */
+export interface Lagvarningsunderlag {
+  text: string
+  sammantrade: Kortsammantrade | null
+  paragraf: number | null
+  sida: number | null
+  /** Protokollet, med #page=N när sidan är känd. */
+  dokument: string | null
+  /** En sida på plattformen, när uppgiften inte kommer ur ett protokoll. */
+  till?: string
+}
+
+export interface Lagvarning {
+  id: number
+  kontroll: Lagvarningskontroll
+  kontrollnamn: string
+  /** Kapitel och paragraf i kommunallagen: id "5:47", namn "KL 5 kap. 47 §". */
+  lagrum: { id: string; namn: string }
+  /** Vad lagen kräver, kort. Ingen bedömning av fallet. */
+  forklaring: string
+  organ: Organ
+  sammantrade: Kortsammantrade | null
+  paragraf: number | null
+  /** Paragraferna i sammanträdet som varningen gäller. */
+  paragrafer: number[]
+  rubrik: string | null
+  sida: number | null
+  lank: string | null
+  text: string
+  underlag: Lagvarningsunderlag[]
+  hittad: string
+  /** Kontrollen hittar varningen i de senaste uppgifterna. */
+  hittas: boolean
+  status: Lagvarningsstatus
+  statusnamn: string
+  statusdatum: string | null
+  anteckning: string | null
+}
+
+export interface Lagvarningar {
+  lagrum: { id: string; namn: string; antal: number }[]
+  organ: (Organ & { antal: number })[]
+  statusar: { id: Lagvarningsstatus; namn: string; antal: number }[]
+  varningar: Lagvarning[]
+}
+
+export function hamtaLagvarningar(filter: { lagrum?: string; organ?: string; status?: string }) {
+  const p = new URLSearchParams()
+  for (const [k, v] of Object.entries(filter)) if (v) p.set(k, v)
+  return hamta<Lagvarningar>(`/api/lagvarningar?${p}`)
+}
+
+/** Lagvarningarna för ett sammanträde, eller för en paragraf i det. */
+export function hamtaLagvarningarFor(sammantrade: number, paragraf?: number) {
+  const p = new URLSearchParams({ sammantrade: String(sammantrade) })
+  if (paragraf !== undefined) p.set('paragraf', String(paragraf))
+  return hamta<{ varningar: Lagvarning[] }>(`/api/lagvarningar?${p}`)
+}
+
+/** Redaktören sätter status med datum och anteckning. */
+export async function sattLagvarningsstatus(
+  id: number,
+  status: Lagvarningsstatus,
+  datum: string,
+  anteckning: string,
+): Promise<Lagvarning> {
+  const svar = await fetch(`/api/lagvarningar/${id}/status`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status, datum: datum || null, anteckning }),
+  })
+  if (svar.status === 401) throw new EjInloggad()
+  if (svar.status === 403) throw new Error('Kräver rollen redaktör.')
+  if (!svar.ok) throw new Error((await svar.json().catch(() => null))?.detail ?? `API-fel ${svar.status}`)
+  return svar.json()
+}
+
 export const hamtaSammantrade = (id: number | string) => hamtaEllerSaknas<Sammantrade>(`/api/sammantraden/${id}`)
 export const hamtaBehandling = (id: number | string, paragraf: number | string) =>
   hamtaEllerSaknas<Behandling>(`/api/sammantraden/${id}/behandlingar/${paragraf}`)
@@ -1919,8 +2008,6 @@ export interface Kommandearende {
   /** För motioner: om datumet är när motionen väcktes, annars är det första behandlingen. */
   vackt: boolean
   dagar: number
-  /** Obesvarad motion eller medborgarförslag i mer än ett år. */
-  over_ett_ar: boolean
   /** Tidpunkt för återrapportering som beslutet anger, som det står. */
   frist: string | null
   /** Som protokollet anger dem. Namnet saknas när bara partiet anges. */
