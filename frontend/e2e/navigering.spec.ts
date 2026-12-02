@@ -178,3 +178,44 @@ test('på smal skärm öppnas navigeringen med en menyknapp', async ({ page }) =
   await expect(nav).toBeHidden()
   await expect(page.getByRole('heading', { name: 'Ledamöter', level: 1 })).toBeVisible()
 })
+
+function luminans(rgb: string): number {
+  const [r, g, b] = rgb.match(/\d+(\.\d+)?/g)!.slice(0, 3).map((v) => {
+    const c = Number(v) / 255
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+function kontrast(a: string, b: string): number {
+  const [l1, l2] = [luminans(a), luminans(b)].sort((x, y) => y - x)
+  return (l1 + 0.05) / (l2 + 0.05)
+}
+
+for (const lage of ['light', 'dark'] as const) {
+  test(`den valda vyn har en kantlinje i accenten som klarar 3:1 mot navigeringen, ${lage === 'light' ? 'ljust' : 'mörkt'} läge (#260)`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: lage })
+    const nav = page.getByRole('navigation', { name: 'Huvudvyer' })
+    // En huvudvy utan undervyer (Översikt) och en undervy (Sammanträden).
+    for (const [adress, namn] of [
+      ['/', 'Översikt'],
+      ['/politik', 'Sammanträden'],
+    ]) {
+      await page.goto(adress)
+      const lank = nav.getByRole('link', { name: namn, exact: true })
+      await expect(lank).toHaveAttribute('aria-current', 'page')
+      const { skugga, accent, navigering } = await lank.evaluate((el) => {
+        const s = getComputedStyle(el)
+        return {
+          skugga: s.boxShadow,
+          accent: s.color,
+          navigering: getComputedStyle(document.querySelector('.nav')!).backgroundColor,
+        }
+      })
+      expect(skugga, namn).toBe(`${accent} 3px 0px 0px 0px inset`)
+      expect(kontrast(accent, navigering), namn).toBeGreaterThanOrEqual(3)
+    }
+  })
+}

@@ -82,7 +82,10 @@ const medFel = computed(() => (status.value ? status.value.kallor_kontrollerade 
 
 <template>
   <figure class="platsbild">
-    <img src="/platsvarumarke/smitingen.jpg" alt="Strandkant vid Smitingen" />
+    <img
+      src="/platsvarumarke/kvall-i-harnosand.jpg"
+      alt="Härnösand en vinterkväll, med upplysta hus och en bro som speglas i isen"
+    />
     <figcaption>Foto: Härnösands platsvarumärke</figcaption>
   </figure>
   <header class="vyhuvud">
@@ -178,6 +181,8 @@ const medFel = computed(() => (status.value ? status.value.kallor_kontrollerade 
   width: 100%;
   height: 100%;
   object-fit: cover;
+  /* Husen och speglingarna i isen ligger strax ovanför mitten av bilden. */
+  object-position: 50% 40%;
   display: block;
 }
 .platsbild figcaption {

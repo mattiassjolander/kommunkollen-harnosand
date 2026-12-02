@@ -125,10 +125,12 @@ ul {
     white-space: nowrap;
   }
 }
-/* En huvudvy utan undervyer markeras som vald, en med undervyer markerar i stället undervyn. */
+/* En huvudvy utan undervyer markeras som vald, en med undervyer markerar i stället undervyn. Den valda vyn har
+   också en kantlinje i accenten till vänster, eftersom markeringen ligger nära navigeringens ljusgrå (#260). */
 .navlank.aktiv[aria-current='page'] {
   background: var(--accent-wash);
   color: var(--accent);
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 /* Pilen är smal så att en vald huvudvy i fetstil ryms på en rad, t.ex. "Kommunen i jämförelse" (#175). */
 .pil {
@@ -171,6 +173,7 @@ ul {
   background: var(--accent-wash);
   color: var(--accent);
   font-weight: 600;
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 .grupp {
   padding: 8px 12px 2px 24px;
