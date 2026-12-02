@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, ref, watch, type Ref } from 'vue'
+import Artikellankar from '../../components/Artikellankar.vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   BEHANDLINGSTYPER, EjInloggad, hamtaBehandling, Saknas, type Behandling, type Jag, type Votering } from '../../api'
@@ -162,6 +163,8 @@ const voteringsrubrik = (v: Votering, antal: number) => (antal > 1 ? `Votering $
         </li>
       </ul>
     </section>
+
+    <Artikellankar :lankar="b.artikellankar ?? []" :sammantrade-id="b.sammantrade.id" :paragraf="b.paragraf" />
 
     <section v-if="b.yrkanden.length" class="kort" aria-labelledby="yrk-rubrik" data-testid="yrkanden">
       <h2 id="yrk-rubrik">Yrkanden</h2>

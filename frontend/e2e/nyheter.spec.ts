@@ -1,0 +1,123 @@
+import AxeBuilder from '@axe-core/playwright'
+import { expect, test, type Page } from '@playwright/test'
+import { API_PORT } from '../playwright.config'
+
+// Nyheter från kommunen och länkar till tidningsartiklar (#238). Kommunens RSS-flöde Kommun & styrning är inspelat
+// med de åtta senaste nyheterna (backend/tests/fixtures/nyheter). Länken till en tidningsartikel läggs på
+// kommunfullmäktiges § 109 Planprogram Skeppsbron 2026-06-15 (inspelat).
+
+const api = `http://127.0.0.1:${API_PORT}`
+const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']
+
+test.beforeAll(async ({ request }) => {
+  test.setTimeout(300_000) // insamlingen tolkar kommunfullmäktiges protokoll
+  expect((await request.post(`${api}/api/auth/test/redaktor`)).ok()).toBeTruthy()
+  for (const kalla of ['harnosand-protokoll-kf', 'harnosand-nyheter']) {
+    expect((await request.post(`${api}/api/insamlingar?kalla=${kalla}`)).ok()).toBeTruthy()
+  }
+})
+
+async function granska(page: Page) {
+  await page.waitForLoadState('networkidle')
+  await expect(page.getByText(/^Hämtar/)).toHaveCount(0)
+  const { violations } = await new AxeBuilder({ page }).withTags(WCAG).analyze()
+  expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([])
+}
+
+test('översikten visar de fem senaste nyheterna och nyhetssidan alla, nyast först', async ({ page }) => {
+  await page.goto('/')
+  const oversikt = page.getByTestId('oversikt-nyheter')
+  await expect(oversikt.getByRole('heading', { name: 'Nyheter från kommunen', level: 2 })).toBeVisible()
+  await expect(oversikt.getByTestId('nyhet')).toHaveCount(5)
+  const forsta = oversikt.getByTestId('nyhet').first()
+  await expect(forsta).toContainText('Test av Sveriges nya varningssystem SE-Alert')
+  await expect(forsta).toContainText('1 dec 2026')
+  await expect(forsta.getByRole('link')).toHaveAttribute(
+    'href',
+    /^https:\/\/harnosand\.se\/kommun--styrning\/nyheter-fran-kommun--styrning\/.*se-alert\.html$/,
+  )
+  await granska(page)
+
+  await oversikt.getByRole('link', { name: 'Alla nyheter från kommunen' }).click()
+  await expect(page).toHaveURL(/\/politik\/nyheter$/)
+  await expect(page.getByRole('heading', { name: 'Nyheter från kommunen', level: 1 })).toBeVisible()
+  await expect(page).toHaveTitle('Nyheter från kommunen · Politik och beslut · Kommunkollen Härnösand')
+  const nyheter = page.getByTestId('nyhet')
+  await expect(nyheter).toHaveCount(8)
+  await expect(nyheter.first()).toContainText('Den 7 december klockan 15.00 skickas ett testmeddelande ut')
+  await expect(nyheter.last()).toContainText('Granskning av näringslivsverksamheten')
+  const datum = await nyheter.locator('time').evaluateAll((t) => t.map((e) => e.getAttribute('datetime') ?? ''))
+  expect(datum).toEqual([...datum].sort().reverse())
+  await expect(page.getByTestId('kallrad')).toContainText('harnosand.se, Nyheter från Kommun & styrning')
+  await expect(page.getByRole('navigation', { name: 'Huvudvyer' }).getByRole('link', { name: 'Nyheter från kommunen' }))
+    .toHaveAttribute('aria-current', 'page')
+  await granska(page)
+})
+
+test('en länk till en tidningsartikel från utkast till publicerad, sedd som läsare', async ({ page, request }) => {
+  const sammantraden = await (await request.get(`${api}/api/sammantraden?organ=KF`)).json()
+  const kf = sammantraden.find((s: { datum: string }) => s.datum === '2026-06-15')
+  const adress = `/politik/sammantraden/${kf.id}/paragraf/109`
+  const titel = 'Fullmäktige antog planprogrammet för Skeppsbron'
+
+  // Redaktören lägger till länken på behandlingen.
+  await page.request.post('/api/auth/test/redaktor')
+  await page.goto(adress)
+  const sektion = page.getByTestId('artikellankar')
+  await sektion.getByTestId('lagg-till-artikellank').click()
+  const formular = sektion.getByTestId('artikellank-formular')
+  await formular.getByTestId('artikel-url').fill('https://www.allehanda.se/artikel/planprogram-skeppsbron')
+  await formular.getByTestId('artikel-titel').fill(titel)
+  await expect(formular.getByTestId('artikel-kalla')).toHaveValue('Tidningen Ångermanland')
+  await formular.getByTestId('artikel-datum').fill('2026-06-16')
+  await granska(page)
+  await formular.getByTestId('spara-artikellank').click()
+  await expect(sektion.getByTestId('artikellank-sparad')).toBeVisible()
+
+  // Utkastet syns inte för läsaren.
+  await page.request.post('/api/auth/logga-ut')
+  await page.goto(adress)
+  await expect(page.getByRole('heading', { name: 'Beslut', exact: true })).toBeVisible()
+  await expect(page.getByTestId('artikellankar')).toHaveCount(0)
+
+  // Redaktören kan inte godkänna sin egen länk. Utgivaren granskar och publicerar.
+  await page.request.post('/api/auth/test/redaktor')
+  await page.goto('/redaktion/tidningsartiklar')
+  await expect(page.getByTestId('artikellankar-utkast').getByTestId('artikellank-rad')).toHaveCount(1)
+  await expect(page.getByTestId('artikellankar-utkast').getByTestId('granska')).toHaveCount(0)
+
+  await page.request.post('/api/auth/test/utgivare')
+  await page.goto('/politik')
+  const nav = page.getByRole('navigation', { name: 'Huvudvyer' })
+  await nav.getByRole('link', { name: 'Redaktion' }).click()
+  await nav.getByRole('link', { name: 'Tidningsartiklar' }).click()
+  await expect(page).toHaveURL(/\/redaktion\/tidningsartiklar$/)
+  const utkast = page.getByTestId('artikellankar-utkast').getByTestId('artikellank-rad')
+  await expect(utkast).toContainText(titel)
+  await expect(utkast).toContainText('§ 109 Planprogram Skeppsbron')
+  await expect(utkast).toContainText('Tidningen Ångermanland')
+  await granska(page)
+  await utkast.getByTestId('granska').click()
+  await page.getByTestId('artikellankar-granskad').getByTestId('publicera').click()
+  await expect(page.getByTestId('artikellankar-publicerad').getByTestId('artikellank-rad')).toHaveCount(1)
+
+  // Läsaren ser länken på behandlingen och på ärendet.
+  await page.request.post('/api/auth/logga-ut')
+  await page.goto(adress)
+  const lank = page.getByTestId('artikellankar').getByTestId('artikellank')
+  await expect(lank).toHaveCount(1)
+  await expect(lank.getByRole('link', { name: titel })).toHaveAttribute(
+    'href',
+    'https://www.allehanda.se/artikel/planprogram-skeppsbron',
+  )
+  await expect(lank).toContainText('Tidningen Ångermanland · 16 jun 2026')
+  await expect(page.getByTestId('lagg-till-artikellank')).toHaveCount(0)
+  await granska(page)
+
+  await page.getByTestId('arendelank').click()
+  await expect(page).toHaveURL(/\/politik\/arenden\/\d+$/)
+  const pa = page.getByTestId('artikellankar').getByTestId('artikellank')
+  await expect(pa.getByRole('link', { name: titel })).toBeVisible()
+  await expect(pa.getByRole('link', { name: /Kommunfullmäktige 2026-06-15 § 109/ })).toBeVisible()
+  await granska(page)
+})

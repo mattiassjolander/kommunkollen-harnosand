@@ -34,12 +34,12 @@ INSPELNINGAR = Path(__file__).parent / "recordings"
 
 def kopiera_inspelningar(mal: Path) -> Path:
     """Kopierar inspelningarna till `mal`, för tester som ändrar i en. Manifestet pekar också på fixturerna för
-    detaljplanerna (../fixtures/detaljplaner), så de kopieras bredvid."""
+    detaljplanerna (../fixtures/detaljplaner) och kommunens nyheter (../fixtures/nyheter), så de kopieras bredvid."""
     import shutil
 
     shutil.copytree(INSPELNINGAR, mal)
-    shutil.copytree(INSPELNINGAR.parent / "fixtures" / "detaljplaner", mal.parent / "fixtures" / "detaljplaner",
-                    dirs_exist_ok=True)
+    for mapp in ("detaljplaner", "nyheter"):
+        shutil.copytree(INSPELNINGAR.parent / "fixtures" / mapp, mal.parent / "fixtures" / mapp, dirs_exist_ok=True)
     return mal
 
 GOOGLE_CLIENT_ID = "test-klient.apps.googleusercontent.com"

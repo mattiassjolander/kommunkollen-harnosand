@@ -36,6 +36,7 @@
   "api.scb.se/OV0104/v1/doris/sv/ssd/OE/OE0107/OE0107A/SkatteIntKnN": "scb/OE_OE0107_OE0107A_SkatteIntKnN.json",
   "api.scb.se/OV0104/v1/doris/sv/ssd/OE/OE0107/OE0107A/VerksInt": "scb/OE_OE0107_OE0107A_VerksInt.json",
   "api.scb.se/OV0104/v1/doris/sv/ssd/OE/OE0107/OE0107B/Driftredovisning": "scb/OE_OE0107_OE0107B_Driftredovisning.json",
+  "harnosand.se/4.3b6a16b21670afbdb4baddcd/12.3b6a16b21670afbdb4badddb.portlet": "../fixtures/nyheter/kommun-och-styrning.xml",
   "harnosand.se/bygga-bo-trafik--miljo/samhallsplanering-och-kartor/detaljplanering/detaljplaner-under-framtagande.html": "../fixtures/detaljplaner/detaljplaner-under-framtagande.html",
   "harnosand.se/bygga-bo-trafik--miljo/samhallsplanering-och-kartor/detaljplanering/detaljplaner-under-framtagande/forskola-fastlandet-264.html": "../fixtures/detaljplaner/forskola-fastlandet-264.html",
   "harnosand.se/bygga-bo-trafik--miljo/samhallsplanering-och-kartor/detaljplanering/detaljplaner-under-framtagande/planprogramskeppsbron.html": "../fixtures/detaljplaner/planprogramskeppsbron.html",
