@@ -3,12 +3,14 @@ import { computed, inject, onMounted, ref } from 'vue'
 import {
   EjInloggad,
   hamtaEkonomi,
+  hamtaNyheter,
   hamtaStatus,
   type GlobalStatus,
+  type Nyhetslista,
   type Nyckeltalsgrupp,
   varianter,
 } from '../api'
-import { datumTid } from '../format'
+import { datum, datumTid } from '../format'
 import Statkort from '../components/Statkort.vue'
 import StatusMarkering from '../components/StatusMarkering.vue'
 
@@ -47,9 +49,15 @@ const grupper = ref<Nyckeltalsgrupp[]>([])
 const status = ref<GlobalStatus | null>(null)
 const laddar = ref(true)
 const fel = ref<string | null>(null)
+// Nyheter från kommunen (#238): de fem senaste. Ett fel här stoppar inte resten av översikten.
+const nyheter = ref<Nyhetslista | null>(null)
+const nyhetsfel = ref(false)
 const utloggad = inject<() => void>('utloggad', () => {})
 
 onMounted(async () => {
+  hamtaNyheter(5)
+    .then((n) => (nyheter.value = n))
+    .catch(() => (nyhetsfel.value = true))
   try {
     const [ekonomi, s] = await Promise.all([hamtaEkonomi(), hamtaStatus()])
     grupper.value = ekonomi.grupper
@@ -93,6 +101,21 @@ const medFel = computed(() => (status.value ? status.value.kallor_kontrollerade 
       <h2 id="nyckeltal-rubrik">Nyckeltal</h2>
       <div class="statrutnat">
         <Statkort v-for="k in kort" :key="k.nyckeltal.id" :nyckeltal="k.nyckeltal" :lank="k.lank" />
+      </div>
+    </section>
+
+    <section class="sektion" aria-labelledby="nyheter-rubrik" data-testid="oversikt-nyheter">
+      <h2 id="nyheter-rubrik">Nyheter från kommunen</h2>
+      <p v-if="nyhetsfel" class="fel">Kunde inte hämta nyheterna.</p>
+      <p v-else-if="nyheter && !nyheter.nyheter.length" class="ingress">Inga nyheter har hämtats än.</p>
+      <div v-else-if="nyheter" class="kort">
+        <ul class="nyheter">
+          <li v-for="n in nyheter.nyheter" :key="n.id" data-testid="nyhet">
+            <a :href="n.url" target="_blank" rel="noopener">{{ n.titel }}</a>
+            <time :datetime="n.publicerad">{{ datum(n.publicerad) }}</time>
+          </li>
+        </ul>
+        <RouterLink to="/politik/nyheter" class="lank">Alla nyheter från kommunen</RouterLink>
       </div>
     </section>
 
@@ -220,6 +243,23 @@ const medFel = computed(() => (status.value ? status.value.kallor_kontrollerade 
 }
 .lank {
   font-size: 13px;
+}
+.nyheter {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+}
+.nyheter li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.nyheter time {
+  flex: none;
+  font-size: 12px;
+  color: var(--ink-muted);
 }
 .genvagar {
   display: grid;

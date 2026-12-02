@@ -13,7 +13,7 @@ from datetime import date, datetime, timezone
 import httpx
 import psycopg
 
-from . import detaljplaner, kalender, kallelsepunkter, motstridigheter, namnvarianter, rankningar, sammansattning, sammantradesplan, skatteunderlag, sokindex, styrande_dokument
+from . import detaljplaner, kalender, kallelsepunkter, motstridigheter, namnvarianter, nyheter, rankningar, sammansattning, sammantradesplan, skatteunderlag, sokindex, styrande_dokument
 from .arenden import koppla
 from .protokoll import lagra_dokument
 from .robust import Robusthet, kallklient
@@ -164,6 +164,13 @@ def _lagra(conn: psycopg.Connection, kalla: Datakalla, hamtning: Hamtning, korni
         res.antal_nya += antal["nya"]
         res.antal_andrade += antal["andrade"]
         res.antal_oforandrade += antal["oforandrade"]
+    nyhetsdatum = []
+    for flode in hamtning.nyheter:
+        antal = nyheter.lagra(conn, flode, korning_id, hamtad)
+        res.antal_nya += antal["nya"]
+        res.antal_andrade += antal["andrade"]
+        res.antal_oforandrade += antal["oforandrade"]
+        nyhetsdatum += [n.publicerad.date() for n in flode.nyheter]
     if dokument_andrade:
         # Nya protokoll kan ge nya förslag på kopplingar till detaljplaner (#237).
         detaljplaner.foresla_kopplingar(conn)
@@ -173,7 +180,8 @@ def _lagra(conn: psycopg.Connection, kalla: Datakalla, hamtning: Hamtning, korni
         # Nya val- eller protokolluppgifter kan ge nya kopplingar till ledamotsregistret (#65).
         sammansattning.koppla(conn)
     publiceringar = [d for d in (*(m.kallans_publicering for m in hamtning.matt),
-                                 *(u.kallans_publicering for u in hamtning.uppgifter), *prognosdatum) if d]
+                                 *(u.kallans_publicering for u in hamtning.uppgifter), *prognosdatum,
+                                 *nyhetsdatum) if d]
     res.senaste_publicering = max(publiceringar, default=None)
     if fel:
         res.status = "delvis_fel"

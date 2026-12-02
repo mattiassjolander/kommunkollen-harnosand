@@ -17,7 +17,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, RedirectResponse
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import arenden, aterkommande, detaljplaner, hjalp, inloggningslogg, protokollgranskning, krockar, motstridigheter, namnvarianter, partiforslag, processer, partitillhorighet, auth, avvikelser, protokollavvikelser, budgetforslag, db, planforutsattningar, rankningar, rattelser, ekonomi, floden, ledamoter, motionarer, motioner, kalender, kommande, markningar, protokoll, resultatbro, sammansattning, sammantradesplan, serier, skatteunderlag, sokindex, sokvektorer, statistik, status, styrande_dokument, topplistor, undersokningar, uppfoljning
+from . import arenden, artikellankar, aterkommande, detaljplaner, hjalp, inloggningslogg, protokollgranskning, krockar, motstridigheter, namnvarianter, nyheter, partiforslag, processer, partitillhorighet, auth, avvikelser, protokollavvikelser, budgetforslag, db, planforutsattningar, rankningar, rattelser, ekonomi, floden, ledamoter, motionarer, motioner, kalender, kommande, markningar, protokoll, resultatbro, sammansattning, sammantradesplan, serier, skatteunderlag, sokindex, sokvektorer, statistik, status, styrande_dokument, topplistor, undersokningar, uppfoljning
 from .behandlingstyper import TYPER
 from .auth import Anvandare, Inloggning, krav_roll
 from .insamling import InsamlingPagar, kor_insamling
@@ -26,6 +26,7 @@ from .robust import Robusthet
 from .schema import SVERIGE, Schema
 from .sources.base import Datakalla
 from .sources.detaljplaner import Detaljplaner, hamta_dokument_fran_miljo
+from .sources.nyheter import Kommunnyheter
 from .sources.foretagsklimat import Foretagsklimat
 from .sources.kolada import Kolada
 from .sources.miljobarometern import Miljobarometern
@@ -65,6 +66,7 @@ def standardkallor() -> list[Datakalla]:
         Miljobarometern(anrop_per_sekund=_anropsgrans("RANKNINGAR", 1)),
         StyrandeDokument(urval=urval_fran_miljo(), anrop_per_sekund=_anropsgrans("PROTOKOLL", 1)),
         Detaljplaner(hamta_dokument=hamta_dokument_fran_miljo(), anrop_per_sekund=_anropsgrans("PROTOKOLL", 1)),
+        Kommunnyheter(anrop_per_sekund=_anropsgrans("PROTOKOLL", 1)),
     ]
 
 
@@ -482,6 +484,9 @@ def create_app(
     def sammantrade(sammantrade_id: int) -> dict | Response:
         with db.connect(database_url) as conn:
             resultat = protokoll.las_sammantrade(conn, sammantrade_id)
+            if resultat is not None:
+                # Publicerade länkar till tidningsartiklar om hela sammanträdet (#238).
+                resultat["artikellankar"] = artikellankar.for_sammantrade(conn, sammantrade_id)
             till = protokoll.omdirigering(conn, sammantrade_id) if resultat is None else None
         if till is not None:
             # Sammanträdet har slagits ihop med ett annat (#229).
@@ -500,6 +505,8 @@ def create_app(
                 resultat["styrande_dokument"] = styrande_dokument.for_behandling(conn, sammantrade_id, paragraf)
                 # Detaljplaner som en redaktör har kopplat till behandlingen (#237).
                 resultat["detaljplaner"] = detaljplaner.for_behandling(conn, sammantrade_id, paragraf)
+                # Publicerade länkar till tidningsartiklar om behandlingen (#238).
+                resultat["artikellankar"] = artikellankar.for_behandling(conn, sammantrade_id, paragraf)
             till = protokoll.omdirigering(conn, sammantrade_id) if resultat is None else None
         if till is not None:
             return RedirectResponse(f"/api/sammantraden/{till}/behandlingar/{paragraf}", status_code=308)
@@ -512,6 +519,9 @@ def create_app(
         """Ärendets väg genom organen: behandlingarna i tidsordning och kopplingarna mellan dem."""
         with db.connect(database_url) as conn:
             resultat = arenden.las_arende(conn, arende_id)
+            if resultat is not None:
+                # Publicerade länkar till tidningsartiklar om ärendets behandlingar (#238).
+                resultat["artikellankar"] = artikellankar.for_arende(conn, arende_id)
         if resultat is None:
             raise HTTPException(404, f"Ärendet {arende_id} finns inte")
         return resultat
@@ -1107,6 +1117,60 @@ def create_app(
     def kassera_personuppgift(uppgift_id: int, data: dict, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
         """Kasserar ett utkast eller en granskad uppgift (#205): {motivering}."""
         return _sammansattning(sammansattning.kassera_uppgift, uppgift_id, data, anv.epost)
+
+    # Nyheter från kommunen (#238): kommunens RSS-flöde Kommun & styrning, nyast först.
+    @app.get("/api/nyheter", dependencies=[Depends(krav_roll("lasare"))])
+    def nyheter_lista(antal: int | None = Query(None, ge=1, le=100)) -> dict:
+        with db.connect(database_url) as conn:
+            return nyheter.lista(conn, antal)
+
+    # Länkar till tidningsartiklar (#238): en redaktör skriver, en annan person med rollen utgivare granskar och
+    # publicerar (ADR-0002). Läsaren ser de publicerade på sammanträdet, behandlingen och ärendet.
+
+    def _artikellank(steg, *args):
+        with db.connect(database_url) as conn:
+            try:
+                return steg(conn, *args)
+            except LookupError as e:
+                raise HTTPException(404, str(e)) from e
+            except artikellankar.Ogiltig as e:
+                raise HTTPException(422, str(e)) from e
+            except artikellankar.EjTillatet as e:
+                raise HTTPException(403, str(e)) from e
+            except artikellankar.Konflikt as e:
+                raise HTTPException(409, str(e)) from e
+
+    @app.get("/api/artikellankar", dependencies=[Depends(krav_roll("redaktor", "utgivare"))])
+    def lista_artikellankar(
+        status: str | None = Query(None, pattern="^(utkast|granskad|publicerad|aterkallad)$"),
+    ) -> list[dict]:
+        return _artikellank(artikellankar.lista, status)
+
+    @app.post("/api/artikellankar", status_code=201)
+    def skapa_artikellank(data: dict, anv: Anvandare = Depends(krav_roll("redaktor"))) -> dict:
+        """En länk som utkast: {sammantrade_id, paragraf, url, titel, kalla, datum}."""
+        return _artikellank(artikellankar.skapa, data, anv.epost, kalender.idag())
+
+    @app.delete("/api/artikellankar/{lank_id}", status_code=204)
+    def ta_bort_artikellank(lank_id: int, anv: Anvandare = Depends(krav_roll("redaktor", "utgivare"))) -> Response:
+        _artikellank(artikellankar.ta_bort, lank_id, anv.epost)
+        return Response(status_code=204)
+
+    @app.post("/api/artikellankar/{lank_id}/granskning")
+    def granska_artikellank(lank_id: int, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
+        return _artikellank(artikellankar.granska, lank_id, anv.epost)
+
+    @app.post("/api/artikellankar/{lank_id}/publicering")
+    def publicera_artikellank(lank_id: int, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
+        return _artikellank(artikellankar.publicera, lank_id, anv.epost)
+
+    @app.post("/api/artikellankar/{lank_id}/aterkallelse")
+    def aterkalla_artikellank(lank_id: int, data: dict, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
+        return _artikellank(artikellankar.aterkalla, lank_id, data, anv.epost)
+
+    @app.post("/api/artikellankar/{lank_id}/kassering")
+    def kassera_artikellank(lank_id: int, data: dict, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
+        return _artikellank(artikellankar.kassera, lank_id, data, anv.epost)
 
     # Detaljplaner och planprogram (#237). Kopplingarna till behandlingar är förslag som en redaktör beslutar om.
     @app.get("/api/detaljplaner", dependencies=[Depends(krav_roll("lasare"))])

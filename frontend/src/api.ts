@@ -902,6 +902,8 @@ export interface Sammantrade extends Omit<Sammantradesrad, 'sammanstallning'> {
   sammanstallning: Sammanstallning | null
   /** Alla sammanträdets dokument (#229), huvudkällan först. */
   dokument: Sammantradesdokument[]
+  /** Publicerade länkar till tidningsartiklar om hela sammanträdet (#238). */
+  artikellankar?: Artikellank[]
 }
 
 export interface Behandling extends Behandlingsrad {
@@ -924,6 +926,8 @@ export interface Behandling extends Behandlingsrad {
   styrande_dokument?: { id: number; titel: string }[]
   /** Detaljplaner och planprogram som en redaktör har kopplat till behandlingen (#237). */
   detaljplaner?: { id: number; namn: string; typ: Plantyp | null }[]
+  /** Publicerade länkar till tidningsartiklar om behandlingen (#238). */
+  artikellankar?: Artikellank[]
 }
 
 export class Saknas extends Error {}
@@ -1208,6 +1212,8 @@ export interface Arende {
   markningar: Markning[]
   /** Det senaste beslutet, om det inte är ett förslag till ett annat organ. */
   slutligt_beslut: { sammantrade_id: number; paragraf: number; organ: Organ; datum: string | null; beslut: string } | null
+  /** Publicerade länkar till tidningsartiklar om ärendets behandlingar (#238). */
+  artikellankar?: Artikellank[]
 }
 
 export const hamtaArende = (id: number | string) => hamtaEllerSaknas<Arende>(`/api/arenden/${id}`)
@@ -2919,3 +2925,92 @@ export function hamtaTopplistor(ar?: string, period?: string): Promise<Topplisto
   if (period) p.set('period', period)
   return hamta<Topplistor>(`/api/topplistor?${p}`)
 }
+
+// Nyheter från kommunen (#238): kommunens RSS-flöde Kommun & styrning, nyast först.
+
+export interface Nyhet {
+  id: number
+  titel: string
+  /** pubDate i flödet. */
+  publicerad: string
+  /** Kommunens korta beskrivning, utan HTML. */
+  beskrivning: string | null
+  url: string
+}
+
+export interface Nyhetslista {
+  nyheter: Nyhet[]
+  totalt: number
+  kalla: { titel: string; url: string; kontrollerad: string | null }
+}
+
+export const hamtaNyheter = (antal?: number) =>
+  hamta<Nyhetslista>(`/api/nyheter${antal ? `?antal=${antal}` : ''}`)
+
+// Länkar till tidningsartiklar (#238): en redaktör lägger till, en annan person med rollen utgivare granskar och
+// publicerar (ADR-0002). Läsaren ser bara de publicerade.
+
+export type Artikellankstatus = 'utkast' | 'granskad' | 'publicerad' | 'aterkallad'
+
+export interface NyArtikellank {
+  sammantrade_id: number
+  /** null: länken gäller hela sammanträdet. */
+  paragraf: number | null
+  url: string
+  titel: string
+  /** Tidningen, till exempel Tidningen Ångermanland. */
+  kalla: string
+  /** Artikelns datum, ÅÅÅÅ-MM-DD. */
+  datum: string
+}
+
+export interface Artikellank extends Omit<NyArtikellank, 'sammantrade_id'> {
+  id: number
+  sammantrade: { id: number; datum: string | null; organ: Organ }
+  /** Behandlingens rubrik, när länken gäller en behandling. */
+  rubrik: string | null
+}
+
+/** Redaktionens vy av en länk, med granskningsflödet. */
+export interface Artikellanksrad extends Artikellank {
+  status: Artikellankstatus
+  redaktor: string
+  skapad: string
+  granskad_av: string | null
+  granskad: string | null
+  publicerad_av: string | null
+  publicerad: string | null
+  aterkallad_av: string | null
+  aterkallad: string | null
+  aterkallelse: string | null
+}
+
+async function skrivArtikellank(url: string, metod: string, data?: unknown): Promise<Artikellanksrad | null> {
+  const svar = await fetch(url, {
+    method: metod,
+    headers: data === undefined ? undefined : { 'Content-Type': 'application/json' },
+    body: data === undefined ? undefined : JSON.stringify(data),
+  })
+  if (svar.status === 401) throw new EjInloggad()
+  if (!svar.ok) throw new Error((await svar.json().catch(() => null))?.detail ?? `API-fel ${svar.status}`)
+  return svar.status === 204 ? null : svar.json()
+}
+
+export async function hamtaArtikellankar(): Promise<Artikellanksrad[]> {
+  const svar = await fetch('/api/artikellankar')
+  if (svar.status === 401) throw new EjInloggad()
+  if (svar.status === 403) throw new Error('Kräver rollen redaktör eller utgivare.')
+  if (!svar.ok) throw new Error(`API-fel ${svar.status}`)
+  return svar.json()
+}
+export const skapaArtikellank = (l: NyArtikellank) =>
+  skrivArtikellank('/api/artikellankar', 'POST', l) as Promise<Artikellanksrad>
+export const granskaArtikellank = (id: number) =>
+  skrivArtikellank(`/api/artikellankar/${id}/granskning`, 'POST') as Promise<Artikellanksrad>
+export const publiceraArtikellank = (id: number) =>
+  skrivArtikellank(`/api/artikellankar/${id}/publicering`, 'POST') as Promise<Artikellanksrad>
+export const taBortArtikellank = (id: number) => skrivArtikellank(`/api/artikellankar/${id}`, 'DELETE')
+export const aterkallaArtikellank = (id: number, motivering: string) =>
+  skrivArtikellank(`/api/artikellankar/${id}/aterkallelse`, 'POST', { motivering }) as Promise<Artikellanksrad>
+export const kasseraArtikellank = (id: number, motivering: string) =>
+  skrivArtikellank(`/api/artikellankar/${id}/kassering`, 'POST', { motivering }) as Promise<Artikellanksrad>

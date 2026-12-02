@@ -20,7 +20,7 @@ from datetime import date, datetime
 
 import psycopg
 
-from . import behandlingar
+from . import artikellankar, behandlingar
 from .sources.harnosand import ORGAN
 from .sources.sammantradesplaner import MANADER, Planrad, Sammantradesplan
 
@@ -262,6 +262,7 @@ def sla_ihop_dubbletter(conn: psycopg.Connection) -> list[dict]:
         if k is None:
             continue
         flytta_plan(conn, p["id"], k["id"])
+        artikellankar.flytta(conn, p["id"], k["id"])
         # Hänvisningar till det tomma sammanträdet (det finns inga, men en hänvisning ska inte försvinna).
         conn.execute("UPDATE sammantrade SET plan_beslut_sammantrade_id = %s WHERE plan_beslut_sammantrade_id = %s",
                      (k["id"], p["id"]))

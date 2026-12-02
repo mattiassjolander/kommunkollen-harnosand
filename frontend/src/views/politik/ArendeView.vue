@@ -2,6 +2,7 @@
 // Ärendespårning (vy 8): ärendets väg genom organen i tidsordning, med kopplingarna mellan
 // behandlingarna (ADR-0003).
 import { computed, inject, ref, watch, type Ref } from 'vue'
+import Artikellankar from '../../components/Artikellankar.vue'
 import { useRoute } from 'vue-router'
 import { EjInloggad, hamtaArende, Saknas, type Arende, type Jag, type Koppling } from '../../api'
 import { sammantradesdatum } from '../../format'
@@ -140,6 +141,8 @@ const ovriga = computed(() =>
         </li>
       </ol>
     </section>
+
+    <Artikellankar :lankar="a.artikellankar ?? []" visa-behandling />
 
     <section v-if="ovriga.length" class="kort" aria-labelledby="ovr-rubrik" data-testid="ovriga-kopplingar">
       <h2 id="ovr-rubrik">Möjliga kopplingar som inte ingår</h2>
