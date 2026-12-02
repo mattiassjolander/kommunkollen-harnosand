@@ -58,6 +58,10 @@ Sidorna finns under **Redaktion** i sidomenyn, i grupperna Granska, Registrera o
 
 En del redaktionellt arbete görs på de vanliga sidorna, där redaktionen ser extra rutor: rättelseformuläret längst ner på en behandling, granskningen av protokollet på sammanträdet, sammanslagning och partiperioder på en ledamots sida och kön och födelseår under [Sammansättning](/politik/sammansattning).
 
+### Nytt sedan senast
+
+När du har loggat in visar rutan **Nytt sedan senast** överst på sidan vad som har hänt sedan din förra inloggning: sammanträden med nytt protokoll, kallelser, beslut, voteringar och det som redaktionen har publicerat. Som redaktör eller utgivare ser du också nya förslag som väntar i redaktionen. Klicka **Rensa alla** när du har sett det, så visas bara det som kommer efter det. Finns inget nytt visas ingen ruta.
+
 ## Rättelser
 
 En rättelse är en redaktörs ändring av en automatiskt tolkad uppgift, med en motivering. Tolkningen ändras inte. Rättelsen sparas bredvid den och läggs på när uppgiften visas, så den finns kvar vid nästa insamling och vid omtolkning. Läsaren ser den rättade uppgiften med markeringen "Rättad av redaktionen" och kan se vad tolkningen sa.

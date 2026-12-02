@@ -155,6 +155,34 @@ async function hamta<T>(url: string): Promise<T> {
   return svar.json()
 }
 
+// Nytt sedan senast (#239): det som är nytt sedan föregående inloggning eller "Rensa alla", per typ.
+export type Nyttyp = 'protokoll' | 'kallelser' | 'beslut' | 'voteringar' | 'publicerat' | 'forslag'
+export interface Nyttpost {
+  text: string
+  tid: string
+  organ: { id: string; namn: string } | null
+  datum: string | null
+  /** Sida på plattformen. */
+  till: string | null
+  /** Dokument hos kommunen, när posten inte har en egen sida här (kallelser). */
+  url: string | null
+}
+export interface Nyttgrupp {
+  typ: Nyttyp
+  antal: number
+  poster: Nyttpost[]
+}
+export interface Nytt {
+  sedan: string | null
+  grupper: Nyttgrupp[]
+}
+export const hamtaNytt = () => hamta<Nytt>('/api/nytt')
+export async function rensaNytt(): Promise<void> {
+  const svar = await fetch('/api/nytt/rensning', { method: 'POST' })
+  if (svar.status === 401) throw new EjInloggad()
+  if (!svar.ok) throw new Error(`API-fel ${svar.status}`)
+}
+
 export const hamtaStatus = () => hamta<GlobalStatus>('/api/status')
 export const hamtaDatakallor = () => hamta<Kallstatusrad[]>('/api/datakallor')
 export const hamtaKorningslogg = () => hamta<Korningslogg[]>('/api/insamlingar')

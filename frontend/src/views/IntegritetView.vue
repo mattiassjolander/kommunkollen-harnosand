@@ -4,7 +4,7 @@
 // - kakan kommunkollen_session (backend/app/main.py, SessionMiddleware) och nycklarna i localStorage
 //   (Temavaljare.vue och hogtidstema.ts). frontend/e2e/integritet.spec.ts kontrollerar att listan stämmer.
 // - serverloggen och lagringstiden (docker-compose.yaml, x-loggning, och nginx.conf).
-// - inloggningsloggen (#227).
+// - inloggningsloggen (#227) och läsmarkeringen för Nytt sedan senast (#239).
 // - besöksstatistiken med Cloudflare Web Analytics (#242, nginx.conf och webbanalys.ts). Sidan säger om den är på,
 //   utifrån markeringen som nginx lägger in när WEBBANALYS_TOKEN är satt.
 // Personuppgiftsansvarig är den som driver plattformen (organisation). Den och e-posten kommer ur redaktionsuppgifter.ts.
@@ -158,6 +158,21 @@ const LAGRING = [
       </ul>
     </section>
 
+    <section class="kort" aria-labelledby="ip-nytt-sedan-senast">
+      <h2 id="ip-nytt-sedan-senast">Nytt sedan senast</h2>
+      <p>
+        Den som loggar in ser en ruta med det som är nytt sedan förra inloggningen. Tiden för förra inloggningen tas ur
+        inloggningsloggen.
+      </p>
+      <ul data-testid="lasmarkering">
+        <li>
+          När du klickar <em>Rensa alla</em> sparar vi en läsmarkering på servern: tiden och kontots pseudonyma kod,
+          samma kod som i inloggningsloggen. Ingenting sparas i webbläsaren.
+        </li>
+        <li>Läsmarkeringen tas bort automatiskt efter 3 månader.</li>
+      </ul>
+    </section>
+
     <section class="kort" aria-labelledby="ip-lagringstid">
       <h2 id="ip-lagringstid">Hur länge vi sparar uppgifterna</h2>
       <dl class="uppgifter">
@@ -167,6 +182,8 @@ const LAGRING = [
           de äldsta raderna bort. Hela loggen tas också bort varje gång webbplatsen uppdateras.
         </dd>
         <dt>Inloggningsloggen</dt>
+        <dd>3 månader.</dd>
+        <dt>Läsmarkeringen för Nytt sedan senast</dt>
         <dd>3 månader.</dd>
         <dt>Inloggningskakan</dt>
         <dd>14 dagar efter senaste besöket, eller tills du loggar ut.</dd>

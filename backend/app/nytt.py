@@ -1,0 +1,209 @@
+"""Nytt sedan senast (#239): det som har hänt sedan kontots föregående inloggning, eller sedan "Rensa alla".
+
+"Senast" är den senaste av två tider:
+
+- den föregående lyckade inloggningen i inloggningsloggen (#227). Den senaste inloggningen är den pågående, så
+  den föregående är den näst senaste. Kontot pekas ut med den pseudonyma koden, aldrig med e-postadressen.
+- läsmarkeringen, som "Rensa alla" sätter till nu (tabellen lasmarkering).
+
+Finns ingen av dem, till exempel vid kontots första inloggning eller när loggen och markeringen är äldre än
+3 månader och har gallrats, finns inget "senast" och inget visas som nytt.
+
+Tidsstämplarna tas ur datan, och inga kolumner har lagts till för rutan:
+
+- protokoll: när plattformen först hämtade sammanträdets protokoll (dokument.hamtad för adressens första version).
+  En ny version av samma protokoll är inte ett nytt sammanträde.
+- beslut och voteringar: behandlingarna i ett dokument som hämtades första gången efter "senast".
+- kallelser: när kallelsen först sågs på kommunens webbplats (kallelse.forst_sedd).
+- redaktionens publicerade uppgifter: när uppgiften publicerades, och bara uppgifter som fortfarande är publicerade.
+- förslag som väntar (bara redaktör och utgivare): när utkastet skapades, och bara utkast och granskade uppgifter.
+
+Nyheter från kommunen kommer med nyhetsissuen (#238).
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+import psycopg
+
+from .sources.harnosand import organ_ref
+
+# Högst så många poster per grupp skickas. Antalet räknar alla.
+GRANS = 10
+
+# Ordningen grupperna visas i.
+GRUPPER = ("protokoll", "kallelser", "beslut", "voteringar", "publicerat", "forslag")
+
+REDAKTIONSROLLER = {"redaktor", "utgivare"}
+
+# Första gången plattformen hämtade dokumentets adress. En ny version under samma adress är inte ny.
+_FORST_HAMTAD = "(SELECT min(d2.hamtad) FROM dokument d2 WHERE d2.url = d.url)"
+
+
+def sedan(conn: psycopg.Connection, kod: str) -> datetime | None:
+    """Tiden som "nytt" räknas från: den senaste av föregående inloggning och läsmarkeringen."""
+    inloggningar = conn.execute(
+        "SELECT tid FROM inloggningslogg WHERE utfall = 'lyckad' AND kod = %s ORDER BY tid DESC, id DESC LIMIT 2",
+        (kod,),
+    ).fetchall()
+    foregaende = inloggningar[1]["tid"] if len(inloggningar) > 1 else None
+    markering = conn.execute("SELECT rensad FROM lasmarkering WHERE kod = %s", (kod,)).fetchone()
+    tider = [t for t in (foregaende, markering and markering["rensad"]) if t]
+    return max(tider) if tider else None
+
+
+def rensa(conn: psycopg.Connection, kod: str) -> datetime:
+    """Sätter kontots läsmarkering till nu. Därefter är bara det som kommer efter markeringen nytt."""
+    rad = conn.execute(
+        """INSERT INTO lasmarkering (kod) VALUES (%s)
+           ON CONFLICT (kod) DO UPDATE SET rensad = now() RETURNING rensad""",
+        (kod,),
+    ).fetchone()
+    return rad["rensad"]
+
+
+def las(conn: psycopg.Connection, kod: str, roller) -> dict:
+    """Det som är nytt för kontot, grupperat per typ. En grupp utan poster tas inte med."""
+    fran = sedan(conn, kod)
+    if fran is None:
+        return {"sedan": None, "grupper": []}
+    poster = {
+        "protokoll": _protokoll(conn, fran),
+        "kallelser": _kallelser(conn, fran),
+        "beslut": _behandlingar(conn, fran, "b.beslut IS NOT NULL AND btrim(b.beslut) <> ''"),
+        "voteringar": _behandlingar(conn, fran, "EXISTS (SELECT 1 FROM votering v WHERE v.behandling_id = b.id)"),
+        "publicerat": _uppgifter(conn, fran, "publicerad", ("publicerad",), redaktion=False),
+    }
+    if REDAKTIONSROLLER & set(roller):
+        poster["forslag"] = _uppgifter(conn, fran, "skapad", ("utkast", "granskad"), redaktion=True)
+    grupper = [
+        {"typ": typ, "antal": len(poster[typ]), "poster": poster[typ][:GRANS]}
+        for typ in GRUPPER
+        if poster.get(typ)
+    ]
+    return {"sedan": fran, "grupper": grupper}
+
+
+def _post(text: str, tid, organ: str | None = None, datum=None, till: str | None = None, url: str | None = None):
+    return {
+        "text": text,
+        "tid": tid,
+        "organ": organ_ref(organ) if organ else None,
+        "datum": datum,
+        "till": till,
+        "url": url,
+    }
+
+
+def _protokoll(conn, fran) -> list[dict]:
+    rader = conn.execute(
+        f"""SELECT * FROM (
+              SELECT s.id, s.organ, s.datum, {_FORST_HAMTAD} AS tid
+              FROM sammantrade s JOIN dokument d ON d.id = s.dokument_id
+            ) x WHERE tid > %s ORDER BY datum DESC NULLS LAST, id DESC""",
+        (fran,),
+    ).fetchall()
+    return [_post("Protokoll", r["tid"], r["organ"], r["datum"], till=f"/politik/sammantraden/{r['id']}") for r in rader]
+
+
+_KALLELSETYP = {"kungorelse": "Kungörelse", "kallelse": "Kallelse", "handlingar": "Handlingar"}
+
+
+def _kallelser(conn, fran) -> list[dict]:
+    rader = conn.execute(
+        """SELECT organ, datum, typ, url, forst_sedd FROM kallelse
+           WHERE forst_sedd > %s ORDER BY datum DESC, id DESC""",
+        (fran,),
+    ).fetchall()
+    # Kallelsen länkar till kommunens dokument, som i kalendern.
+    return [_post(_KALLELSETYP[r["typ"]], r["forst_sedd"], r["organ"], r["datum"], url=r["url"]) for r in rader]
+
+
+def _behandlingar(conn, fran, villkor: str) -> list[dict]:
+    rader = conn.execute(
+        f"""SELECT * FROM (
+              SELECT s.id, s.organ, s.datum, b.paragraf, b.rubrik, b.ordning, {_FORST_HAMTAD} AS tid
+              FROM behandling b
+              JOIN sammantrade s ON s.id = b.sammantrade_id
+              JOIN dokument d ON d.id = coalesce(b.dokument_id, s.dokument_id)
+              WHERE {villkor}
+            ) x WHERE tid > %s ORDER BY datum DESC NULLS LAST, id DESC, ordning""",
+        (fran,),
+    ).fetchall()
+    return [
+        _post(f"§ {r['paragraf']} {r['rubrik']}", r["tid"], r["organ"], r["datum"],
+              till=f"/politik/sammantraden/{r['id']}/paragraf/{r['paragraf']}")
+        for r in rader
+    ]
+
+
+# Redaktionens uppgifter som går genom utkast → granskad → publicerad (ADR-0002). Varje fråga ger tid, text,
+# organ, datum och länken för läsaren. `redaktion` är verktyget där ett väntande förslag tas om hand.
+_UPPGIFTER = (
+    (
+        """SELECT r.{tid} AS tid, s.organ, s.datum,
+                  CASE WHEN r.paragraf IS NULL THEN 'Rättelse' ELSE 'Rättelse i § ' || r.paragraf END AS text,
+                  CASE WHEN r.objekt = 'narvaro' OR r.paragraf IS NULL THEN '/politik/sammantraden/' || s.id
+                       ELSE '/politik/sammantraden/' || s.id || '/paragraf/' || r.paragraf END AS till
+           FROM rattelse r JOIN sammantrade s ON s.id = r.sammantrade_id
+           WHERE r.status = ANY(%(status)s) AND r.{tid} > %(fran)s""",
+        "/redaktion/rattelser",
+    ),
+    (
+        """SELECT {tid} AS tid, NULL AS organ, NULL::date AS datum,
+                  'Budgetförslag ' || budgetar || ': ' || titel AS text,
+                  '/politik/budget/' || budgetar || '/' || nyckel AS till
+           FROM budgetforslag WHERE status = ANY(%(status)s) AND {tid} > %(fran)s""",
+        "/redaktion/budgetutkast",
+    ),
+    (
+        """SELECT {tid} AS tid, NULL AS organ, NULL::date AS datum,
+                  'Planförutsättningar ' || budgetar AS text, '/politik/budget' AS till
+           FROM planforutsattningar WHERE status = ANY(%(status)s) AND {tid} > %(fran)s""",
+        "/redaktion/budgetutkast",
+    ),
+    (
+        """SELECT {tid} AS tid, NULL AS organ, NULL::date AS datum,
+                  'Budget och utfall ' || budgetar AS text, '/ekonomi/budget-och-utfall' AS till
+           FROM uppfoljning WHERE status = ANY(%(status)s) AND {tid} > %(fran)s""",
+        "/redaktion/budgetutkast",
+    ),
+    (
+        """SELECT p.{tid} AS tid, NULL AS organ, NULL::date AS datum,
+                  'Partitillhörighet: ' || l.namn AS text, '/politik/ledamoter/' || l.id AS till
+           FROM partitillhorighet p JOIN ledamot l ON l.id = p.ledamot_id
+           WHERE p.status = ANY(%(status)s) AND p.{tid} > %(fran)s""",
+        "/redaktion/partitillhorighet",
+    ),
+    (
+        """SELECT p.{tid} AS tid, NULL AS organ, NULL::date AS datum,
+                  'Kön och födelseår: ' || l.namn AS text, '/politik/ledamoter/' || l.id AS till
+           FROM personuppgift p JOIN ledamot l ON l.id = p.ledamot_id
+           WHERE p.status = ANY(%(status)s) AND p.{tid} > %(fran)s""",
+        "/politik/sammansattning",
+    ),
+    (
+        """SELECT {tid} AS tid, NULL AS organ, NULL::date AS datum,
+                  'Motstridighet i de styrande dokumenten' AS text,
+                  '/politik/styrande-dokument/motstridigheter' AS till
+           FROM motstridighet WHERE status = ANY(%(status)s) AND {tid} > %(fran)s""",
+        "/redaktion/motstridigheter",
+    ),
+    (
+        """SELECT {tid} AS tid, NULL AS organ, NULL::date AS datum,
+                  'Process: ' || namn AS text, '/politik/styrande-dokument/processer/' || id AS till
+           FROM process WHERE status = ANY(%(status)s) AND {tid} > %(fran)s""",
+        "/redaktion/processer",
+    ),
+)
+
+
+def _uppgifter(conn, fran, tid: str, status: tuple[str, ...], redaktion: bool) -> list[dict]:
+    """Redaktionens uppgifter med `status` vars tidsstämpel `tid` (publicerad eller skapad) är efter `fran`."""
+    ut = []
+    for sql, verktyg in _UPPGIFTER:
+        for r in conn.execute(sql.format(tid=tid), {"status": list(status), "fran": fran}):
+            ut.append(_post(r["text"], r["tid"], r["organ"], r["datum"], till=verktyg if redaktion else r["till"]))
+    ut.sort(key=lambda p: p["tid"], reverse=True)
+    return ut
