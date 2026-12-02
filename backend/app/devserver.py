@@ -44,6 +44,8 @@ def main() -> None:
         os.environ.setdefault("PROTOKOLL_URVAL", "2")
         # Föredragningslistan läses bara ur de små kallelserna, som finns i inspelningarna (#109).
         os.environ.setdefault("KALLELSE_MAX_STORLEK_FOR_LISTA", "2000000")
+        # Inspelningarna har plansidorna men inte planhandlingarna (#237).
+        os.environ.setdefault("DETALJPLAN_UTAN_DOKUMENT", "1")
 
     from .main import create_app
 

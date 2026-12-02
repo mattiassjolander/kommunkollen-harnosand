@@ -115,6 +115,10 @@ En koppling betyder att två behandlingar hör till samma ärende, på grund av 
 
 Flikarna *Bekräftade* och *Avvisade* visar tidigare kopplingsbeslut med vem som beslutade och när. Ett beslut ändras med **Ändra beslut** och en motivering, och alla beslut sparas i kopplingens historik. Kopplingar beslutas av en redaktör och går inte via en utgivare.
 
+### Detaljplaner
+
+Längst ned på [Kopplingar](/redaktion/kopplingar) står förslagen att koppla en detaljplan eller ett planprogram till en behandling. Skälet står på kortet: samma diarienummer, planens namn i rubriken eller fastighetsbeteckningen i rubriken. Namn och fastighetsbeteckning föreslås bara när rubriken handlar om en plan, till exempel *Detaljplan för …* eller *Planprogram …*. Bekräfta om behandlingen gäller planen. En bekräftad koppling visas på planens sida under [Detaljplaner](/politik/detaljplaner) och på behandlingen. Beslutet ändras på samma sätt som för andra kopplingar.
+
 ## Namnvarianter
 
 Samma ledamot kan skrivas på flera sätt i protokollen. Namn som bara skiljer sig i bindestreck eller mellanslag slås ihop automatiskt. Andra skillnader, som ett mellannamn eller en annan stavning, blir förslag: samma förnamn och efternamn eller en liten skillnad i stavningen, samma parti och aldrig i samma närvarolista.
@@ -275,3 +279,4 @@ Två insamlingar körs aldrig samtidigt. Kör du om en källa medan en insamling
 - En uppgift som källan har publicerat på nytt med ett annat värde blir en reviderad uppgift. Det nya värdet blir en ny version, och de tidigare versionerna finns kvar.
 - Ett protokoll som kommunen har publicerat på nytt tolkas om. Rättelser och statusen på protokollavvikelser finns kvar, men granskningen av protokollet upphör om tolkningen ändras.
 - Ett styrande dokument som får en ny version märker berörda motstridigheter och processteg *Dokumentet har ändrats*.
+- En detaljplan vars skede inte går att läsa på kommunens sida får en avvikelse och behåller sitt senast lästa skede. En plan som försvinner från kommunens lista märks *Inte längre under framtagande*. Försvinner fler än hälften av planerna, och fler än fem, på en gång avbryts kontrollen med ett fel, eftersom det troligen är kommunens sida som har ändrats.

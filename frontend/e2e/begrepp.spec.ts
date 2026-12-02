@@ -5,7 +5,7 @@ import { BEGREPP, delaText, iBokstavsordning } from '../src/begrepp'
 
 // Begreppsförklaringar (#236): svåra ord i ekonomi, politik och planering förklaras vid hover och på /begrepp.
 
-// Startlistan i issuen. Varje begrepp ska finnas med.
+// Startlistan i issuen, och begrepp som tillkommit senare. Varje begrepp ska finnas med.
 const STARTLISTA = [
   'likviditet',
   'soliditet',
@@ -55,6 +55,9 @@ const STARTLISTA = [
   'samråd',
   'granskning (planering)',
   'laga kraft',
+  // Skedena för detaljplaner (#237).
+  'antagande (planering)',
+  'överklagande',
 ]
 
 test.describe('begrepp.ts', () => {

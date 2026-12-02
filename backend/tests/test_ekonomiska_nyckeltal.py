@@ -1,14 +1,13 @@
 """Ekonomiska nyckeltal från Kolada och SCB, som ekonomivyn visar dem."""
 
 import json
-import shutil
 
 import pytest
 from fastapi.testclient import TestClient
 
 from app import ekonomi
 from app.sources.scb import Scb, ScbMatt
-from conftest import INSPELNINGAR, skapa_app
+from conftest import INSPELNINGAR, kopiera_inspelningar, skapa_app
 
 SCB_BALANS = "api.scb.se/OV0104/v1/doris/sv/ssd/OE/OE0107/OE0107A/BalansKnN"
 
@@ -93,7 +92,7 @@ def test_rorelsekapital_beraknas_som_omsattningstillgangar_minus_kortfristiga_sk
 
 def test_saknade_varden_fran_scb_blir_null_aldrig_noll(database_url, google, tmp_path):
     # En inspelning där SCB markerat två år som saknade ("..") och ett som noll ("-").
-    shutil.copytree(INSPELNINGAR, tmp_path / "rec")
+    kopiera_inspelningar(tmp_path / "rec")
     fil = tmp_path / "rec" / json.loads((INSPELNINGAR / "manifest.json").read_text(encoding="utf-8"))[SCB_BALANS]
     data = json.loads(fil.read_text(encoding="utf-8-sig"))
     for rad in data["data"]:
@@ -253,7 +252,7 @@ def test_scb_och_beraknade_matt_har_inget_riket(api):
 
 
 def test_misslyckad_hamtning_for_riket_redovisas_per_nyckeltal(database_url, google, tmp_path):
-    shutil.copytree(INSPELNINGAR, tmp_path / "rec")
+    kopiera_inspelningar(tmp_path / "rec")
     manifest = json.loads((tmp_path / "rec" / "manifest.json").read_text(encoding="utf-8"))
     del manifest["api.kolada.se/v3/data/kpi/N03002/municipality/0000"]
     (tmp_path / "rec" / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")

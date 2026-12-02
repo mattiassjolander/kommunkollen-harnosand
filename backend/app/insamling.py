@@ -13,7 +13,7 @@ from datetime import date, datetime, timezone
 import httpx
 import psycopg
 
-from . import kalender, kallelsepunkter, motstridigheter, namnvarianter, rankningar, sammansattning, sammantradesplan, skatteunderlag, sokindex, styrande_dokument
+from . import detaljplaner, kalender, kallelsepunkter, motstridigheter, namnvarianter, rankningar, sammansattning, sammantradesplan, skatteunderlag, sokindex, styrande_dokument
 from .arenden import koppla
 from .protokoll import lagra_dokument
 from .robust import Robusthet, kallklient
@@ -159,7 +159,14 @@ def _lagra(conn: psycopg.Connection, kalla: Datakalla, hamtning: Hamtning, korni
         res.antal_nya += antal["nya"]
         res.antal_andrade += antal["andrade"]
         res.antal_oforandrade += antal["oforandrade"]
+    for lista in hamtning.detaljplaner:
+        antal = detaljplaner.lagra(conn, lista, korning_id, hamtad, kalender.idag())
+        res.antal_nya += antal["nya"]
+        res.antal_andrade += antal["andrade"]
+        res.antal_oforandrade += antal["oforandrade"]
     if dokument_andrade:
+        # Nya protokoll kan ge nya förslag på kopplingar till detaljplaner (#237).
+        detaljplaner.foresla_kopplingar(conn)
         # Namnvarianter slås ihop, felaktiga namn tas bort och nya förslag tas fram (#165).
         namnvarianter.underhall(conn)
     if hamtning.val or dokument_andrade:
@@ -256,6 +263,9 @@ def _kor(
                 # Källor med dokument får veta vilka adresser som redan är hämtade.
                 kalla.kanda_dokument = {r["url"] for r in conn.execute(
                     "SELECT DISTINCT url FROM dokument WHERE datakalla_id = %s", (kalla.id,))}
+            if hasattr(kalla, "kanda_plandokument"):
+                # Detaljplaner (#237): planhandlingar som redan är hämtade laddas inte ner igen.
+                kalla.kanda_plandokument = detaljplaner.kanda_dokument(conn)
             if hasattr(kalla, "kanda_filer"):
                 # Styrande dokument (#63): filer som redan är hämtade laddas inte ner igen.
                 kalla.kanda_filer = styrande_dokument.kanda_filer(conn)
