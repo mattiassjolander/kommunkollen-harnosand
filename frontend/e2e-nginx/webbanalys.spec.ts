@@ -18,8 +18,15 @@ fetch('${MOTTAGARE}', { method: 'POST', body: '{}' })
   .catch(() => { document.documentElement.dataset.beacon = 'stoppad' })
 `
 
-/** Fångar Cloudflares adresser och samlar CSP-överträdelser i window.__csp. */
+/**
+ * Fångar Cloudflares adresser och samlar CSP-överträdelser i window.__csp. Ingen backend körs, så appen får svar på
+ * de två inloggningsanropen som den behöver för att rita sidan: ingen inloggad och öppen läsning.
+ */
 async function forbered(page: Page) {
+  await page.route('**/api/auth/jag', (route) => route.fulfill({ status: 401, json: { detail: 'Inte inloggad' } }))
+  await page.route('**/api/auth/metod', (route) =>
+    route.fulfill({ json: { google: false, test: false, anonym_lasning: true } }),
+  )
   const anrop: string[] = []
   await page.route(`${BEACON}*`, (route) => {
     anrop.push(route.request().url())
