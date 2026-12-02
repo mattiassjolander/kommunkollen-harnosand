@@ -83,8 +83,8 @@ async function spara(v: Lagvarning) {
     <p class="ingress">
       Uppgifter som tyder på att något kan avvika från en bestämd paragraf i kommunallagen. Kontrollerna är
       regelbaserade och bygger bara på det som plattformen säkert har läst in. En varning är ingen bedömning: den kan
-      bero på en ofullständig uppgift, och en redaktör bedömer saken och sätter status. Lagvarningarna visas bara för
-      redaktionen.
+      bero på en ofullständig uppgift, och en redaktör bedömer saken och sätter status. Bara redaktionen ser
+      lagvarningarna.
     </p>
   </header>
 
