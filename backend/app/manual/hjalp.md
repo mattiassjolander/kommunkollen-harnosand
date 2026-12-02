@@ -61,7 +61,7 @@ En del redaktionellt arbete görs på de vanliga sidorna, där redaktionen ser e
 
 ### Nytt sedan senast
 
-När du har loggat in visar rutan **Nytt sedan senast** överst på sidan vad som har hänt sedan din förra inloggning: sammanträden med nytt protokoll, kallelser, beslut, voteringar, nyheter från kommunen och det som redaktionen har publicerat, till exempel tidningslänkar. Som redaktör eller utgivare ser du också nya förslag som väntar i redaktionen. Klicka **Rensa alla** när du har sett det, så visas bara det som kommer efter det. Finns inget nytt visas ingen ruta.
+När du har loggat in visar klockan i sidhuvudet, notisikonen, hur många saker som är nya. Klicka på den för att se **Nytt sedan senast**: vad som har hänt sedan din förra inloggning: sammanträden med nytt protokoll, kallelser, beslut, voteringar, nyheter från kommunen och det som redaktionen har publicerat, till exempel tidningslänkar. Som redaktör eller utgivare ser du också nya förslag som väntar i redaktionen. Panelen visar de tre senaste i varje grupp, och **Visa allt nytt** öppnar en sida med allt. Klicka **Rensa alla** när du har sett det, så visas bara det som kommer efter det. Att öppna panelen eller sidan rensar ingenting.
 
 ## Rättelser
 

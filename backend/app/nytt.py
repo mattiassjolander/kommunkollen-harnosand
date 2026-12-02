@@ -29,9 +29,6 @@ import psycopg
 from .schema import SVERIGE
 from .sources.harnosand import organ_ref
 
-# Högst så många poster per grupp skickas. Antalet räknar alla.
-GRANS = 10
-
 # Ordningen grupperna visas i.
 GRUPPER = ("protokoll", "kallelser", "beslut", "voteringar", "nyheter", "publicerat", "forslag")
 
@@ -63,8 +60,11 @@ def rensa(conn: psycopg.Connection, kod: str) -> datetime:
     return rad["rensad"]
 
 
-def las(conn: psycopg.Connection, kod: str, roller) -> dict:
-    """Det som är nytt för kontot, grupperat per typ. En grupp utan poster tas inte med."""
+def las(conn: psycopg.Connection, kod: str, roller, poster_per_grupp: int | None = None) -> dict:
+    """Det som är nytt för kontot, grupperat per typ. En grupp utan poster tas inte med.
+
+    `poster_per_grupp` begränsar posterna i varje grupp (de senaste först), till exempel 3 i notispanelen (#258).
+    Antalet räknar alltid alla. Utan gräns kommer alla poster, som vyn Nytt sedan senast behöver."""
     fran = sedan(conn, kod)
     if fran is None:
         return {"sedan": None, "grupper": []}
@@ -79,7 +79,7 @@ def las(conn: psycopg.Connection, kod: str, roller) -> dict:
     if REDAKTIONSROLLER & set(roller):
         poster["forslag"] = _uppgifter(conn, fran, "skapad", ("utkast", "granskad"), redaktion=True)
     grupper = [
-        {"typ": typ, "antal": len(poster[typ]), "poster": poster[typ][:GRANS]}
+        {"typ": typ, "antal": len(poster[typ]), "poster": poster[typ][:poster_per_grupp]}
         for typ in GRUPPER
         if poster.get(typ)
     ]

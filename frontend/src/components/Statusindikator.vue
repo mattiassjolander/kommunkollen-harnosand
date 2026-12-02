@@ -5,6 +5,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { hamtaStatus, type GlobalStatus } from '../api'
 import { datumTid, kortDatumTid } from '../format'
+import { oppenPanel } from '../sidhuvudpanel'
 import StatusMarkering from './StatusMarkering.vue'
 
 const status = ref<GlobalStatus | null>(null)
@@ -26,6 +27,14 @@ const kort = computed<{ lage: Lage; text: string }>(() => {
 function vaxla() {
   oppen.value = !oppen.value
 }
+// Bara en panel i sidhuvudet är öppen åt gången (#258).
+watch(oppen, (o) => {
+  if (o) oppenPanel.value = 'status'
+  else if (oppenPanel.value === 'status') oppenPanel.value = null
+})
+watch(oppenPanel, (p) => {
+  if (p !== 'status') stang(false)
+})
 function stang(aterstall: boolean) {
   if (!oppen.value) return
   oppen.value = false

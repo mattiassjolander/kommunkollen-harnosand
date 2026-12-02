@@ -424,10 +424,10 @@ Loggen över vem som har loggat in och när, de senaste 3 månaderna. Bara utgiv
 En kort kod som räknas fram ur ett kontos e-postadress med serverns hemlighet. Samma konto får alltid samma kod, även om namnet ändras, men koden går inte att räkna tillbaka till adressen.
 
 **Nytt sedan senast**:
-Rutan överst i innehållet för den som är inloggad. Den visar det som är nytt sedan kontots föregående inloggning, eller sedan kontot senast klickade *Rensa alla*, grupperat per typ med antal och länkar. Redaktör och utgivare ser också nya förslag som väntar i redaktionen.
+Det som är nytt för ett inloggat konto sedan kontots föregående inloggning, eller sedan kontot senast klickade *Rensa alla*, grupperat per typ med antal. Redaktör och utgivare ser också nya förslag som väntar i redaktionen. Det nås via notisikonen i sidhuvudet och på sidan med samma namn.
 
 **Läsmarkering**:
-Tiden då ett konto senast klickade *Rensa alla* i rutan Nytt sedan senast. Den sparas på servern med kontots pseudonyma kod och gallras efter 3 månader, som inloggningsloggen.
+Tiden då ett konto senast klickade *Rensa alla* för Nytt sedan senast. Den sparas på servern med kontots pseudonyma kod och gallras efter 3 månader, som inloggningsloggen.
 
 **Automatiskt tolkad uppgift**:
 En uppgift som plattformen har läst ut ur ett protokoll utan att någon redaktör har granskat den. Den visas för läsare med en markering om att den inte är granskad. När redaktionen har granskat hela protokollet är det ett **granskat protokoll**, och uppgifterna visas då med datumet för granskningen.

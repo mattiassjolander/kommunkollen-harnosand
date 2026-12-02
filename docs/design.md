@@ -158,7 +158,7 @@ De fem organen har varsin färg, så att det syns vilket organ som sammanträder
 
 Sidhuvudet är blått (`--sidhuvud`) med vit text och sätter sökningen i fokus (#251).
 
-- **Ordning.** Brett: sökrutan längst till vänster (flexibel, högst 560 px), fritt utrymme, den korta statusraden och temaknappen. Under 900 px: rad 1 är knappen *Meny*, statusikonen och temaknappen, rad 2 är sökrutan i full bredd.
+- **Ordning.** Brett: sökrutan längst till vänster (flexibel, högst 560 px), fritt utrymme, den korta statusraden, notisikonen (bara för den som är inloggad) och temaknappen. Under 900 px: rad 1 är knappen *Meny*, statusikonen, notisikonen och temaknappen, rad 2 är sökrutan i full bredd.
 - **Sökrutan** är ett vitt fält (`--sokfalt`) med förstoringsglaset i fältet. Förstoringsglaset är skicka-knappen, med `aria-label="Sök"`, och Enter söker. Snabbtangenten `/` sätter fokus i rutan när fokus inte redan står i ett textfält, och en liten `/`-markering står i fältets högerkant tills man skriver (den visas inte under 900 px). Sökrutan föreslår sidor (se *Sökförslag*). På sidan Sök visas den inte, eftersom sidans egen ruta har fokus där.
 - **Statusraden** för datainsamlingen syns alltid. Den är en rad, "✓ Uppdaterad 2 dec 03:05", eller "! Delvis inaktuell" när något fallerat, med färg, ikon och text som andra statusar. Raden är en knapp med `aria-expanded` som öppnar en panel med senaste insamling, senast lyckad, nästa insamling, datakällor ("13 av 13 utan fel") och länken *Visa datakällor*. Panelen är ett flytande lager med ytans färger. Den stängs med Esc, och fokus går då tillbaka till knappen, vid klick utanför och när man byter sida. Under 900 px visas bara ikonen, med samma panel, och texten finns kvar för skärmläsare.
 - **Temaknappen** står längst till höger: en måne eller sol utan text, med `aria-label` och tooltip ("Byt till mörkt läge", "Byt till ljust läge"). Utan eget val följer sidan systemets inställning. Valet sparas i webbläsaren.
@@ -255,13 +255,15 @@ Sökrutan i sidhuvudet och rutan på sidan Sök föreslår sidor medan man skriv
 
 ## Nytt sedan senast
 
-Den som är inloggad ser en notisruta överst i innehållet, ovanför brödsmulan, med det som är nytt sedan förra gången (#239, `NyttSedanSenast.vue`).
+Den som är inloggad ser det som är nytt sedan förra gången via en notisikon i sidhuvudet (#239, #258, `Notisikon.vue`) och på sidan Nytt sedan senast (`/nytt`, `NyttView.vue`). Inget läggs på befintliga sidor.
 
-- Rutan är ett kort (`--surface`, hårlinjekant, ingen skugga) med rubriken *Nytt sedan senast* (H2), tiden den räknar från i 12 px `--ink-muted` och knappen *Rensa alla* till höger.
-- Grupperna står i ett rutnät, i ordningen sammanträden med nytt protokoll, kallelser, beslut, voteringar, nyheter från kommunen, publicerat av redaktionen och, för redaktör och utgivare, nya förslag som väntar i redaktionen. Varje grupp har en rubrik (13 px, 600) med antalet i en liten etikett på `--accent-wash`, och högst 10 länkar. Finns fler står "och N till" under.
-- En post är organets namn och datumet i `--ink-secondary` och en länk: till sidan på plattformen, eller till kommunens dokument för en kallelse och till kommunens sida för en nyhet. Inga organ- eller partifärger.
-- Inget nytt ger ingen ruta. *Rensa alla* tar bort rutan, flyttar fokus till innehållet och visar "Rensat." som statusrad tills man byter sida.
-- Rutan och grupperna är regioner med rubrikerna som namn, så att skärmläsare kan hoppa till dem.
+- **Notisikonen** är en klocka i linjestil (18 px, streck 1,75) i en knapp med samma form som temaknappen, mellan statusraden och temaknappen. Antalet nya saker står i en liten vit etikett med `--sidhuvud` som text uppe till höger, "99+" över 99. Utan nytt syns ikonen utan siffra. `aria-label` säger antalet: "Nytt sedan senast: 12 nya" eller "Nytt sedan senast: inget nytt". Utloggade ser ingen ikon.
+- **Panelen** är ett flytande lager med ytans färger, som statuspanelen, och bara en av sidhuvudets paneler är öppen åt gången. Den har rubriken *Nytt sedan senast* (H2), tiden den räknar från i 12 px `--ink-muted` och grupperna med rubrik (13 px, 600), antalet i en liten etikett på `--accent-wash` och de 3 senaste posterna. Längst ner står länken *Visa allt nytt* och knappen *Rensa alla*. Utan nytt står "Inget nytt sedan …". Panelen stängs med Esc (fokus tillbaka till ikonen), vid klick utanför och när man byter sida.
+- **Sidan** har rubriken *Nytt sedan senast* (H1) och *Rensa alla* till höger om tiden. Varje grupp är en sektion med H2 och de 10 senaste posterna. Finns fler står knappen *Visa alla N* under, som fäller ut resten (`aria-expanded`). Sidan finns inte i navigeringen. Utloggade får veta att den kräver inloggning.
+- Grupperna står i ordningen sammanträden med nytt protokoll, kallelser, beslut, voteringar, nyheter från kommunen, publicerat av redaktionen och, för redaktör och utgivare, nya förslag som väntar i redaktionen.
+- En post är organets namn och datumet i dämpad text och en länk: till sidan på plattformen, eller till kommunens dokument för en kallelse och till kommunens sida för en nyhet. Inga organ- eller partifärger.
+- Bara *Rensa alla* nollställer. Efteråt försvinner siffran och fokus går till notisikonen. Att öppna panelen eller sidan rensar ingenting.
+- Antalet hämtas när sidan laddas, vid inloggning och när panelen öppnas. Det uppdateras inte i bakgrunden.
 
 ## Ton i text
 

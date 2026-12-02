@@ -115,17 +115,19 @@ def create_app(
         with db.connect(database_url) as conn:
             return inloggningslogg.las(conn)
 
-    # Nytt sedan senast (#239): notisrutan efter inloggning. Alla inloggade, alla roller. Kontot pekas ut med
-    # inloggningsloggens pseudonyma kod.
+    # Nytt sedan senast (#239, #258): notisikonen i sidhuvudet och vyn /nytt. Alla inloggade, alla roller. Kontot
+    # pekas ut med inloggningsloggens pseudonyma kod.
     def inloggad(anv: Anvandare | None = Depends(krav_roll("lasare"))) -> Anvandare:
         if anv is None:
             raise HTTPException(401, "Inloggning krävs")
         return anv
 
     @app.get("/api/nytt")
-    def nytt_sedan_senast(anv: Anvandare = Depends(inloggad)) -> dict:
+    def nytt_sedan_senast(poster: int | None = Query(None, ge=1, le=100),
+                          anv: Anvandare = Depends(inloggad)) -> dict:
+        """`poster` begränsar posterna per grupp, till exempel 3 i notispanelen. Utan den kommer alla."""
         with db.connect(database_url) as conn:
-            return nytt.las(conn, inloggningslogg.kod(hemlighet, anv.epost), anv.roller)
+            return nytt.las(conn, inloggningslogg.kod(hemlighet, anv.epost), anv.roller, poster)
 
     @app.post("/api/nytt/rensning")
     def rensa_nytt(anv: Anvandare = Depends(inloggad)) -> dict:

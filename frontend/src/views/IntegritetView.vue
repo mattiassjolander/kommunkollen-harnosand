@@ -4,7 +4,7 @@
 // - kakan kommunkollen_session (backend/app/main.py, SessionMiddleware) och nycklarna i localStorage
 //   (Temavaljare.vue och hogtidstema.ts). frontend/e2e/integritet.spec.ts kontrollerar att listan stämmer.
 // - serverloggen och lagringstiden (docker-compose.yaml, x-loggning, och nginx.conf).
-// - inloggningsloggen (#227) och läsmarkeringen för Nytt sedan senast (#239).
+// - inloggningsloggen (#227) och läsmarkeringen för Nytt sedan senast (#239, #258).
 // - besöksstatistiken med Cloudflare Web Analytics (#242, nginx.conf och webbanalys.ts). Sidan säger om den är på,
 //   utifrån markeringen som nginx lägger in när WEBBANALYS_TOKEN är satt.
 // Personuppgiftsansvarig är den som driver plattformen (organisation). Den och e-posten kommer ur redaktionsuppgifter.ts.
@@ -161,7 +161,7 @@ const LAGRING = [
     <section class="kort" aria-labelledby="ip-nytt-sedan-senast">
       <h2 id="ip-nytt-sedan-senast">Nytt sedan senast</h2>
       <p>
-        Den som loggar in ser en ruta med det som är nytt sedan förra inloggningen. Tiden för förra inloggningen tas ur
+        Den som är inloggad ser via notisikonen i sidhuvudet det som är nytt sedan förra inloggningen. Tiden för förra inloggningen tas ur
         inloggningsloggen.
       </p>
       <ul data-testid="lasmarkering">

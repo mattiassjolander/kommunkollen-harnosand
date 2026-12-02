@@ -176,7 +176,8 @@ export interface Nytt {
   sedan: string | null
   grupper: Nyttgrupp[]
 }
-export const hamtaNytt = () => hamta<Nytt>('/api/nytt')
+/** `poster` begränsar posterna per grupp (notispanelen ber om 3). Utan den kommer alla. */
+export const hamtaNytt = (poster?: number) => hamta<Nytt>(`/api/nytt${poster ? `?poster=${poster}` : ''}`)
 export async function rensaNytt(): Promise<void> {
   const svar = await fetch('/api/nytt/rensning', { method: 'POST' })
   if (svar.status === 401) throw new EjInloggad()

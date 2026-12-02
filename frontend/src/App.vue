@@ -16,7 +16,7 @@ import Huvudnavigering from './components/Huvudnavigering.vue'
 import Sokruta from './components/Sokruta.vue'
 import Statusindikator from './components/Statusindikator.vue'
 import Hogtidsrad from './components/Hogtidsrad.vue'
-import NyttSedanSenast from './components/NyttSedanSenast.vue'
+import Notisikon from './components/Notisikon.vue'
 import Hogtidssymbol from './components/Hogtidssymbol.vue'
 import Temavaljare from './components/Temavaljare.vue'
 import { useHogtidstema } from './hogtidstema'
@@ -187,6 +187,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tangent))
             <!-- På sidan Sök har sidans egen ruta fokus. -->
             <Sokruta v-if="route.path !== '/sok'" />
             <Statusindikator />
+            <!-- Nytt sedan senast (#258): notisikonen för den som är inloggad. -->
+            <Notisikon v-if="jag" :key="jag.epost" />
             <Temavaljare />
           </div>
           <div v-if="hogtid" class="hogtidsyta">
@@ -196,8 +198,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tangent))
           </div>
         </header>
         <main id="innehall" class="innehall behallare" tabindex="-1">
-          <!-- Nytt sedan senast (#239): notisrutan för den som är inloggad, överst i innehållet. -->
-          <NyttSedanSenast v-if="jag" :key="jag.epost" />
           <Brodsmula />
           <RouterView />
         </main>
