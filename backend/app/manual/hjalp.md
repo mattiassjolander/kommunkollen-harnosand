@@ -52,15 +52,16 @@ Sidorna finns under **Redaktion** i sidomenyn, i grupperna Granska, Registrera o
 | [Motstridigheter](/redaktion/motstridigheter) | Granska förslag till motstridigheter i styrande dokument | Redaktör och utgivare |
 | [Processer](/redaktion/processer) | Lägga till och granska processer ur styrande dokument | Redaktör och utgivare |
 | [Att anmäla](/redaktion/att-anmala) | Följa upp protokollavvikelser som kan anmälas till kommunen | Redaktör och utgivare |
+| [Tidningsartiklar](/redaktion/tidningsartiklar) | Granska och publicera länkar till tidningsartiklar | Redaktör och utgivare |
 | [Sammanträdesplaner](/redaktion/sammantradesplaner) | Jämföra planerna på webbsidan med organens beslut | Redaktör |
 | [Budgetutkast](/redaktion/budgetutkast) | Kontrollera, rätta och publicera planförutsättningar, budgetförslag och budget och utfall | Redaktör och utgivare |
 | [Inloggningar](/redaktion/inloggningar) | Se vem som har loggat in och när | Utgivare |
 
-En del redaktionellt arbete görs på de vanliga sidorna, där redaktionen ser extra rutor: rättelseformuläret längst ner på en behandling, granskningen av protokollet på sammanträdet, sammanslagning och partiperioder på en ledamots sida och kön och födelseår under [Sammansättning](/politik/sammansattning).
+En del redaktionellt arbete görs på de vanliga sidorna, där redaktionen ser extra rutor: rättelseformuläret längst ner på en behandling, rutan Tidningsartiklar på ett sammanträde och en behandling, granskningen av protokollet på sammanträdet, sammanslagning och partiperioder på en ledamots sida och kön och födelseår under [Sammansättning](/politik/sammansattning).
 
 ### Nytt sedan senast
 
-När du har loggat in visar rutan **Nytt sedan senast** överst på sidan vad som har hänt sedan din förra inloggning: sammanträden med nytt protokoll, kallelser, beslut, voteringar och det som redaktionen har publicerat. Som redaktör eller utgivare ser du också nya förslag som väntar i redaktionen. Klicka **Rensa alla** när du har sett det, så visas bara det som kommer efter det. Finns inget nytt visas ingen ruta.
+När du har loggat in visar rutan **Nytt sedan senast** överst på sidan vad som har hänt sedan din förra inloggning: sammanträden med nytt protokoll, kallelser, beslut, voteringar, nyheter från kommunen och det som redaktionen har publicerat, till exempel tidningslänkar. Som redaktör eller utgivare ser du också nya förslag som väntar i redaktionen. Klicka **Rensa alla** när du har sett det, så visas bara det som kommer efter det. Finns inget nytt visas ingen ruta.
 
 ## Rättelser
 
@@ -174,6 +175,23 @@ Plattformens kontroller hittar uppgifter i ett protokoll som inte stämmer med a
 
 När kommunen publicerar ett nytt protokoll där uppgifterna stämmer märks avvikelsen *Reviderad av källan*. En protokollavvikelse som du har bekräftat kan rättas med en rättelse där felet finns i protokollet.
 
+## Tidningsartiklar
+
+Tidningarna samlas inte in automatiskt. En redaktör lägger till en länk till en tidningsartikel på det sammanträde eller den behandling som artikeln handlar om, och länken går igenom samma flöde som en rättelse.
+
+### Så lägger du till en länk (redaktör)
+
+1. Öppna behandlingen, eller sammanträdet om artikeln handlar om hela mötet.
+2. Välj **Lägg till en tidningsartikel** i rutan Tidningsartiklar.
+3. Klistra in artikelns adress och skriv titeln som den står i tidningen, källan (tidningens namn) och artikelns datum.
+4. Välj **Spara som utkast**.
+
+Samma artikel kan bara läggas till en gång på samma ställe. Har du skrivit fel tar du bort ditt utkast under [Tidningsartiklar](/redaktion/tidningsartiklar) och lägger till länken igen.
+
+### Så publicerar du en länk (utgivare)
+
+Under [Tidningsartiklar](/redaktion/tidningsartiklar) väljer du **Markera som granskad** och sedan **Publicera**. Kontrollera att adressen går till artikeln och att titel och datum stämmer. Ingen godkänner sin egen länk. En publicerad länk visas på sammanträdet eller behandlingen, och en länk på en behandling också på ärendet. **Kassera** tar bort ett utkast eller en granskad länk som inte ska publiceras, och **Återkalla** tar bort en publicerad länk. Båda kräver en motivering.
+
 ## Sammanträdesplaner
 
 [Sammanträdesplaner](/redaktion/sammantradesplaner) visar planerna så som de står på kommunens webbsidor för organen, med ändringarna som versioner. Varje plan jämförs med organets beslut om sammanträdesplanen i protokollet, och skillnaderna visas här.
@@ -283,4 +301,5 @@ Två insamlingar körs aldrig samtidigt. Kör du om en källa medan en insamling
 - En uppgift som källan har publicerat på nytt med ett annat värde blir en reviderad uppgift. Det nya värdet blir en ny version, och de tidigare versionerna finns kvar.
 - Ett protokoll som kommunen har publicerat på nytt tolkas om. Rättelser och statusen på protokollavvikelser finns kvar, men granskningen av protokollet upphör om tolkningen ändras.
 - Ett styrande dokument som får en ny version märker berörda motstridigheter och processteg *Dokumentet har ändrats*.
+- En nyhet från kommunen som kommunen ändrar i sitt nyhetsflöde uppdateras, och en nyhet som inte längre står i flödet finns kvar. En nyhet i flödet som saknar titel, datum eller länk sparas inte och ger *Delvis fel*.
 - En detaljplan vars skede inte går att läsa på kommunens sida får en avvikelse och behåller sitt senast lästa skede. En plan som försvinner från kommunens lista märks *Inte längre under framtagande*. Försvinner fler än hälften av planerna, och fler än fem, på en gång avbryts kontrollen med ett fel, eftersom det troligen är kommunens sida som har ändrats.

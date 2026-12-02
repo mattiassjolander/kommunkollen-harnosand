@@ -15,10 +15,9 @@ Tidsstämplarna tas ur datan, och inga kolumner har lagts till för rutan:
   En ny version av samma protokoll är inte ett nytt sammanträde.
 - beslut och voteringar: behandlingarna i ett dokument som hämtades första gången efter "senast".
 - kallelser: när kallelsen först sågs på kommunens webbplats (kallelse.forst_sedd).
+- nyheter från kommunen (#238): när nyheten först sågs i kommunens nyhetsflöde (nyhet.forst_sedd).
 - redaktionens publicerade uppgifter: när uppgiften publicerades, och bara uppgifter som fortfarande är publicerade.
 - förslag som väntar (bara redaktör och utgivare): när utkastet skapades, och bara utkast och granskade uppgifter.
-
-Nyheter från kommunen kommer med nyhetsissuen (#238).
 """
 
 from __future__ import annotations
@@ -27,13 +26,14 @@ from datetime import datetime
 
 import psycopg
 
+from .schema import SVERIGE
 from .sources.harnosand import organ_ref
 
 # Högst så många poster per grupp skickas. Antalet räknar alla.
 GRANS = 10
 
 # Ordningen grupperna visas i.
-GRUPPER = ("protokoll", "kallelser", "beslut", "voteringar", "publicerat", "forslag")
+GRUPPER = ("protokoll", "kallelser", "beslut", "voteringar", "nyheter", "publicerat", "forslag")
 
 REDAKTIONSROLLER = {"redaktor", "utgivare"}
 
@@ -73,6 +73,7 @@ def las(conn: psycopg.Connection, kod: str, roller) -> dict:
         "kallelser": _kallelser(conn, fran),
         "beslut": _behandlingar(conn, fran, "b.beslut IS NOT NULL AND btrim(b.beslut) <> ''"),
         "voteringar": _behandlingar(conn, fran, "EXISTS (SELECT 1 FROM votering v WHERE v.behandling_id = b.id)"),
+        "nyheter": _nyheter(conn, fran),
         "publicerat": _uppgifter(conn, fran, "publicerad", ("publicerad",), redaktion=False),
     }
     if REDAKTIONSROLLER & set(roller):
@@ -120,6 +121,16 @@ def _kallelser(conn, fran) -> list[dict]:
     return [_post(_KALLELSETYP[r["typ"]], r["forst_sedd"], r["organ"], r["datum"], url=r["url"]) for r in rader]
 
 
+def _nyheter(conn, fran) -> list[dict]:
+    rader = conn.execute(
+        "SELECT titel, url, publicerad, forst_sedd FROM nyhet WHERE forst_sedd > %s ORDER BY publicerad DESC, id DESC",
+        (fran,),
+    ).fetchall()
+    # Nyheten länkar till kommunens sida, som på sidan Nyheter från kommunen. Datumet är publiceringsdagen i svensk tid.
+    return [_post(r["titel"], r["forst_sedd"], datum=r["publicerad"].astimezone(SVERIGE).date(), url=r["url"])
+            for r in rader]
+
+
 def _behandlingar(conn, fran, villkor: str) -> list[dict]:
     rader = conn.execute(
         f"""SELECT * FROM (
@@ -149,6 +160,14 @@ _UPPGIFTER = (
            FROM rattelse r JOIN sammantrade s ON s.id = r.sammantrade_id
            WHERE r.status = ANY(%(status)s) AND r.{tid} > %(fran)s""",
         "/redaktion/rattelser",
+    ),
+    (
+        """SELECT a.{tid} AS tid, s.organ, s.datum, 'Tidningsartikel: ' || a.titel AS text,
+                  CASE WHEN a.paragraf IS NULL THEN '/politik/sammantraden/' || s.id
+                       ELSE '/politik/sammantraden/' || s.id || '/paragraf/' || a.paragraf END AS till
+           FROM artikellank a JOIN sammantrade s ON s.id = a.sammantrade_id
+           WHERE a.status = ANY(%(status)s) AND a.{tid} > %(fran)s""",
+        "/redaktion/tidningsartiklar",
     ),
     (
         """SELECT {tid} AS tid, NULL AS organ, NULL::date AS datum,

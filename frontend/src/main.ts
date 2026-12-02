@@ -38,6 +38,8 @@ import StyrandeDokumentView from './views/politik/StyrandeDokumentView.vue'
 import StyrdokumentView from './views/politik/StyrdokumentView.vue'
 import DetaljplanerView from './views/politik/DetaljplanerView.vue'
 import DetaljplanView from './views/politik/DetaljplanView.vue'
+import NyheterView from './views/politik/NyheterView.vue'
+import TidningsartiklarView from './views/politik/TidningsartiklarView.vue'
 import MotstridigheterView from './views/politik/MotstridigheterView.vue'
 import MotstridighetsforslagView from './views/politik/MotstridighetsforslagView.vue'
 import ProcesserView from './views/politik/ProcesserView.vue'
@@ -70,6 +72,7 @@ const router = createRouter({
     { path: '/politik', component: PolitikView, meta: { titel: 'Sammanträden' } },
     { path: '/politik/kommande', component: KommandeView, meta: { titel: 'Kommande ärenden' } },
     { path: '/politik/kalender', component: KalenderView, meta: { titel: 'Kalender' } },
+    { path: '/politik/nyheter', component: NyheterView, meta: { titel: 'Nyheter från kommunen' } },
     { path: '/politik/sammantraden/:id', component: SammantradeView, meta: { titel: 'Sammanträde' } },
     {
       path: '/politik/sammantraden/:id/paragraf/:paragraf',
@@ -81,6 +84,7 @@ const router = createRouter({
     { path: '/redaktion/namnvarianter', component: NamnvarianterView, meta: { titel: 'Namnvarianter' } },
     { path: '/redaktion/sammantradesplaner', component: SammantradesplanerView, meta: { titel: 'Sammanträdesplaner' } },
     { path: '/redaktion/rattelser', component: RattelserView, meta: { titel: 'Rättelser' } },
+    { path: '/redaktion/tidningsartiklar', component: TidningsartiklarView, meta: { titel: 'Tidningsartiklar' } },
     { path: '/redaktion/partitillhorighet', component: PartitillhorighetView, meta: { titel: 'Partitillhörighet' } },
     { path: '/politik/statistik', component: StatistikView, meta: { titel: 'Statistik' } },
     { path: '/politik/topplistor', component: TopplistorView, meta: { titel: 'Topplistor' } },

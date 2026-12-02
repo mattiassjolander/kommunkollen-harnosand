@@ -505,6 +505,16 @@ En PDF som planens sida länkar till, till exempel plankarta, planbeskrivning el
 **Plankoppling**:
 En koppling mellan en plan och en behandling i ett protokoll. Plattformen föreslår den när planens diarienummer, namn eller fastighetsbeteckning förekommer i behandlingen. Namn och fastighetsbeteckning räknas bara när rubriken handlar om en plan. En redaktör bekräftar eller avvisar förslaget, och bara bekräftade kopplingar visas för läsaren.
 
+## Nyheter och tidningsartiklar
+
+**Nyhet från kommunen**:
+En nyhet i kommunens nyhetsflöde (RSS) Kommun & styrning. Plattformen sparar titel, datum, kommunens korta beskrivning och länken till nyheten på kommunens webbplats, men inte hela artikeln eller bilderna. En nyhet känns igen på flödets `guid`, så samma nyhet blir aldrig två. En nyhet som kommunen ändrar uppdateras, och en nyhet som inte längre står i flödet finns kvar.
+_Avoid_: Pressmeddelande (kommunens flöde har fler slags nyheter), artikel (om kommunens egna nyheter)
+
+**Länk till tidningsartikel**:
+En länk till en artikel i en tidning om ett sammanträde eller en behandling, med titel, källa (tidningen) och datum. En redaktör lägger till den för hand, eftersom tidningarna inte samlas in automatiskt: Tidningen Ångermanlands robots.txt blockerar agenter och förbehåller sig text- och datautvinning, och mycket ligger bakom betalvägg. Länken går från utkast via granskad till publicerad, och en utgivare som inte skrev den godkänner den. En länk på en behandling visas också på ärendet som behandlingen hör till.
+_Avoid_: Pressklipp, mediebevakning
+
 ## Datainsamling
 
 **Datakälla**:

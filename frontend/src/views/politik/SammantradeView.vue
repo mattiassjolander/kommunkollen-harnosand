@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, ref, watch, type Ref } from 'vue'
+import Artikellankar from '../../components/Artikellankar.vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   EjInloggad,
@@ -209,6 +210,8 @@ const delegation = computed(
         </p>
       </div>
     </section>
+
+    <Artikellankar :lankar="s.artikellankar ?? []" :sammantrade-id="s.id" :paragraf="null" />
 
     <section class="kort" aria-labelledby="beh-rubrik">
       <h2 id="beh-rubrik">Behandlingar</h2>

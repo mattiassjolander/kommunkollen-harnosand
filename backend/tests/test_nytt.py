@@ -178,3 +178,28 @@ def test_gamla_markeringar_gallras(api, database_url):
     kor(database_url, "UPDATE lasmarkering SET rensad = now() - interval '4 months'")
     logga_in(api, "lasare", database_url)
     assert kor(database_url, "SELECT count(*) AS n FROM lasmarkering")[0]["n"] == 0
+
+
+def test_nyheter_fran_kommunen_och_publicerade_tidningslankar(api, database_url):
+    logga_in(api, "lasare", database_url, for_dagar_sedan=5)
+    sid = protokoll(database_url, "KF", "2026-10-01", dagar_sedan=10)
+    kor(database_url,
+        """INSERT INTO nyhet (guid, titel, publicerad, url, forst_sedd) VALUES
+           ('ny', 'Ny cykelbana invigd', '2026-11-30 23:30+00', 'https://harnosand.se/nyheter/ny', now() - interval '1 day'),
+           ('gammal', 'Äldre nyhet', '2026-11-01 08:00+01', 'https://harnosand.se/nyheter/gammal',
+            now() - interval '20 days')""")
+    kor(database_url,
+        """INSERT INTO artikellank (sammantrade_id, paragraf, url, titel, kalla, datum, status, redaktor, skapad,
+                                    publicerad)
+           VALUES (%s, 1, 'https://tidning.se/a', 'Fullmäktige sa nej', 'Tidningen', '2026-10-02', 'publicerad',
+                   'red@example.se', now() - interval '2 days', now() - interval '1 day')""", (sid,))
+    logga_in(api, "lasare", database_url)
+
+    g = grupper(api)
+    [n] = g["nyheter"]["poster"]
+    assert n["text"] == "Ny cykelbana invigd"
+    assert n["url"] == "https://harnosand.se/nyheter/ny"
+    assert n["datum"] == "2026-12-01"  # publiceringsdagen i svensk tid
+    [a] = g["publicerat"]["poster"]
+    assert a["text"] == "Tidningsartikel: Fullmäktige sa nej"
+    assert a["till"] == f"/politik/sammantraden/{sid}/paragraf/1"

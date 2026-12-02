@@ -12,6 +12,7 @@ const RUBRIK: Record<Nyttyp, string> = {
   kallelser: 'Nya kallelser',
   beslut: 'Nya beslut',
   voteringar: 'Nya voteringar',
+  nyheter: 'Nyheter från kommunen',
   publicerat: 'Publicerat av redaktionen',
   forslag: 'Nya förslag som väntar i redaktionen',
 }

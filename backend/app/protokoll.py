@@ -20,7 +20,7 @@ from datetime import date, datetime
 import psycopg
 from psycopg.types.json import Jsonb
 
-from . import (arenden, avvikelser, ledamoter, markningar, partier, protokollavvikelser, protokollgranskning,
+from . import (arenden, artikellankar, avvikelser, ledamoter, markningar, partier, protokollavvikelser, protokollgranskning,
                protokollsammanstallning, kalender, sammantradesplan)
 from .kallelsepunkter import Kallelsenummer, efter_rattelser
 from .partitillhorighet import Gallande
@@ -228,6 +228,7 @@ def _sla_ihop(conn: psycopg.Connection, fran: int, till: int) -> None:
     """Slår ihop sammanträdet `fran` med `till` (#229). Dokumenten och planen flyttas, och den gamla adressen
     leder till det sammanslagna sammanträdet."""
     conn.execute("UPDATE sammantradesdokument SET sammantrade_id = %s WHERE sammantrade_id = %s", (till, fran))
+    artikellankar.flytta(conn, fran, till)
     plan = conn.execute(
         "SELECT f.plan_nyckel AS fran, t.plan_nyckel AS till FROM sammantrade f, sammantrade t "
         "WHERE f.id = %s AND t.id = %s", (fran, till)).fetchone()

@@ -63,6 +63,7 @@ test('menyn har grupper med pilar som fäller ut utan att byta sida (#160)', asy
     'Sammanträden',
     'Kommande ärenden',
     'Kalender',
+    'Nyheter från kommunen',
     'Ledamöter',
     'Sammansättning',
     'Budgetförslag',
