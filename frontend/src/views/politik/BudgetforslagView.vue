@@ -14,12 +14,16 @@
 // filtret Budgetbehandling (bara när de är fler än en) väljer en annan och speglas i URL:en (`behandling=`, tom för
 // årsmappen). Varje budgetbehandling jämförs mot sin egen årsplan. En tidigare årsplan märks "Tidigare årsplan" med
 // länk till den som ersatte den, och den nyare budgetbehandlingen visar "Ändringar mot tidigare årsplan".
+// Investeringarna per nämnd står under resultatet, med förändringen mot planförutsättningens investeringsbudget, och
+// "Investeringarna är inte avlästa" när redaktionen inte har läst av dem (#266). Två förslag jämförs för sig på en
+// egen sida med delbar adress, som nås härifrån.
 import { computed, inject, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   EjInloggad,
   hamtaBudget,
   hamtaBudgetar,
+  jamforLank,
   type Budgetatgard,
   type Budgetforslag,
   type Budgetjamforelse,
@@ -159,6 +163,24 @@ const tvadecimaler = new Intl.NumberFormat('sv-SE', { minimumFractionDigits: 2, 
 const skattesats = (v: number) => `${tvadecimaler.format(v)} %`
 const ore = (v: number) => (v === 0 ? 'oförändrad' : `${v > 0 ? '+' : '−'}${Math.abs(v)} öre`)
 
+// Investeringarna per nämnd: planförutsättningarnas nämnder först, sedan de som bara står i förslagen.
+const investeringsorgan = computed(() => [
+  ...new Set([
+    ...(plan.value?.tabeller.investeringar.filter((p) => p.post !== 'Totalt').map((p) => p.post) ?? []),
+    ...forslag.value.flatMap((f) => f.berakning?.investeringar.namnder.map((n) => n.organ) ?? []),
+  ]),
+])
+const planinvestering = (o: string) => plan.value?.tabeller.investeringar.find((p) => p.post === o) ?? null
+const planinvesteringar = computed(() =>
+  plan.value ? plan.value.tabeller.investeringar.filter((p) => p.post !== 'Totalt').reduce((t, p) => t + p.mnkr, 0) : null,
+)
+const investering = (f: Budgetforslag, o: string) => f.berakning?.investeringar.namnder.find((n) => n.organ === o) ?? null
+const investeringspost = (f: Budgetforslag, o: string) => f.uppgifter.investeringar?.namnder.find((n) => n.organ === o) ?? null
+// Jämförelsen av två förslag, med de två första förslagen förvalda.
+const tvaLank = computed(() =>
+  j.value ? jamforLank(j.value.budgetar, forslag.value[0]?.nyckel, forslag.value[1]?.nyckel) : '/politik/budget',
+)
+
 const planresultat = computed(() => plan.value?.tabeller.resultatbudget.find((p) => p.post === 'Årets resultat')?.mnkr ?? null)
 
 const TABELLER: { nyckel: Plantabell; rubrik: string }[] = [
@@ -233,6 +255,11 @@ const TABELLER: { nyckel: Plantabell; rubrik: string }[] = [
           <button type="button" class="vaxla" data-testid="visa-alla-atgarder" :aria-pressed="allaOppna" @click="vaxlaAlla">
             {{ allaOppna ? 'Dölj alla åtgärder' : 'Visa alla åtgärder' }}
           </button>
+        </p>
+
+        <p v-if="forslag.length > 1" class="forklaring">
+          <RouterLink :to="tvaLank" data-testid="jamfor-tva">Jämför två förslag</RouterLink>, med skillnaden mellan dem och
+          var och ett mot planförutsättningarna.
         </p>
 
         <p v-for="a in j.aterkallat.forslag" :key="a.nyckel" class="notis" data-testid="aterkallat-forslag" :data-nyckel="a.nyckel">
@@ -355,6 +382,38 @@ const TABELLER: { nyckel: Plantabell; rubrik: string }[] = [
                   </td>
                 </tr>
               </template>
+              <tr class="avsnitt" data-rad="investeringar-rubrik">
+                <th scope="row">Investeringar</th>
+                <td v-if="plan" class="plan" />
+                <td v-for="f in j.forslag" :key="f.id" />
+              </tr>
+              <tr v-for="o in investeringsorgan" :key="`inv-${o}`" :data-investering="o">
+                <th scope="row" class="investeringsnamnd">{{ o }}</th>
+                <td v-if="plan" class="num plan">{{ planinvestering(o) ? tal(planinvestering(o)!.mnkr, 'mnkr') : '–' }}</td>
+                <td v-for="f in j.forslag" :key="f.id" class="num" data-testid="investering">
+                  <template v-if="f.berakning?.investeringar.avlast">
+                    <template v-if="investering(f, o)?.anges">
+                      <component :is="investeringspost(f, o)?.sida ? 'a' : 'span'" v-bind="lank(f, investeringspost(f, o)?.sida)">{{ tal(investering(f, o)!.mnkr, 'mnkr') }}</component>
+                      <span v-if="investering(f, o)!.forandring !== null" class="diff" data-testid="forandring">{{ talforandring(investering(f, o)!.forandring, 'mnkr') }}</span>
+                      <span v-if="investering(f, o)!.projekt.antal" class="diff">{{ investering(f, o)!.projekt.antal === 1 ? '1 projekt' : `${investering(f, o)!.projekt.antal} projekt` }}</span>
+                    </template>
+                    <span v-else-if="investering(f, o)" class="saknas">Oförändrad</span>
+                    <span v-else class="saknas">Anges inte</span>
+                  </template>
+                  <span v-else class="saknas">Inte avlästa</span>
+                </td>
+              </tr>
+              <tr data-rad="investeringar" class="summa">
+                <th scope="row">Investeringar totalt</th>
+                <td v-if="plan" class="num plan">{{ tal(planinvesteringar, 'mnkr') }}</td>
+                <td v-for="f in j.forslag" :key="f.id" class="num" data-testid="investeringar-totalt">
+                  <template v-if="f.berakning?.investeringar.avlast">
+                    {{ tal(f.berakning.investeringar.mnkr, 'mnkr') }}
+                    <span v-if="f.berakning.investeringar.forandring !== null" class="diff">{{ talforandring(f.berakning.investeringar.forandring, 'mnkr') }}</span>
+                  </template>
+                  <span v-else class="saknas">Investeringarna är inte avlästa</span>
+                </td>
+              </tr>
               <tr v-if="harBehandling" data-rad="behandling" class="summa">
                 <th scope="row">Behandling</th>
                 <td v-if="plan" class="plan" />
@@ -401,7 +460,8 @@ const TABELLER: { nyckel: Plantabell; rubrik: string }[] = [
           Ramarna är nämndernas nettokostnad eller tilldelade skattemedel, som förslaget redovisar dem. En nämnd som
           förslaget inte tar upp räknas som oförändrad. Resultatet i mnkr är procenten av förslagets skatteintäkter och
           generella bidrag. Öppna en nämnd för att se förslagens åtgärder och satsningar, återgivna nära originalets
-          text med sidan där de står.
+          text med sidan där de står. Investeringarna är de som förslaget anger, mot planförutsättningarnas
+          investeringsbudget. Deras effekter på resultat, avskrivningar, räntor och upplåning räknas inte fram.
         </p>
       </section>
 
@@ -505,7 +565,8 @@ const TABELLER: { nyckel: Plantabell; rubrik: string }[] = [
         </p>
         <p class="forklaring">
           Kommunens gemensamma utgångspunkt för budgetåret, före politiska prioriteringar. Den gäller alla förslag.
-          Ett partis egna ändringar av investeringar, balans eller kassaflöde står som anmärkning till förslaget.
+          Förslagens investeringar per nämnd står i jämförelsen ovan. Ett partis egna ändringar av upplåning, balans
+          eller kassaflöde står som anmärkning till förslaget.
         </p>
         <div class="plantabeller">
           <table v-for="t in TABELLER" :key="t.nyckel" class="tabell plantabell" :data-tabell="t.nyckel">
@@ -801,6 +862,13 @@ const TABELLER: { nyckel: Plantabell; rubrik: string }[] = [
 }
 .plan {
   color: var(--ink-secondary);
+}
+.avsnitt th {
+  border-top: 1px solid var(--line-strong);
+  color: var(--ink-secondary);
+}
+.investeringsnamnd {
+  font-weight: 400 !important;
 }
 .summa th,
 .summa td {

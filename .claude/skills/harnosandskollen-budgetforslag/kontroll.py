@@ -7,8 +7,10 @@ inläsningen stoppar också kontrollen. Skriver per budgetår:
 
 - kontrollsummorna i planförutsättningarna,
 - per förslag: skattesats, budgeterat och beräknat resultat med skillnaden, ram och förändring per nämnd,
-  åtgärdernas täckning (en nämnd vars åtgärder inte är avlästa avviker), och vilken version av
-  planförutsättningarna förslaget räknat från.
+  åtgärdernas täckning (en nämnd vars åtgärder inte är avlästa avviker), investeringarna per nämnd mot
+  planförutsättningens investeringsbudget (#266: projekten mot förändringen per nämnd och förslagets angivna
+  totalsumma mot summan per nämnd, mer än 0,5 mnkr avviker, och investeringar som inte är avlästa avviker), och
+  vilken version av planförutsättningarna förslaget räknat från.
 
 Rader som behöver en anmärkning eller en rättelse märks AVVIKER.
 """
@@ -76,6 +78,31 @@ def resultatet(ra: dict, ar: int, nt: dict, ore: int) -> list[str]:
             f"{_flagga(abs(procent - r['procent']) > PROCENT_PE)}")]
 
 
+def investeringarna(inv: dict) -> list[str]:
+    """Investeringarna per nämnd (#266): summan av projekten mot förändringen per nämnd, och förslagets angivna
+    totalsumma mot summan per nämnd. Investeringar som inte är avlästa avviker."""
+    if not inv["avlast"]:
+        return [f"  investeringarna är inte avlästa{_flagga(True)}"]
+    ut = [f"  investeringar: {_tal(inv['mnkr'])} mnkr, plan {_tal(inv['plan'])}, förändring {_tal(inv['forandring'])}"]
+    for n in inv["namnder"]:
+        if not n["anges"]:
+            continue
+        p = n["projekt"]
+        projekt = (f"{p['antal']} projekt " + (f"för {_tal(p['mnkr'])}" if p["mnkr"] is not None else "utan belopp")
+                   if p["antal"] else "inga projekt")
+        avviker = (p["mnkr"] is not None and n["forandring"] is not None
+                   and abs(p["mnkr"] - n["forandring"]) > VERSION_MNKR + 0.001)
+        ut.append(f"    {n['organ']}: {_tal(n['mnkr'])}, plan {_tal(n['plan'])}, förändring {_tal(n['forandring'])}, "
+                  f"{projekt}{_flagga(avviker)}")
+    oforandrade = [n["organ"] for n in inv["namnder"] if not n["anges"]]
+    if oforandrade:
+        ut.append(f"    oförändrade: {', '.join(oforandrade)}")
+    if inv["angivet"] is not None:
+        ut.append(f"    angiven totalsumma {_tal(inv['angivet']['mnkr'])} mot summan per nämnd {_tal(inv['mnkr'])}"
+                  f"{_flagga(abs(inv['avvikelse']) > VERSION_MNKR + 0.001)}")
+    return ut
+
+
 def forslaget(f: bf.Forslag, ra: dict, nt: dict | None) -> None:
     b = bf.berakning(f.uppgifter, nt)
     print(f"\n-- {f.filnamn}: {'+'.join(f.partier)}, {f.titel}{' (antagen)' if f.antagen else ''}")
@@ -110,6 +137,9 @@ def forslaget(f: bf.Forslag, ra: dict, nt: dict | None) -> None:
         tas_inte_upp = [o for o in nt["ramar"] if o not in {r["organ"] for r in b["ramar"]}]
         if tas_inte_upp:
             print(f"    tas inte upp (räknas som oförändrade): {', '.join(tas_inte_upp)}")
+    for rad in investeringarna(b["investeringar"]):
+        print(rad)
+    if nt is not None:
         rader = version(ra, f.budgetar, nt) + resultatet(ra, f.budgetar, nt, skatt["ore"] or 0)
         if rader:
             print("  version av planförutsättningarna:")

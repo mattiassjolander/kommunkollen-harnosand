@@ -28,6 +28,7 @@ import BudgetforslagView from './views/politik/BudgetforslagView.vue'
 import TidigareBudgetView from './views/politik/TidigareBudgetView.vue'
 import BudgetforslagetView from './views/politik/BudgetforslagetView.vue'
 import BudgetutkastView from './views/politik/BudgetutkastView.vue'
+import TvaBudgetforslagView from './views/politik/TvaBudgetforslagView.vue'
 import BehandlingView from './views/politik/BehandlingView.vue'
 import KopplingarView from './views/politik/KopplingarView.vue'
 import NamnvarianterView from './views/politik/NamnvarianterView.vue'
@@ -101,6 +102,9 @@ const router = createRouter({
       component: TidigareBudgetView,
       meta: { titel: 'Förra versionen' },
     },
+    // Två förslag för budgetåret med delbar adress, t.ex. ?a=C&b=SD (#266). Före förslagets egen sida, som annars tar
+    // `jamfor` som nyckel.
+    { path: '/politik/budget/:ar(\\d{4})/jamfor', component: TvaBudgetforslagView, meta: { titel: 'Jämför två budgetförslag' } },
     // Nyckeln har undermappen som prefix för en ytterligare budgetbehandling, t.ex. november/M+S (#247).
     { path: '/politik/budget/:ar(\\d{4})/:nyckel(.*)', component: BudgetforslagetView, meta: { titel: 'Budgetförslag' } },
     { path: '/redaktion/budgetutkast', component: BudgetutkastView, meta: { titel: 'Budgetutkast' } },

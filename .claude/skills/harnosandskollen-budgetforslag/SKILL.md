@@ -12,7 +12,7 @@ Skillen har två grenar som slutar likadant:
 
 Båda kontrolleras med `kontroll.py`, läses in lokalt och, efter användarens ja, på servern. Det som läses in blir **utkast**. En utgivare som inte läst in uppgifterna granskar och publicerar dem (utkast → granskad → publicerad, ADR-0002). Claude läser in och lämnar granskningen och publiceringen till utgivaren.
 
-Filformatet (fälten i `budget.json`, kolumnerna i Excelfilen, åtgärder, summering och behandling) står i `docs/budgetforslag.md`. Läs den innan du skriver något. Begreppen är de i `GLOSSARY.md`, avsnitt Budget.
+Filformatet (fälten i `budget.json`, kolumnerna i Excelfilen, åtgärder, investeringar, summering och behandling) står i `docs/budgetforslag.md`. Läs den innan du skriver något. Begreppen är de i `GLOSSARY.md`, avsnitt Budget.
 
 ## 1. Lägg filerna på plats
 
@@ -39,6 +39,7 @@ Skriv det som står i dokumentet, i den form det står:
 | Skattesats | Som förslaget anger den: `ore`, `forandring` i procentenheter eller `procent`. Utelämnas om förslaget inte nämner den. |
 | Budgeterat resultat | `procent` och, om förslaget anger det, `mnkr`. Procenten lagras och beloppet kontrolleras mot den. |
 | Åtgärder | `atgarder` för varje nämnd som förslaget tar upp, också en oförändrad: besparingar med negativt och satsningar med positivt belopp, utan belopp när förslaget inte anger något. Anger förslaget inga åtgärder för nämnden, skriv `"atgarder": []`. Utan fältet visas "Åtgärderna är inte avlästa". |
+| Investeringar | `investeringar` med `namnder`: per nämnd `mnkr` eller `forandring` mot planförutsättningens investeringsbudget, och `sida`, som ramarna. Under nämnden `projekt` med förslagets investeringsprojekt: `text` nära originalet, `mnkr` (negativt för en minskning) och `sida`, som åtgärderna. Anger förslaget en totalsumma för investeringarna, skriv `totalt` med `mnkr` och `sida`. Ändrar förslaget inte investeringarna, skriv `"investeringar": {"namnder": []}`. Utan fältet visas "Investeringarna är inte avlästa". Effekter på resultat, upplåning eller kassaflöde räknas aldrig fram: anger förslaget dem själv blir de en anmärkning. |
 | Summering, behandling | Enligt `docs/budgetforslag.md`. Texten ligger nära originalet och värderar inte. |
 
 Bara budgetåret läses. Planåren tas inte med. Ett värde som inte står i dokumentet utelämnas och nämns i rapporten till användaren. Det räknas aldrig fram eller uppskattas. Är en siffra svårläst, till exempel på en inskannad sida, fråga användaren.
@@ -49,7 +50,7 @@ I planförutsättningarna har varje rad sin källa i kolumn D, i samma form ("L 
 
 För varje förslag finns nu en post i `budget.json` och en **källförteckning** i rapporten: varje värde med sin källa. Nya poster skrivs i formatet ovan. Befintliga poster i det tidigare formatet med planår (`"ar": 2027`) läses som de är.
 
-Klart när varje siffra i ramtabellen, skattesatsen och resultatet för budgetåret har en post med källa, eller står i rapporten som saknad, och varje ram har `atgarder`.
+Klart när varje siffra i ramtabellen, skattesatsen, resultatet och investeringarna för budgetåret har en post med källa, eller står i rapporten som saknad, varje ram har `atgarder` och förslaget har `investeringar`.
 
 ## 3. Kontrollera
 
@@ -67,6 +68,7 @@ Skriptet läser mappen som inläsningen gör, utan databas. Stoppar inläsningen
 4. **Resultatet i procent mot mnkr**, när förslaget anger båda: mer än 0,1 procentenheter avviker.
 5. **Organ utanför planförutsättningarna**: ett organ som inte finns där är oftast ett felstavat namn.
 6. **Åtgärderna**: en ram utan `atgarder` avviker. Summan av åtgärderna står mot förändringen. En stor skillnad betyder ofta ett tecken som blivit fel eller en åtgärd som hör till en annan nämnd.
+7. **Investeringarna** (#266): förslagets investeringar per nämnd mot planförutsättningens investeringsbudget. Investeringar som inte är avlästa avviker. Summan av projekten står mot förändringen per nämnd, och förslagets angivna totalsumma mot summan per nämnd. Mer än 0,5 mnkr avviker. En okänd nämnd, ett okänt fält eller en saknad sida i en PDF stoppar inläsningen med fil och fel.
 
 Kör om efter varje rättelse.
 
@@ -79,7 +81,7 @@ Ett läsfel rättas i filen. En avvikelse i själva förslaget blir en anmärkni
 - **Budgetförslag**: fältet `anmarkning` i förslagets post.
 - **Planförutsättningar**: en rad under rubriken "Avvikelser och anmärkningar" längst ner i fliken. Raden läses inte in.
 
-En anmärkning säger vad förslaget anger och vad beräkningen ger, med belopp och sida, och värderar inte förslaget eftersom plattformen behandlar alla partier lika. Ett förslag som ändrar investeringar, balans eller kassaflöde får också en anmärkning (#58, beslut 5). Förebilden är L 2027 i `data/budgetforslag/2027/budget.json`: "Resultatbudgeten räknar med 30 mnkr i lägre kostnader som läggs på resultatet (50 till 80 mnkr), men ramarna per nämnd minskar bara 10 mnkr netto […] så cirka 20 mnkr av resultatet saknar finansiering (sidan 8)."
+En anmärkning säger vad förslaget anger och vad beräkningen ger, med belopp och sida, och värderar inte förslaget eftersom plattformen behandlar alla partier lika. Investeringarna läses av i `investeringar` (#266). Ett förslag som anger en ändrad upplåning, balans eller ett ändrat kassaflöde får en anmärkning (#58, beslut 5). Förebilden är L 2027 i `data/budgetforslag/2027/budget.json`: "Resultatbudgeten räknar med 30 mnkr i lägre kostnader som läggs på resultatet (50 till 80 mnkr), men ramarna per nämnd minskar bara 10 mnkr netto […] så cirka 20 mnkr av resultatet saknar finansiering (sidan 8)."
 
 ## 5. Läs in lokalt
 

@@ -21,6 +21,9 @@ NT_2027 = {
     "skattesats": 23.34, "skatteintakter": 1483.0, "bidrag": 734.0, "resultat": 50.0,
     "ramar": {"Kommunstyrelsen": 187.0, "Kommungemensam verksamhet": 147.0, "Kommunfullmäktige": 14.0,
               "Samhällsnämnden": 240.0, "Skolnämnden": 663.0, "Socialnämnden": 893.0},
+    # Investeringsbudgeten per nämnd (#266). Raden Totalt är en summa, inte en nämnd.
+    "investeringar": {"Kommunstyrelsen": 25.0, "Kommungemensam verksamhet": 0.0, "Kommunfullmäktige": 0.0,
+                      "Samhällsnämnden": 112.0, "Skolnämnden": 5.0, "Socialnämnden": 5.0},
 }
 
 

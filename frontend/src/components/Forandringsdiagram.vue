@@ -21,7 +21,11 @@ export interface Forandringsrad {
   kalla: string
 }
 
-const props = defineProps<{ rader: Forandringsrad[]; streck: boolean; period: string }>()
+// `etikett` ersätter diagrammets namn och `belopp` ordet för beloppet i tipset, t.ex. för investeringarna (#266).
+const props = withDefaults(defineProps<{ rader: Forandringsrad[]; streck: boolean; period: string; etikett?: string; belopp?: string }>(), {
+  etikett: 'Förändring mot planförutsättningarna per nämnd',
+  belopp: 'Ram',
+})
 
 const doman = computed(() => {
   const alla = props.rader.flatMap((r) => [r.forandring ?? 0, props.streck ? (r.antagen ?? 0) : 0])
@@ -36,7 +40,7 @@ const aktiv = ref<string | null>(null)
 
 <template>
   <div class="forandring">
-    <div class="rader" role="list" :aria-label="`Förändring mot planförutsättningarna per nämnd ${period}, mnkr`" @mouseleave="aktiv = null">
+    <div class="rader" role="list" :aria-label="`${etikett} ${period}, mnkr`" @mouseleave="aktiv = null">
       <div
         v-for="r in rader"
         :key="r.organ"
@@ -74,7 +78,7 @@ const aktiv = ref<string | null>(null)
           <strong>{{ r.organ }} {{ period }}</strong>
           <template v-if="r.forandring !== null">
             <span class="tal">{{ talforandring(r.forandring, 'mnkr') }} mot planförutsättningarna</span>
-            <span class="tal tipsdetalj">Ram {{ tal(r.ram, 'mnkr') }}, planförutsättningar {{ tal(r.plan, 'mnkr') }}</span>
+            <span class="tal tipsdetalj">{{ belopp }} {{ tal(r.ram, 'mnkr') }}, planförutsättningar {{ tal(r.plan, 'mnkr') }}</span>
           </template>
           <span v-else>{{ r.saknas ?? 'Förslaget anger inte nämnden' }}</span>
           <span v-if="streck && r.antagen !== null" class="tal tipsdetalj">Antagen budget {{ talforandring(r.antagen, 'mnkr') }}</span>
@@ -83,8 +87,8 @@ const aktiv = ref<string | null>(null)
       </div>
     </div>
     <p class="forklaring">
-      <span class="post"><span class="prov stapelprov hogre" aria-hidden="true" /> högre ram än planförutsättningarna</span>
-      <span class="post"><span class="prov stapelprov lagre" aria-hidden="true" /> lägre ram än planförutsättningarna</span>
+      <span class="post"><span class="prov stapelprov hogre" aria-hidden="true" /> högre {{ belopp.toLowerCase() }} än planförutsättningarna</span>
+      <span class="post"><span class="prov stapelprov lagre" aria-hidden="true" /> lägre {{ belopp.toLowerCase() }} än planförutsättningarna</span>
       <span v-if="streck" class="post"><span class="prov streckprov" aria-hidden="true" /> den antagna budgetens förändring</span>
     </p>
   </div>

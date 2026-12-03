@@ -191,7 +191,8 @@ def las_in(conn: psycopg.Connection, lista_: list[Planforutsattning], redaktor: 
 
 
 def nyckeltal(u: dict) -> dict:
-    """Det budgetförslagen räknas mot: skattesats, skatteintäkter, bidrag, resultat och ram per organ."""
+    """Det budgetförslagen räknas mot: skattesats, skatteintäkter, bidrag, resultat, ram och investeringsbudget per
+    organ."""
     res = {p["post"]: p["mnkr"] for p in u["tabeller"]["resultatbudget"]}
     return {
         "skattesats": u["skattesats"]["procent"],
@@ -199,6 +200,8 @@ def nyckeltal(u: dict) -> dict:
         "bidrag": res[BIDRAG],
         "resultat": res[RESULTAT],
         "ramar": {p["post"]: p["mnkr"] for p in u["tabeller"]["namnder"] if p["post"] != TOTALT},
+        # Investeringsbudgeten per nämnd (#266), som förslagens investeringar räknas mot.
+        "investeringar": {p["post"]: p["mnkr"] for p in u["tabeller"].get("investeringar", []) if p["post"] != TOTALT},
     }
 
 

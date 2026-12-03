@@ -132,17 +132,15 @@ def _valfria(post: dict, falt: str, namn: tuple[str, ...]) -> dict:
     return ut
 
 
-def atgarder(v: Any, falt: str, sidor: bool) -> list[dict]:
-    """Åtgärderna för en ram (#57): [{text, mnkr?, sida}]. Texten är ett citat eller en kort sammanfattning
-    av det som står i förslaget, beloppet är ramens förändring i mnkr om förslaget anger det, och sidan
-    krävs för en PDF men anges inte för ett Word-dokument."""
+def _textposter(v: Any, falt: str, sidor: bool, vad: str, lista: str) -> list[dict]:
+    """Åtgärder eller investeringsprojekt: [{text, mnkr?, sida}]. Ogiltig vid fel."""
     if v is None:
         return []
     if not isinstance(v, list):
-        raise Ogiltig(f"{falt}: atgarder ska vara en lista")
+        raise Ogiltig(f"{falt}: {lista} ska vara en lista")
     ut = []
     for i, a in enumerate(v):
-        f = f"{falt}, åtgärd {i + 1}"
+        f = f"{falt}, {vad} {i + 1}"
         if not isinstance(a, dict):
             raise Ogiltig(f"{f} ska vara ett objekt med text, mnkr och sida")
         okanda = set(a) - {"text", "mnkr", "sida"}
@@ -151,10 +149,77 @@ def atgarder(v: Any, falt: str, sidor: bool) -> list[dict]:
         text = a.get("text")
         if not isinstance(text, str) or not text.strip():
             raise Ogiltig(f"{f}: text saknas")
-        atgard: dict = {"text": " ".join(text.split())}
+        post: dict = {"text": " ".join(text.split())}
         if a.get("mnkr") is not None:
-            atgard["mnkr"] = round(_tal(a["mnkr"], f"{f} (mnkr)"), 3)
-        ut.append(atgard | _sida(a.get("sida"), f, sidor))
+            post["mnkr"] = round(_tal(a["mnkr"], f"{f} (mnkr)"), 3)
+        ut.append(post | _sida(a.get("sida"), f, sidor))
+    return ut
+
+
+def atgarder(v: Any, falt: str, sidor: bool) -> list[dict]:
+    """Åtgärderna för en ram (#57): [{text, mnkr?, sida}]. Texten är ett citat eller en kort sammanfattning
+    av det som står i förslaget, beloppet är ramens förändring i mnkr om förslaget anger det, och sidan
+    krävs för en PDF men anges inte för ett Word-dokument."""
+    return _textposter(v, falt, sidor, "åtgärd", "atgarder")
+
+
+def investeringar(v: Any, budgetar: int, sidor: bool, nt: dict | None) -> dict:
+    """Förslagets investeringsbudget (#266): {namnder: [{organ, mnkr | forandring, sida, projekt?}], totalt?}.
+
+    Nämnderna heter som i planförutsättningarna. En förändring räknas om till mnkr mot planförutsättningens
+    investeringsbudget för nämnden. `projekt` är förslagets investeringsprojekt för nämnden, som åtgärderna: text,
+    mnkr (negativt för en minskning) och sida. `totalt` är förslagets egen totalsumma, {mnkr, sida}, som
+    kontrolleras mot summan per nämnd.
+
+    Att fältet finns betyder att redaktören har läst av investeringarna. En tom lista betyder att förslaget inte
+    ändrar planförutsättningens investeringar, och utan fältet är investeringarna inte avlästa. Ogiltig vid fel."""
+    if not isinstance(v, dict):
+        raise Ogiltig("investeringar ska vara ett objekt: {namnder: [...], totalt: {mnkr, sida}}")
+    okanda = set(v) - {"namnder", "totalt"}
+    if okanda:
+        raise Ogiltig(f"investeringar: okända fält: {', '.join(sorted(okanda))}")
+    namnder_in = v.get("namnder") or []
+    if not isinstance(namnder_in, list):
+        raise Ogiltig("investeringar: namnder ska vara en lista")
+    plan = (nt or {}).get("investeringar", {})
+    kanda = set((nt or {}).get("ramar", {})) | set(plan)
+    namnder = []
+    for i, n in enumerate(namnder_in):
+        f = f"investering {i + 1}"
+        if not isinstance(n, dict):
+            raise Ogiltig(f"{f} ska vara ett objekt med organ, mnkr eller forandring, sida och projekt")
+        okanda = set(n) - {"organ", "mnkr", "forandring", "sida", "projekt"}
+        if okanda:
+            raise Ogiltig(f"{f}: okända fält: {', '.join(sorted(okanda))}")
+        organ = n.get("organ")
+        if not isinstance(organ, str) or not organ.strip():
+            raise Ogiltig(f"{f}: organ saknas")
+        organ = organ.strip()
+        if nt is not None and organ not in kanda:
+            raise Ogiltig(f"{f}: okänd nämnd {organ}, nämnderna heter som i planförutsättningarna för {budgetar}")
+        varden = _valfria(n, f, ("mnkr", "forandring"))
+        if "mnkr" in varden:
+            mnkr = varden["mnkr"]
+        elif nt is None:
+            raise Ogiltig(f"{f} ({organ}): ange mnkr, förändringen räknas bara om när planförutsättningarna för "
+                          f"{budgetar} finns")
+        elif organ not in plan:
+            raise Ogiltig(f"{f}: {organ} har ingen investeringsbudget i planförutsättningarna för {budgetar}, ange mnkr")
+        else:
+            mnkr = plan[organ] + varden["forandring"]
+        post = {"organ": organ, "mnkr": round(mnkr, 3)} | _sida(n.get("sida"), f, sidor)
+        if n.get("projekt") is not None:
+            post["projekt"] = _textposter(n["projekt"], f"{f} ({organ})", sidor, "projekt", "projekt")
+        namnder.append(post)
+    if len({n["organ"] for n in namnder}) != len(namnder):
+        raise Ogiltig("investeringar: samma nämnd står flera gånger")
+    ut: dict = {"namnder": namnder}
+    t = v.get("totalt")
+    if t is not None:
+        if not isinstance(t, dict) or set(t) - {"mnkr", "sida"} or t.get("mnkr") is None:
+            raise Ogiltig("investeringar: totalt ska vara {mnkr, sida}")
+        ut["totalt"] = {"mnkr": round(_tal(t["mnkr"], "investeringar totalt (mnkr)"), 3)} | _sida(
+            t.get("sida"), "investeringar totalt", sidor)
     return ut
 
 
@@ -269,12 +334,14 @@ def uppgifter(data: Any, budgetar: int, sidor: bool = True, nt: dict | None = No
     - `resultat`: {procent} av skatteintäkter och generella bidrag, eller {mnkr}. Lagras som procent.
     - `behandling`: {organ, datum, paragraf} där förslaget ställdes (`behandling`).
     - `summering`: ett svar per fråga i `MALL` (`summering`). Den märks Analys när den visas.
+    - `investeringar`: investeringsbudgeten per nämnd med investeringsprojekt (`investeringar`, #266). Utan fältet
+      är investeringarna inte avlästa.
 
     Det tidigare formatet med planår (listor med `ar`) och `utgangslage` tas emot: bara budgetåret läses.
     """
     if not isinstance(data, dict):
         raise Ogiltig("Uppgifterna ska vara ett objekt")
-    okanda = set(data) - {"skattesats", "resultat", "ramar", "utgangslage", "behandling", "summering"}
+    okanda = set(data) - {"skattesats", "resultat", "ramar", "utgangslage", "behandling", "summering", "investeringar"}
     if okanda:
         raise Ogiltig(f"Okända fält: {', '.join(sorted(okanda))}")
 
@@ -351,6 +418,8 @@ def uppgifter(data: Any, budgetar: int, sidor: bool = True, nt: dict | None = No
         ut["behandling"] = behandling(data["behandling"])
     if data.get("summering") is not None:
         ut["summering"] = summering(data["summering"], sidor)
+    if data.get("investeringar") is not None:
+        ut["investeringar"] = investeringar(data["investeringar"], budgetar, sidor, nt)
     return ut
 
 
@@ -378,7 +447,8 @@ def berakning(u: dict, nt: dict | None) -> dict:
                 "ramar": [{"organ": r["organ"], "mnkr": r["mnkr"], "plan": None, "forandring": None,
                            "atgarder": tackning(r, None)} for r in u["ramar"]],
                 "forandring": None, "resultat": {"procent": res["procent"], "mnkr": None} if res else None,
-                "plan_resultat": None, "beraknat": None, "differens": None}
+                "plan_resultat": None, "beraknat": None, "differens": None,
+                "investeringar": investeringsberakning(u, None)}
     ore = ore or 0
     ramar = []
     for r in u["ramar"]:
@@ -400,7 +470,39 @@ def berakning(u: dict, nt: dict | None) -> dict:
         "plan_resultat": nt["resultat"],
         "beraknat": round(beraknat, 1),
         "differens": round(mnkr - beraknat, 1) if mnkr is not None else None,
+        "investeringar": investeringsberakning(u, nt),
     }
+
+
+def investeringsberakning(u: dict, nt: dict | None) -> dict:
+    """Förslagets investeringar per nämnd och totalt mot planförutsättningens investeringsbudget (#266).
+
+    Bara det förslaget anger räknas: belopp och förändring. Effekter på resultat, avskrivningar, räntor, upplåning
+    eller kassaflöde räknas inte fram. `avlast` är falskt när redaktören inte har läst av investeringarna, och då
+    anges inga belopp. En avläst nämnd som förslaget inte tar upp är oförändrad (`anges` falskt). `projekt` är
+    antalet investeringsprojekt och summan av deras belopp, mot förändringen. `angivet` är förslagets egen
+    totalsumma och `avvikelse` den minus summan per nämnd."""
+    plan = nt.get("investeringar", {}) if nt else {}
+    plan_totalt = round(sum(plan.values()), 3) if plan else None
+    inv = u.get("investeringar")
+    if inv is None:
+        return {"avlast": False, "namnder": [], "mnkr": None, "plan": plan_totalt, "forandring": None,
+                "angivet": None, "avvikelse": None}
+    angivna = {n["organ"]: n for n in inv["namnder"]}
+    namnder = []
+    for organ in dict.fromkeys([*plan, *angivna]):
+        n, p = angivna.get(organ), plan.get(organ)
+        mnkr = n["mnkr"] if n else p
+        proj = (n or {}).get("projekt") or []
+        belopp = [x["mnkr"] for x in proj if "mnkr" in x]
+        namnder.append({"organ": organ, "mnkr": mnkr, "plan": p, "anges": n is not None,
+                        "forandring": round(mnkr - p, 3) if p is not None else None,
+                        "projekt": {"antal": len(proj), "mnkr": round(sum(belopp), 3) if belopp else None}})
+    summa = round(sum(n["mnkr"] for n in namnder), 3)
+    angivet = inv.get("totalt")
+    return {"avlast": True, "namnder": namnder, "mnkr": summa, "plan": plan_totalt,
+            "forandring": round(summa - plan_totalt, 3) if plan_totalt is not None else None,
+            "angivet": angivet, "avvikelse": round(angivet["mnkr"] - summa, 3) if angivet else None}
 
 
 def _partier(v: Any) -> list[str]:
@@ -493,7 +595,7 @@ def _las_katalog(katalog: Path, budgetar: int, bb: str, nt: dict | None) -> list
                                        f"Uppgifter saknas i {BESKRIVNING}.", bb))
                 continue
             okanda = set(post) - {"partier", "titel", "typ", "antagen", "anmarkning", "skattesats", "resultat",
-                                  "ramar", "utgangslage", "behandling", "summering"}
+                                  "ramar", "utgangslage", "behandling", "summering", "investeringar"}
             if okanda:
                 raise Ogiltig(f"Okända fält: {', '.join(sorted(okanda))}")
             partier = post.get("partier") or m["partier"].split("+")
@@ -504,7 +606,8 @@ def _las_katalog(katalog: Path, budgetar: int, bb: str, nt: dict | None) -> list
                 budgetar, nyckel, fil.name, fil.read_bytes(), _partier(partier),
                 str(post.get("titel") or f"Budgetförslag {budgetar}"), typ, bool(post.get("antagen", False)),
                 uppgifter({"behandling": gemensam} | {k: post[k] for k in ("skattesats", "resultat", "ramar",
-                                                                          "behandling", "summering") if k in post},
+                                                                          "behandling", "summering", "investeringar")
+                                                          if k in post},
                           budgetar, sidor, nt),
                 str(post.get("anmarkning") or ""), bb,
             ))
@@ -1050,6 +1153,96 @@ def jamforelse(conn: psycopg.Connection, ar: int, budgetbehandling: str | None =
             "arvda_planforutsattningar": bool(bb) and plan_fran == "",
             "andringar": andringar, "mall": [{"id": f, "fraga": fraga} for f, fraga in MALL],
             "forslag": forslag, "skr": skr, "aterkallat": aterkallat}
+
+
+def _ramvarden(f: dict, plan: dict | None) -> dict[str, float]:
+    """Ramen per nämnd: förslagets, och planförutsättningens för en nämnd som förslaget inte tar upp (oförändrad)."""
+    ut = {p["post"]: p["mnkr"] for p in (plan or {}).get("tabeller", {}).get("namnder", []) if p["post"] != pf.TOTALT}
+    return ut | {r["organ"]: r["mnkr"] for r in f["uppgifter"]["ramar"]}
+
+
+def _minus(b: float | None, a: float | None, decimaler: int = 3) -> float | None:
+    return round(b - a, decimaler) if a is not None and b is not None else None
+
+
+def skillnad(a: dict, b: dict, plan_a: dict | None, plan_b: dict | None) -> dict:
+    """B − A för två förslag (#266): ram och investeringar per nämnd och totalt, skattesatsen i öre och resultatet i
+    mnkr och procentenheter. Ett värde som saknas i något av förslagen har ingen skillnad. Investeringar som inte är
+    avlästa har ingen skillnad."""
+    ra, rb = _ramvarden(a, plan_a), _ramvarden(b, plan_b)
+    ia, ib = (a["berakning"] or {}).get("investeringar") or {}, (b["berakning"] or {}).get("investeringar") or {}
+    inv_a = {n["organ"]: n["mnkr"] for n in ia.get("namnder", [])} if ia.get("avlast") else {}
+    inv_b = {n["organ"]: n["mnkr"] for n in ib.get("namnder", [])} if ib.get("avlast") else {}
+    ska = ((a["berakning"] or {}).get("skattesats") or {}).get("procent")
+    skb = ((b["berakning"] or {}).get("skattesats") or {}).get("procent")
+    resa, resb = (a["berakning"] or {}).get("resultat") or {}, (b["berakning"] or {}).get("resultat") or {}
+    return {
+        "ramar": {o: _minus(rb.get(o), ra.get(o)) for o in dict.fromkeys([*ra, *rb])},
+        "ramar_totalt": _minus(sum(rb.values()), sum(ra.values())) if ra and rb else None,
+        "investeringar": {o: _minus(inv_b.get(o), inv_a.get(o)) for o in dict.fromkeys([*inv_a, *inv_b])},
+        "investeringar_totalt": _minus(ib.get("mnkr"), ia.get("mnkr")) if ia.get("avlast") and ib.get("avlast") else None,
+        "skattesats_ore": round((skb - ska) * 100) if ska is not None and skb is not None else None,
+        "resultat": _minus(resb.get("mnkr"), resa.get("mnkr"), 1),
+        "resultat_procent": _minus(resb.get("procent"), resa.get("procent"), 2),
+    }
+
+
+def jamfor(conn: psycopg.Connection, ar: int, a: str | None, b: str | None) -> dict:
+    """Två publicerade förslag för samma budgetår, A och B, för en jämförelse med delbar adress (#266).
+
+    Förslagen kan komma från olika budgetbehandlingar (nycklar som `november/M+S`). Varje förslag räknas mot sin egen
+    budgetbehandlings publicerade planförutsättningar, och `olika_planforutsattningar` är sant när de skiljer sig.
+    `alternativ` är budgetårets publicerade förslag att välja mellan. En nyckel som inte är ett publicerat förslag
+    står i `saknas`. Skillnaden B − A räknas när båda finns. LookupError om budgetåret saknar publicerade förslag."""
+    bbs = budgetbehandlingar(conn, ar)
+    namn = {x["budgetbehandling"]: x["namn"] for x in bbs}
+    ordning = {x["budgetbehandling"]: i for i, x in enumerate(bbs)}
+    rader = conn.execute(
+        f"SELECT {_KOLUMNER} FROM budgetforslag WHERE status = 'publicerad' AND budgetar = %s "
+        "ORDER BY antagen DESC, typ, nyckel", (ar,),
+    ).fetchall()
+    if not rader:
+        raise LookupError(f"Det finns inga publicerade budgetförslag för {ar}")
+    rader.sort(key=lambda r: ordning.get(r["budgetbehandling"], len(ordning)))
+    alternativ = [{k: r[k] for k in ("nyckel", "partier", "titel", "typ", "antagen", "budgetbehandling")}
+                  | {"namn": namn.get(r["budgetbehandling"])} for r in rader]
+    planer: dict[str, tuple[dict | None, str]] = {}
+    saknas = []
+
+    def forslaget(nyckel: str | None) -> tuple[dict | None, dict | None]:
+        if not nyckel:
+            return None, None
+        r = next((x for x in rader if x["nyckel"] == nyckel), None)
+        if r is None:
+            saknas.append(nyckel)
+            return None, None
+        bb = r["budgetbehandling"]
+        if bb not in planer:
+            planer[bb] = _planforutsattningar(conn, ar, bb)
+        plan, fran = planer[bb]
+        f = _ut(conn, r, {(ar, bb): pf.nyckeltal(plan)} if plan else {})
+        return f | {"namn": namn.get(bb), "planforutsattningar_fran": fran}, plan
+
+    fa, plan_a = forslaget(a)
+    fb, plan_b = forslaget(b)
+    olika = bool(fa and fb) and (plan_a or {}).get("id") != (plan_b or {}).get("id")
+
+    def namnder(*tabeller: list[dict]) -> list[str]:
+        return list(dict.fromkeys(p["post"] for t in tabeller for p in t if p["post"] != pf.TOTALT))
+
+    def plantabell(plan: dict | None, tabell: str) -> list[dict]:
+        return (plan or {}).get("tabeller", {}).get(tabell, [])
+
+    valda = [f for f in (fa, fb) if f]
+    organ = list(dict.fromkeys([*namnder(plantabell(plan_a, "namnder"), plantabell(plan_b, "namnder")),
+                                *(r["organ"] for f in valda for r in f["uppgifter"]["ramar"])]))
+    investeringsorgan = list(dict.fromkeys([
+        *namnder(plantabell(plan_a, "investeringar"), plantabell(plan_b, "investeringar")),
+        *(n["organ"] for f in valda for n in ((f["berakning"] or {}).get("investeringar") or {}).get("namnder", []))]))
+    return {"budgetar": ar, "budgetbehandlingar": bbs, "alternativ": alternativ, "saknas": saknas,
+            "a": fa, "b": fb, "planforutsattningar": {"a": plan_a, "b": plan_b}, "olika_planforutsattningar": olika,
+            "organ": organ, "investeringsorgan": investeringsorgan,
+            "skillnad": skillnad(fa, fb, plan_a, plan_b) if fa and fb else None}
 
 
 # Kommandot

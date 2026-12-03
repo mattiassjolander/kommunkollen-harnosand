@@ -11,9 +11,12 @@
 // Sidan läser jämförelsen för budgetåret och väljer förslaget efter nyckeln. Nyckeln för ett förslag i en ytterligare
 // budgetbehandling har undermappen som prefix (`november/M+S`, #247), och jämförelsen läses för den budgetbehandlingen.
 // En tidigare årsplan märks "Tidigare årsplan" med länk till den som ersatte den.
+// I: investeringarna per nämnd mot planförutsättningens investeringsbudget (#266), som tabell och stapeldiagram.
+// Bara det förslaget anger visas. Är investeringarna inte avlästa står det, och inget antas.
+// Varje förslag länkar till jämförelsen med ett annat förslag för samma budgetår ("Jämför med …", #266).
 import { computed, inject, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { EjInloggad, budgetbehandlingAv, hamtaBudget, type Budgetforslag, type Budgetjamforelse } from '../../api'
+import { EjInloggad, budgetbehandlingAv, hamtaBudget, jamforLank, type Budgetforslag, type Budgetjamforelse } from '../../api'
 import { laddaNer } from '../../analys'
 import { datum, siffra, tal, talforandring } from '../../format'
 import { dokumenttitel } from '../../navigering'
@@ -201,9 +204,35 @@ const atgardsrader = computed<Namndatgarder[]>(() => {
   return rader.sort((p, q) => storlek(q) - storlek(p))
 })
 
+// I: investeringarna per nämnd, från största ökning till största minskning (#266).
+const inv = computed(() => b.value?.investeringar ?? null)
+const invPost = (o: string) => f.value?.uppgifter.investeringar?.namnder.find((n) => n.organ === o) ?? null
+const investeringsrader = computed<Forandringsrad[]>(() => {
+  const x = f.value
+  if (!x || !inv.value?.avlast) return []
+  return inv.value.namnder
+    .map((n) => ({
+      organ: n.organ,
+      forandring: n.forandring,
+      ram: n.mnkr,
+      plan: n.plan,
+      antagen: null,
+      saknas: n.forandring === null ? 'Saknas i planförutsättningarna' : undefined,
+      kalla: n.anges ? `${sidtext(x, invPost(n.organ)?.sida)}. Planförutsättningar ${ar.value}.` : `Planförutsättningar ${ar.value}, oförändrad.`,
+    }))
+    .sort((p, q) => (q.forandring ?? -Infinity) - (p.forandring ?? -Infinity))
+})
+const investeringsnamnd = (o: string) => inv.value?.namnder.find((n) => n.organ === o) ?? null
+
+// Jämförelsen med ett annat förslag för samma budgetår: det här är A och det andra B.
+const jamforMed = computed(() =>
+  (j.value?.forslag ?? []).filter((x) => x.nyckel !== nyckel.value).map((x) => ({ x, till: jamforLank(ar.value, nyckel.value, x.nyckel) })),
+)
+
 // Tabellvy för graferna.
 const vyA = ref<'diagram' | 'tabell'>('diagram')
 const vyB = ref<'diagram' | 'tabell'>('diagram')
+const vyI = ref<'diagram' | 'tabell'>('diagram')
 
 const cell = (v: string | number | null) =>
   v === null ? '' : typeof v === 'number' ? String(v).replace('.', ',') : v.includes(';') ? `"${v}"` : v
@@ -219,6 +248,14 @@ function exporteraB() {
   const rader = ['Steg;Budgetår;Värde mnkr;Typ;Källa']
   for (const s of brosteg.value) rader.push([s.titel, ar.value, s.varde, s.typ, s.kalla].map(cell).join(';'))
   laddaNer(`kommunkollen-budgetforslag-${ar.value}-${nyckel.value.replace('/', '-')}-resultat.csv`, rader.join('\r\n') + '\r\n')
+}
+function exporteraI() {
+  const rader = ['Nämnd;Budgetår;Investeringar mnkr;Planförutsättningar mnkr;Förändring mnkr;Anges i förslaget;Projekt mnkr;Källa']
+  for (const r of investeringsrader.value) {
+    const n = investeringsnamnd(r.organ)
+    rader.push([r.organ, ar.value, r.ram, r.plan, r.forandring, n?.anges ? 'ja' : 'nej', n?.projekt.mnkr ?? null, r.kalla].map(cell).join(';'))
+  }
+  laddaNer(`kommunkollen-budgetforslag-${ar.value}-${nyckel.value.replace('/', '-')}-investeringar.csv`, rader.join('\r\n') + '\r\n')
 }
 </script>
 
@@ -237,6 +274,14 @@ function exporteraB() {
         <span class="prickar"><Partimarkering v-for="p in x.partier" :key="p" :parti="p" /></span>
         {{ x.antagen ? 'Antagen budget' : x.titel }}
       </RouterLink>
+      <details v-if="f && jamforMed.length" class="jamfor" data-testid="jamfor-med">
+        <summary>Jämför med …</summary>
+        <ul>
+          <li v-for="m in jamforMed" :key="m.x.id">
+            <RouterLink :to="m.till" :data-jamfor="m.x.nyckel">{{ m.x.antagen ? 'Antagen budget' : m.x.titel }} ({{ m.x.partier.join('+') }})</RouterLink>
+          </li>
+        </ul>
+      </details>
       <RouterLink :to="allaLank" class="alla" data-testid="alla-budgetforslag">
         Alla budgetförslag {{ ar }}<template v-if="(j.budgetbehandlingar.length ?? 0) > 1 && bbNamn">, {{ bbNamn }}</template>
       </RouterLink>
@@ -428,6 +473,114 @@ function exporteraB() {
         </section>
       </template>
 
+      <section class="kort" aria-labelledby="graf-i-rubrik" data-testid="investeringar">
+        <div class="korthuvud">
+          <h2 id="graf-i-rubrik">Investeringar per nämnd</h2>
+          <div v-if="inv?.avlast && medPlan" class="vaxel" role="group" aria-label="Visa investeringarna som">
+            <button type="button" :aria-pressed="vyI === 'diagram'" @click="vyI = 'diagram'">Diagram</button>
+            <button type="button" :aria-pressed="vyI === 'tabell'" @click="vyI = 'tabell'">Tabell</button>
+          </div>
+        </div>
+        <template v-if="inv?.avlast">
+          <p class="forklaring">
+            Förslagets investeringsbudget för varje nämnd mot planförutsättningarnas, i mnkr, från största ökning till
+            största minskning. En nämnd som förslaget inte tar upp är oförändrad. Bara det förslaget anger visas:
+            effekterna på resultat, avskrivningar, räntor och upplåning räknas inte fram.
+          </p>
+          <dl class="nyckeltal">
+            <div data-nyckeltal="investeringar">
+              <dt>Investeringar totalt</dt>
+              <dd class="stort">{{ tal(inv.mnkr, 'mnkr') }}</dd>
+              <dd v-if="inv.forandring !== null" class="under">{{ talforandring(inv.forandring, 'mnkr') }} mot planförutsättningarna ({{ tal(inv.plan, 'mnkr') }})</dd>
+            </div>
+            <div v-if="inv.angivet" data-nyckeltal="angivet">
+              <dt>Förslagets egen totalsumma</dt>
+              <dd class="stort">
+                <component :is="inv.angivet.sida ? 'a' : 'span'" v-bind="lank(f, inv.angivet.sida)">{{ tal(inv.angivet.mnkr, 'mnkr') }}</component>
+              </dd>
+              <dd v-if="inv.avvikelse" class="under" data-testid="investeringar-avvikelse">{{ talforandring(inv.avvikelse, 'mnkr') }} mot summan per nämnd</dd>
+            </div>
+          </dl>
+          <Forandringsdiagram
+            v-if="medPlan && vyI === 'diagram'"
+            :rader="investeringsrader"
+            :streck="false"
+            :period="String(ar)"
+            etikett="Investeringarnas förändring mot planförutsättningarna per nämnd"
+            belopp="Investeringar"
+          />
+          <table v-else class="tabell" data-testid="tabell-investeringar">
+            <caption class="dold">Investeringar per nämnd {{ ar }}, mnkr</caption>
+            <thead>
+              <tr>
+                <th scope="col">Nämnd</th>
+                <th scope="col" class="num">Investeringar</th>
+                <th scope="col" class="num">Planförutsättningar</th>
+                <th scope="col" class="num">Förändring</th>
+                <th scope="col">Investeringsprojekt</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="n in inv.namnder" :key="n.organ" :data-organ="n.organ">
+                <th scope="row">{{ n.organ }}</th>
+                <td class="num">
+                  <component :is="invPost(n.organ)?.sida ? 'a' : 'span'" v-bind="lank(f, invPost(n.organ)?.sida)">{{ tal(n.mnkr, 'mnkr') }}</component>
+                </td>
+                <td class="num">{{ tal(n.plan, 'mnkr') }}</td>
+                <td class="num">
+                  <template v-if="n.anges">{{ talforandring(n.forandring, 'mnkr') }}</template>
+                  <span v-else class="saknas">oförändrad</span>
+                </td>
+                <td>
+                  <ul v-if="invPost(n.organ)?.projekt?.length" class="atgardslista">
+                    <li v-for="(x, i) in invPost(n.organ)!.projekt" :key="i" data-testid="investeringsprojekt">
+                      <span class="atgardstext">{{ x.text }}</span>
+                      <span v-if="x.mnkr !== undefined" class="atgardsbelopp">{{ talforandring(x.mnkr, 'mnkr') }}</span>
+                      <a v-if="x.sida" v-bind="lank(f, x.sida)" class="sidlank">s. {{ x.sida }}</a>
+                    </li>
+                  </ul>
+                </td>
+              </tr>
+              <tr class="summa">
+                <th scope="row">Totalt</th>
+                <td class="num">{{ tal(inv.mnkr, 'mnkr') }}</td>
+                <td class="num">{{ tal(inv.plan, 'mnkr') }}</td>
+                <td class="num">{{ talforandring(inv.forandring, 'mnkr') }}</td>
+                <td />
+              </tr>
+            </tbody>
+          </table>
+          <ul v-if="medPlan && vyI === 'diagram' && inv.namnder.some((n) => invPost(n.organ)?.projekt?.length)" class="namnder">
+            <template v-for="n in inv.namnder" :key="n.organ">
+              <li v-if="invPost(n.organ)?.projekt?.length" :data-organ="n.organ">
+                <h3>{{ n.organ }}</h3>
+                <ul class="atgardslista">
+                  <li v-for="(x, i) in invPost(n.organ)!.projekt" :key="i" data-testid="investeringsprojekt">
+                    <span class="atgardstext">{{ x.text }}</span>
+                    <span v-if="x.mnkr !== undefined" class="atgardsbelopp">{{ talforandring(x.mnkr, 'mnkr') }}</span>
+                    <a v-if="x.sida" v-bind="lank(f, x.sida)" class="sidlank">s. {{ x.sida }}</a>
+                  </li>
+                </ul>
+              </li>
+            </template>
+          </ul>
+          <div class="fot">
+            <p class="kallrad">
+              Källa: förslaget och planförutsättningarnas investeringsbudget för {{ ar }}. Förändringen är räknad av
+              Kommunkollen.
+            </p>
+            <button type="button" class="csv" data-testid="csv-investeringar" @click="exporteraI">CSV</button>
+          </div>
+        </template>
+        <template v-else>
+          <p class="saknas" data-testid="investeringar-inte-avlasta">Investeringarna är inte avlästa.</p>
+          <p class="kallrad">
+            Redaktionen har inte läst av förslagets investeringar. Inget antas om dem.<template v-if="inv?.plan != null">
+              Planförutsättningarnas investeringsbudget för {{ ar }} är {{ tal(inv.plan, 'mnkr') }}.</template>
+          </p>
+        </template>
+      </section>
+
       <section class="kort" aria-labelledby="graf-d-rubrik" data-testid="atgarder-per-namnd">
         <h2 id="graf-d-rubrik">Åtgärder per nämnd</h2>
         <p class="forklaring">
@@ -487,6 +640,17 @@ function exporteraB() {
 }
 .alla {
   margin-left: auto;
+}
+.jamfor summary {
+  color: var(--accent);
+  cursor: pointer;
+}
+.jamfor ul {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
 }
 .vyhuvud {
   margin-bottom: 16px;

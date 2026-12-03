@@ -478,7 +478,7 @@ export const hamtaSkatteunderlagsprognoser = () => hamta<Skatteunderlagsprognose
 
 export function hamtaFloden(val: Flodesval = {}) {
   const q = new URLSearchParams(Object.entries(val).filter(([, v]) => v) as [string, string][])
-  return hamta<Flodesmodell>(`/api/floden${q.size ? `?${q}` : ''}`)
+  return hamta<Flodesmodell>(`/api/floden${q.toString() ? `?${q}` : ''}`)
 }
 
 // Politik och beslut: sammanträden och behandlingar ur protokollen (automatiskt tolkade uppgifter)
@@ -1574,6 +1574,48 @@ export interface Budgetram {
   sida?: number
   atgarder?: Budgetatgard[]
 }
+/** Ett investeringsprojekt i förslaget (#266): en namngiven investering, nära originalets text. */
+export interface Investeringsprojekt {
+  text: string
+  /** Förändringen i mnkr, negativ för en minskning, när förslaget anger ett belopp. */
+  mnkr?: number
+  sida?: number
+}
+/** Förslagets investeringsbudget för en nämnd (#266). */
+export interface Budgetinvestering {
+  organ: string
+  mnkr: number
+  sida?: number
+  projekt?: Investeringsprojekt[]
+}
+/** Förslagets investeringar. Saknas fältet är de inte avlästa, och en tom lista betyder att förslaget inte ändrar
+ * planförutsättningens investeringar. */
+export interface Budgetinvesteringar {
+  namnder: Budgetinvestering[]
+  /** Förslagets egen totalsumma. */
+  totalt?: { mnkr: number; sida?: number }
+}
+/** Investeringarna mot planförutsättningens investeringsbudget. Inga effekter på resultat eller upplåning räknas. */
+export interface Investeringsberakning {
+  /** Redaktören har läst av investeringarna. Annars är alla belopp null och listan tom. */
+  avlast: boolean
+  namnder: {
+    organ: string
+    mnkr: number
+    plan: number | null
+    /** False: förslaget tar inte upp nämnden, som då är oförändrad. */
+    anges: boolean
+    forandring: number | null
+    projekt: { antal: number; mnkr: number | null }
+  }[]
+  mnkr: number | null
+  /** Planförutsättningens investeringsbudget totalt. */
+  plan: number | null
+  forandring: number | null
+  angivet: { mnkr: number; sida?: number } | null
+  /** Förslagets angivna totalsumma − summan per nämnd. */
+  avvikelse: number | null
+}
 /** Hur stor del av ramens förändring åtgärderna förklarar. */
 export interface Atgardstackning {
   antal: number
@@ -1601,6 +1643,7 @@ export interface Budgetuppgifter {
   behandling?: Behandlingshanvisning
   /** Ett svar per fråga i mallen (#48). */
   summering?: Record<string, Summeringssvar>
+  investeringar?: Budgetinvesteringar
 }
 /** Behandlingen där förslaget ställdes, med partiets yrkande och voteringarna. Yrkandet och sidan i
  * voteringen är automatiskt kopplade. */
@@ -1632,6 +1675,10 @@ export interface Budgetuppgifterin {
   ramar: (Omit<Budgetram, 'mnkr'> & { mnkr?: number; forandring?: number })[]
   behandling?: Partial<Behandlingshanvisning>
   summering?: Record<string, Summeringssvar>
+  investeringar?: {
+    namnder: (Omit<Budgetinvestering, 'mnkr'> & { mnkr?: number; forandring?: number })[]
+    totalt?: { mnkr?: number; sida?: number }
+  }
 }
 /** Det som räknas fram ur förslaget och planförutsättningarna. */
 export interface Budgetberakning {
@@ -1648,6 +1695,7 @@ export interface Budgetberakning {
   beraknat: number | null
   /** Förslagets resultat − det beräknade. */
   differens: number | null
+  investeringar: Investeringsberakning
 }
 export interface Differens {
   mnkr: number
@@ -1840,6 +1888,43 @@ export const hamtaBudget = (ar: number, budgetbehandling?: string) =>
   hamta<Budgetjamforelse>(
     `/api/budget/${ar}${budgetbehandling === undefined ? '' : `?budgetbehandling=${encodeURIComponent(budgetbehandling)}`}`,
   )
+/** Två förslag för budgetåret, A och B, mot sina egna planförutsättningar och med skillnaden B − A (#266). */
+export interface Tvaforslag {
+  budgetar: number
+  budgetbehandlingar: Budgetbehandling[]
+  /** Budgetårets publicerade förslag att välja mellan. */
+  alternativ: (Pick<Budgetforslag, 'nyckel' | 'partier' | 'titel' | 'typ' | 'antagen' | 'budgetbehandling'> & { namn: string | null })[]
+  /** Valda nycklar som inte är publicerade förslag. */
+  saknas: string[]
+  a: (Budgetforslag & { namn: string | null; planforutsattningar_fran: string }) | null
+  b: (Budgetforslag & { namn: string | null; planforutsattningar_fran: string }) | null
+  planforutsattningar: { a: Planforutsattningar | null; b: Planforutsattningar | null }
+  olika_planforutsattningar: boolean
+  organ: string[]
+  investeringsorgan: string[]
+  skillnad: {
+    ramar: Record<string, number | null>
+    ramar_totalt: number | null
+    investeringar: Record<string, number | null>
+    investeringar_totalt: number | null
+    skattesats_ore: number | null
+    resultat: number | null
+    resultat_procent: number | null
+  } | null
+}
+export const hamtaTvaForslag = (ar: number, a?: string, b?: string) => {
+  const q = new URLSearchParams()
+  if (a) q.set('a', a)
+  if (b) q.set('b', b)
+  return hamta<Tvaforslag>(`/api/budget/${ar}/jamfor${q.toString() ? `?${q}` : ''}`)
+}
+/** Adressen till jämförelsen av två förslag. Nycklarna kodas, så att `november/M+S` går att dela. */
+export const jamforLank = (ar: number, a?: string, b?: string) => {
+  const q = new URLSearchParams()
+  if (a) q.set('a', a)
+  if (b) q.set('b', b)
+  return `/politik/budget/${ar}/jamfor${q.toString() ? `?${q}` : ''}`
+}
 /** Budgetbehandlingen ett förslag hör till, ur nyckeln: 'november/M+S' → 'november'. */
 export const budgetbehandlingAv = (nyckel: string) => (nyckel.includes('/') ? nyckel.split('/')[0] : '')
 export async function hamtaBudgetutkast(status?: Budgetstatus): Promise<Budgetutkast[]> {

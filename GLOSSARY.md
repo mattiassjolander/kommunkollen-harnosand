@@ -298,7 +298,7 @@ Kommunens gemensamma ekonomiska utgångspunkt för ett budgetår, före politisk
 _Avoid_: Utgångsläge, plan
 
 **Förändring**:
-Skillnaden mellan ett budgetförslags ram och planförutsättningarnas ram för samma organ och budgetår, i mnkr.
+Skillnaden mellan ett budgetförslags ram och planförutsättningarnas ram för samma organ och budgetår, i mnkr. På samma sätt för investeringsbudgeten.
 _Avoid_: Politisk prioritering (som eget begrepp)
 
 **Åtgärd i ett budgetförslag**:
@@ -307,6 +307,14 @@ _Avoid_: Satsning, besparing, prioritering (som egna begrepp)
 
 **Täckning**:
 Hur stor del av förändringen av en ram som åtgärderna i budgetförslaget förklarar: summan av åtgärdernas belopp mot förändringen. En ram som ändras utan några åtgärder markeras "Inga åtgärder anges".
+
+**Investeringsbudget**:
+Det belopp i mnkr som en budget eller ett budgetförslag avsätter för investeringar under budgetåret, per nämnd och totalt. Planförutsättningarnas investeringsbudget är utgångspunkten, och ett budgetförslags investeringsbudget per nämnd jämförs med den. Att ett förslag inte ändrar investeringarna är en avläst uppgift, skild från att investeringarna inte är avlästa. Plattformen räknar inte fram investeringarnas effekter på resultat, avskrivningar, räntor, upplåning eller kassaflöde.
+_Avoid_: Investeringsram, investeringsnivå (som egna begrepp)
+
+**Investeringsprojekt**:
+En namngiven investering i ett budgetförslag, för en nämnd, med text nära originalet, belopp i mnkr när förslaget anger det (negativt för en minskning) och sidan där den står. Summan av projekten jämförs med förslagets förändring av nämndens investeringsbudget, som åtgärderna med ramen.
+_Avoid_: Investering (som eget begrepp för ett enskilt projekt)
 
 **Skatteunderlagsprognos**:
 SKR:s prognos av kommunens skatteintäkter och generella bidrag och utjämning per år, publicerad med ett cirkulär. Varje cirkulär är en egen prognos.
@@ -322,7 +330,7 @@ Det resultat ett budgetförslag budgeterar för budgetåret, i procent av skatte
 Det resultat ett budgetförslag får om planförutsättningarnas resultat justeras med förslagets förändringar av ramar och skatt. Skiljer det sig från det budgeterade resultatet saknar förslaget finansiering för skillnaden, eller redovisar den inte.
 
 **Differens**:
-Skillnaden mellan ett budgetförslags siffra och den antagna budgetens för samma år, i mnkr och procent.
+Skillnaden mellan ett budgetförslags siffra och den antagna budgetens för samma år, i mnkr och procent. Skillnaden mellan två valda förslag, B − A, kallas *skillnad*, inte differens.
 
 **Summering**:
 En sammanfattning av ett budgetförslag med samma frågor för alla förslag, med sidorna i originalet. Den är redaktionens analys, inte en uppgift ur förslaget, och märks Analys.

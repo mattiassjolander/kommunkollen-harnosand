@@ -212,6 +212,26 @@
           ]
         }
       ],
+      "investeringar": {
+        "namnder": [
+          {
+            "organ": "Samhällsnämnden",
+            "forandring": -16,
+            "sida": 2,
+            "projekt": [
+              {
+                "text": "Investeringsnivån sänks i samhällsnämnden.",
+                "mnkr": -16,
+                "sida": 2
+              }
+            ]
+          }
+        ],
+        "totalt": {
+          "mnkr": 131,
+          "sida": 2
+        }
+      },
       "anmarkning": "Förslaget anger ramarna som förändringar mot planförutsättningarna. Skattesänkningen är 10 öre.",
       "summering": {
         "prioriteringar": {
@@ -293,6 +313,9 @@
           "sida": 1
         }
       ],
+      "investeringar": {
+        "namnder": []
+      },
       "anmarkning": "Resultatet räknas som skatter och bidrag minus nämndernas ramar. Kostnader utanför nämnderna saknas."
     }
   }
