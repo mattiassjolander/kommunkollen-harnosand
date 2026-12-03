@@ -272,7 +272,7 @@ const allaLank = computed(() => `/politik/budget?ar=${ar.value}`)
               </td>
               <td class="num skillnad" data-testid="skillnad">
                 {{ diff(s?.resultat) }}
-                <span v-if="s?.resultat_procent != null" class="diff">{{ talforandring(s.resultat_procent, '%').replace('%', 'procentenheter') }}</span>
+                <span v-if="s?.resultat_procent != null" class="diff">{{ talforandring(s.resultat_procent, '%').replaceAll('%', 'procentenheter') }}</span>
               </td>
             </tr>
           </tbody>
