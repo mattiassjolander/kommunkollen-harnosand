@@ -230,7 +230,7 @@ Sidan är till för kontroll. Planerna hämtas av insamlingen och ändras inte h
 
 1. Kontrollera varje siffra mot sidan i originalet.
 2. Titta på kontrollsummorna: det angivna beloppet minus summan av posterna. ±0 betyder att tabellen går ihop.
-3. Rätta ett budgetförslag med **Rätta**. En ram kan anges i mnkr eller som förändring mot planförutsättningarna. Lägg till åtgärderna under varje ram, nära originalets text, och kryssa i **Avläst** när förslaget inte anger några åtgärder för nämnden.
+3. Rätta ett budgetförslag med **Rätta**. En ram kan anges i mnkr eller som förändring mot planförutsättningarna. Lägg till åtgärderna under varje ram, nära originalets text, och kryssa i **Avläst** när förslaget inte anger några åtgärder för nämnden. Läs av investeringarna per nämnd på samma sätt, med investeringsprojekten under varje nämnd och förslagets totalsumma, och kryssa i **Investeringarna är avlästa** när förslaget inte ändrar dem. Utan krysset visas "Investeringarna är inte avlästa" för läsaren.
 4. Ange behandlingen där förslaget ställdes: organ, datum och paragraf. Yrkandet och voteringarna kopplas sedan automatiskt ur protokollet.
 5. Fyll i summeringen: samma frågor för alla förslag, nära texten och utan värdering, med sidorna där det står.
 

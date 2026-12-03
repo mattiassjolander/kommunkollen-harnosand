@@ -874,6 +874,14 @@ def create_app(
         budgeten. Utan `budgetbehandling` visas den med den gällande årsplanen; tom är årsmappen (#247)."""
         return _budget(budgetforslag.jamforelse, ar, budgetbehandling)
 
+    @app.get("/api/budget/{ar}/jamfor", dependencies=[Depends(krav_roll("lasare"))])
+    def jamfor_tva_budgetforslag(
+        ar: int, a: str | None = Query(None, max_length=200), b: str | None = Query(None, max_length=200),
+    ) -> dict:
+        """Två publicerade förslag för budgetåret, A och B, mot sina planförutsättningar och med skillnaden B − A
+        (#266). Nycklarna kan ha budgetbehandlingen som prefix, t.ex. `november/M+S`."""
+        return _budget(budgetforslag.jamfor, ar, a, b)
+
     @app.get("/api/budgetforslag", dependencies=[Depends(krav_roll("redaktor", "utgivare"))])
     def lista_budgetforslag(
         status: str | None = Query(None, pattern="^(utkast|granskad|publicerad|ersatt|aterkallad)$"),

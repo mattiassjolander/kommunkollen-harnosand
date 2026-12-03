@@ -837,3 +837,213 @@ test('ett budgetår med två budgetbehandlingar: tidigare och gällande årsplan
   await page.getByTestId('alla-budgetforslag').click()
   await expect(page).toHaveURL(/ar=2021&behandling=november/)
 })
+
+// #266: investeringsbudget per nämnd i förslagen mot planförutsättningarna, och jämförelse av två förslag. I fixturen
+// minskar Moderaterna Samhällsnämndens investeringar med 16 mnkr (s. 2), Sverigedemokraternas investeringar är avlästa
+// utan ändringar och de övrigas är inte avlästa.
+const WCAG_266 = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']
+
+test('redaktören läser av investeringarna och utgivaren publicerar dem (#266)', async ({ page, request }) => {
+  const api = `http://127.0.0.1:${API_PORT}`
+  // En ny version av Liberalernas publicerade förslag, som redaktören läser av investeringarna i.
+  await request.post(`${api}/api/auth/test/redaktor`)
+  const publicerade = await (await request.get(`${api}/api/budgetforslag?status=publicerad`)).json()
+  const l = publicerade.find((f: { budgetar: number; nyckel: string }) => f.budgetar === 2027 && f.nyckel === 'L')
+  expect((await request.post(`${api}/api/budgetforslag/${l.id}/versioner`, { data: { motivering: 'Investeringarna läses av.' } })).ok()).toBeTruthy()
+
+  await page.request.post('/api/auth/test/redaktor')
+  await page.goto('/redaktion/budgetutkast')
+  const utkast = page.locator('[data-testid="budgetutkast"][data-nyckel="L"]')
+  await expect(utkast.getByTestId('investeringar')).toContainText('Investeringarna är inte avlästa')
+  await utkast.getByRole('button', { name: 'Rätta' }).click()
+  await utkast.getByTestId('lagg-till-investering').click()
+  const rad = utkast.getByTestId('investeringsformular').locator('tbody tr').first()
+  await rad.getByRole('textbox', { name: 'Nämnd' }).fill('Kommunstyrelsen')
+  await rad.getByRole('textbox', { name: 'Investeringarnas förändring, mnkr' }).fill('5')
+  await rad.getByRole('textbox', { name: 'Sida' }).fill('1')
+  // Avläst följer av att en nämnd är angiven.
+  await expect(utkast.getByTestId('investeringar-avlasta')).toBeDisabled()
+  await rad.getByTestId('lagg-till-projekt').click()
+  const projekt = utkast.getByTestId('projektfalt').first()
+  await projekt.getByRole('textbox', { name: 'Investeringsprojekt' }).fill('Upprustning av stadshuset')
+  await projekt.getByRole('textbox', { name: 'Projektets belopp, mnkr' }).fill('4')
+  await projekt.getByRole('textbox', { name: 'Projektets sida' }).fill('1')
+  await utkast.getByTestId('investeringar-totalt-falt').fill('152')
+  await utkast.getByRole('textbox', { name: 'Totalsummans sida' }).fill('1')
+  expect((await new AxeBuilder({ page }).withTags(WCAG_266).analyze()).violations).toEqual([])
+  await utkast.getByTestId('spara').click()
+  await expect(utkast.getByRole('status')).toHaveText('Sparat som utkast.')
+  await utkast.getByRole('button', { name: 'Avbryt' }).click()
+
+  // Utgivaren ser investeringarna med belopp, sidlänk och täckning före granskningen.
+  await page.request.post('/api/auth/test/utgivare')
+  await page.goto('/redaktion/budgetutkast')
+  const inv = utkast.getByTestId('investeringar')
+  const ks = inv.locator('tr', { has: page.getByRole('rowheader', { name: 'Kommunstyrelsen' }) })
+  await expect(ks).toContainText('30 (+5)')
+  await expect(ks.getByRole('link', { name: 's. 1' })).toHaveAttribute('href', /\/original#page=1$/)
+  await expect(ks.getByTestId('projekttackning')).toHaveText('projekt för +4 mnkr')
+  await expect(inv.getByTestId('investeringsprojekt')).toContainText('Upprustning av stadshuset')
+  await expect(inv.getByTestId('investeringar-totalt')).toContainText('152 (+5)')
+  await expect(inv.getByTestId('investeringar-totalt')).toContainText('förslaget anger 152')
+  expect((await new AxeBuilder({ page }).withTags(WCAG_266).analyze()).violations).toEqual([])
+  await utkast.getByTestId('granska').click()
+  await expect(utkast.getByTestId('publicera')).toBeVisible()
+  await utkast.getByTestId('publicera').click()
+  await expect(page.locator('[data-testid="budgetutkast"][data-nyckel="L"]')).toHaveCount(0)
+})
+
+test('läsaren ser investeringarna i översikten och på förslagets sida (#266)', async ({ page }) => {
+  await page.request.post('/api/auth/logga-ut')
+  await page.goto('/politik/budget?ar=2027')
+  const tabell = page.getByTestId('budgetjamforelse')
+  // Cell 0 är planförutsättningarna, sedan majoriteten, L, M och SD.
+  const sam = tabell.locator('tr[data-investering="Samhällsnämnden"] td')
+  await expect(sam.nth(0)).toHaveText('112,0 mnkr')
+  await expect(sam.nth(1)).toHaveText('Inte avlästa')
+  await expect(sam.nth(2)).toHaveText('Oförändrad')
+  await expect(sam.nth(3)).toContainText('96,0 mnkr')
+  await expect(sam.nth(3).getByTestId('forandring')).toHaveText('−16,0 mnkr')
+  await expect(sam.nth(3).getByRole('link', { name: '96,0 mnkr' })).toHaveAttribute('href', /#page=2$/)
+  await expect(sam.nth(4)).toHaveText('Oförändrad')
+  await expect(tabell.locator('tr[data-investering="Kommunstyrelsen"] td').nth(2)).toContainText('30,0 mnkr')
+  const totalt = tabell.locator('tr[data-rad="investeringar"] td')
+  await expect(totalt.nth(0)).toHaveText('147,0 mnkr')
+  await expect(totalt.nth(1)).toHaveText('Investeringarna är inte avlästa')
+  await expect(totalt.nth(3)).toContainText('131,0 mnkr')
+  await expect(totalt.nth(4)).toContainText('147,0 mnkr')
+  expect((await new AxeBuilder({ page }).withTags(WCAG_266).analyze()).violations).toEqual([])
+
+  // Från översikten till jämförelsen av två förslag, med de två första förvalda.
+  await page.getByTestId('jamfor-tva').click()
+  await expect(page).toHaveURL(/\/politik\/budget\/2027\/jamfor\?a=majoritet&b=L$/)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Jämför två budgetförslag')
+
+  // Förslagets egen sida: investeringstabell och stapeldiagram mot planförutsättningen.
+  await page.goto('/politik/budget/2027/M')
+  const sektion = page.getByTestId('investeringar')
+  await expect(sektion.locator('[data-nyckeltal="investeringar"]')).toContainText('131,0 mnkr')
+  await expect(sektion.locator('[data-nyckeltal="investeringar"]')).toContainText('−16,0 mnkr mot planförutsättningarna (147,0 mnkr)')
+  await expect(sektion.getByRole('list', { name: /Investeringarnas förändring mot planförutsättningarna per nämnd 2027/ })).toBeVisible()
+  await expect(sektion.getByTestId('forandringsstapel').last()).toHaveAttribute('data-organ', 'Samhällsnämnden')
+  await expect(sektion.locator('[data-organ="Samhällsnämnden"]').getByTestId('forandringsvarde')).toHaveText('−16,0 mnkr')
+  await expect(sektion.getByTestId('investeringsprojekt')).toContainText('Investeringsnivån sänks i samhällsnämnden.')
+  expect((await new AxeBuilder({ page }).withTags(WCAG_266).analyze()).violations).toEqual([])
+  await sektion.getByRole('button', { name: 'Tabell' }).click()
+  const t = sektion.getByTestId('tabell-investeringar')
+  await expect(t.locator('tr[data-organ="Samhällsnämnden"] td').nth(2)).toHaveText('−16,0 mnkr')
+  await expect(t.locator('tr[data-organ="Kommunstyrelsen"] td').nth(2)).toHaveText('oförändrad')
+  expect((await new AxeBuilder({ page }).withTags(WCAG_266).analyze()).violations).toEqual([])
+
+  // Ett förslag vars investeringar inte är avlästa.
+  await page.goto('/politik/budget/2027/majoritet')
+  await expect(page.getByTestId('investeringar-inte-avlasta')).toHaveText('Investeringarna är inte avlästa.')
+
+  // "Jämför med …" från förslagets sida.
+  await page.goto('/politik/budget/2027/M')
+  await page.getByTestId('jamfor-med').locator('summary').click()
+  await page.getByTestId('jamfor-med').locator('a[data-jamfor="SD"]').click()
+  await expect(page).toHaveURL(/\/politik\/budget\/2027\/jamfor\?a=M&b=SD$/)
+})
+
+test('läsaren jämför två förslag med delbar adress (#266)', async ({ page }) => {
+  await page.request.post('/api/auth/logga-ut')
+  await page.goto('/politik/budget/2027/jamfor?a=M&b=SD')
+  const tabell = page.getByTestId('tva-forslag')
+  await expect(page.getByTestId('val-a')).toHaveValue('M')
+  await expect(page.getByTestId('val-b')).toHaveValue('SD')
+  // Planförutsättningarna först, sedan A och B, och sist B − A.
+  await expect(tabell.getByTestId('plankolumn')).toHaveCount(1)
+  await expect(tabell.locator('thead th').nth(2)).toHaveAttribute('data-nyckel', 'M')
+  await expect(tabell.locator('thead th').nth(3)).toHaveAttribute('data-nyckel', 'SD')
+  await expect(tabell.getByTestId('skillnadskolumn')).toHaveText('B − A')
+  await expect(page.getByTestId('olika-planforutsattningar')).toHaveCount(0)
+
+  const ks = tabell.locator('tr[data-organ="Kommunstyrelsen"] td')
+  await expect(ks.nth(0)).toHaveText('187,0 mnkr')
+  await expect(ks.nth(1)).toContainText('150,0 mnkr')
+  await expect(ks.nth(1).getByTestId('forandring')).toHaveText('−37,0 mnkr')
+  await expect(ks.nth(2)).toContainText('184,3 mnkr')
+  await expect(ks.nth(3)).toHaveText('+34,3 mnkr')
+  const sam = tabell.locator('tr[data-investering="Samhällsnämnden"] td')
+  await expect(sam.nth(0)).toHaveText('112,0 mnkr')
+  await expect(sam.nth(1)).toContainText('96,0 mnkr')
+  await expect(sam.nth(2)).toHaveText('Oförändrad')
+  await expect(sam.nth(3)).toHaveText('+16,0 mnkr')
+  await expect(tabell.locator('tr[data-rad="investeringar-totalt"] td').nth(3)).toHaveText('+16,0 mnkr')
+  await expect(tabell.locator('tr[data-rad="skattesats"] td').nth(3)).toHaveText('+10 öre')
+  await expect(tabell.locator('tr[data-rad="resultat"] td').nth(3)).toContainText('−0,5 procentenheter')
+  expect((await new AxeBuilder({ page }).withTags(WCAG_266).analyze()).violations).toEqual([])
+
+  // Valet speglas i adressen, och A och B kan byta plats.
+  await page.getByTestId('val-b').selectOption('majoritet')
+  await expect(page).toHaveURL(/a=M&b=majoritet$/)
+  await expect(tabell.locator('tr[data-investering="Samhällsnämnden"] td').nth(2)).toHaveText('Inte avlästa')
+  await expect(tabell.locator('tr[data-investering="Samhällsnämnden"] td').nth(3)).toHaveText('–')
+  await page.getByTestId('byt-plats').click()
+  await expect(page).toHaveURL(/a=majoritet&b=M$/)
+
+  // En nyckel som inte finns.
+  await page.goto('/politik/budget/2027/jamfor?a=M&b=X')
+  await expect(page.getByTestId('saknat-forslag')).toHaveText('Förslaget X finns inte bland de publicerade budgetförslagen för 2027.')
+  await expect(page.getByTestId('valj-tva')).toBeVisible()
+})
+
+test('två förslag från budgetbehandlingar med olika planförutsättningar (#266)', async ({ page, request }) => {
+  const api = `http://127.0.0.1:${API_PORT}`
+  const backend = join(process.cwd(), '..', 'backend')
+  const mapp = mkdtempSync(join(tmpdir(), 'budgetforslag-'))
+  mkdirSync(join(mapp, '2020', 'november'), { recursive: true })
+  // Budgetårets planförutsättningar är fixturens, med fliken 2020, och novembers har en högre investeringsbudget för
+  // Samhällsnämnden.
+  const fixtur = join(backend, 'tests', 'fixtures', 'budgetforslag', 'planforutsattningar.xlsx')
+  const skript =
+    'import openpyxl, sys\n' +
+    'for mal, sam in ((sys.argv[2], None), (sys.argv[3], 120)):\n' +
+    '    b = openpyxl.load_workbook(sys.argv[1])\n' +
+    "    b['2027'].title = '2020'\n" +
+    '    for r in b[\'2020\'].iter_rows():\n' +
+    "        if sam and r[0].value == 'Investeringar' and r[1].value == 'Samhällsnämnden': r[2].value = sam\n" +
+    '    b.save(mal)\n'
+  execFileSync('uv', ['run', 'python', '-c', skript, fixtur, join(mapp, 'planforutsattningar.xlsx'), join(mapp, '2020', 'november', 'planforutsattningar.xlsx')], { cwd: backend })
+  for (const fil of ['2020/majoritet.docx', '2020/november/M+S.docx']) writeFileSync(join(mapp, fil), 'PK')
+  writeFileSync(join(mapp, '2020', 'budget.json'), JSON.stringify({
+    behandling: { organ: 'KF', datum: '2019-06-17', paragraf: 80 },
+    forslag: { 'majoritet.docx': { partier: ['KD', 'MP', 'S'], titel: 'Årsplan 2020', antagen: true, resultat: { procent: 2.0 },
+      ramar: [{ organ: 'Skolnämnden', forandring: 0 }], investeringar: { namnder: [{ organ: 'Samhällsnämnden', forandring: -2 }] } } },
+  }))
+  writeFileSync(join(mapp, '2020', 'november', 'budget.json'), JSON.stringify({
+    behandling: { organ: 'KF', datum: '2019-11-25', paragraf: 150 },
+    forslag: { 'M+S.docx': { titel: 'Årsplan 2020 November', antagen: true, resultat: { procent: 2.1 },
+      ramar: [{ organ: 'Skolnämnden', forandring: 3 }], investeringar: { namnder: [{ organ: 'Samhällsnämnden', forandring: 5 }] } } },
+  }))
+  lasIn(mapp)
+
+  await request.post(`${api}/api/auth/test/utgivare`)
+  for (const vag of ['planforutsattningar', 'budgetforslag']) {
+    const utkast = (await (await request.get(`${api}/api/${vag}?status=utkast`)).json()).filter((x: { budgetar: number }) => x.budgetar === 2020)
+    for (const x of utkast) {
+      expect((await request.post(`${api}/api/${vag}/${x.id}/granskning`)).ok()).toBeTruthy()
+      expect((await request.post(`${api}/api/${vag}/${x.id}/publicering`)).ok()).toBeTruthy()
+    }
+  }
+
+  await page.request.post('/api/auth/logga-ut')
+  await page.goto(`/politik/budget/2020/jamfor?a=majoritet&b=${encodeURIComponent('november/M+S')}`)
+  await expect(page.getByTestId('olika-planforutsattningar')).toContainText('Förslagen utgår från olika planförutsättningar.')
+  const tabell = page.getByTestId('tva-forslag')
+  // En plankolumn per förslag, och varje förslag mot sina egna planförutsättningar.
+  await expect(tabell.getByTestId('plankolumn')).toHaveCount(2)
+  await expect(tabell.getByTestId('plankolumn').nth(1)).toContainText('Planförutsättningar för B (November 2019)')
+  const sam = tabell.locator('tr[data-investering="Samhällsnämnden"] td')
+  await expect(sam.nth(0)).toHaveText('112,0 mnkr')
+  await expect(sam.nth(1)).toHaveText('120,0 mnkr')
+  await expect(sam.nth(2)).toContainText('110,0 mnkr')
+  await expect(sam.nth(2).getByTestId('forandring')).toHaveText('−2,0 mnkr')
+  await expect(sam.nth(3)).toContainText('125,0 mnkr')
+  await expect(sam.nth(3).getByTestId('forandring')).toHaveText('+5,0 mnkr')
+  await expect(sam.nth(4)).toHaveText('+15,0 mnkr')
+  // Valet grupperar förslagen per budgetbehandling.
+  await expect(page.getByTestId('val-b').locator('optgroup')).toHaveCount(2)
+  expect((await new AxeBuilder({ page }).withTags(WCAG_266).analyze()).violations).toEqual([])
+})

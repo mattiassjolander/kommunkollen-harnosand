@@ -5,6 +5,8 @@
 // Varje ram kan ha åtgärder och satsningar med belopp och sida (#57), som granskas med förslaget.
 // Redaktören anger behandlingen där förslaget ställdes och skriver summeringen med samma frågor för alla
 // förslag (#48). Summeringen märks Analys.
+// Redaktören läser av investeringarna per nämnd, med investeringsprojekt, och kryssar i Avläst när förslaget inte
+// ändrar planförutsättningens investeringar (#266). Utgivaren ser dem med belopp, sidlänk och täckning.
 // En utgivare kan återkalla publicerade planförutsättningar och förslag direkt, med motivering, när de innehåller
 // fel (#76). Läsaren ser då en notis i stället, tills en rättad version har publicerats.
 // En publicerad eller återkallad version ändras genom en ny version: ett utkast med samma uppgifter och en
@@ -85,6 +87,12 @@ interface Formular {
   ramar: { organ: string; mnkr: string; forandring: string; sida: string; avlast: boolean; atgarder: Atgardsfalt[] }[]
   behandling: { organ: string; datum: string; paragraf: string }
   summering: Record<string, Svarsfalt>
+  // `avlast`: investeringarna är avlästa. Utan nämnder betyder det att förslaget inte ändrar dem (#266).
+  investeringar: {
+    avlast: boolean
+    totalt: { mnkr: string; sida: string }
+    namnder: { organ: string; mnkr: string; forandring: string; sida: string; projekt: Atgardsfalt[] }[]
+  }
 }
 interface Svarsfalt {
   text: string
@@ -147,6 +155,17 @@ function oppna(f: Budgetutkast) {
       atgarder: (r.atgarder ?? []).map((a) => ({ text: a.text, mnkr: s(a.mnkr), sida: s(a.sida) })),
     })),
     behandling: { organ: u.behandling?.organ ?? 'KF', datum: u.behandling?.datum ?? '', paragraf: s(u.behandling?.paragraf) },
+    investeringar: {
+      avlast: u.investeringar !== undefined,
+      totalt: { mnkr: s(u.investeringar?.totalt?.mnkr), sida: s(u.investeringar?.totalt?.sida) },
+      namnder: (u.investeringar?.namnder ?? []).map((n) => ({
+        organ: n.organ,
+        mnkr: s(n.mnkr),
+        forandring: '',
+        sida: s(n.sida),
+        projekt: (n.projekt ?? []).map((x) => ({ text: x.text, mnkr: s(x.mnkr), sida: s(x.sida) })),
+      })),
+    },
     summering: Object.fromEntries(
       f.mall.map((q) => {
         const v = u.summering?.[q.id]
@@ -175,6 +194,22 @@ function uppgifter(f: Formular, u: Budgetutkast['uppgifter']): Budgetuppgifterin
         : { organ: r.organ, forandring: tal(r.forandring), sida: tal(r.sida) }
       return atgarder.length || r.avlast ? { ...ram, atgarder } : ram
     }),
+    // Investeringarna skickas när de är avlästa eller har en nämnd. Projektlistan skickas när den har något.
+    ...(f.investeringar.avlast || f.investeringar.namnder.length
+      ? {
+          investeringar: {
+            namnder: f.investeringar.namnder.map((n) => ({
+              organ: n.organ,
+              ...(n.mnkr.trim() ? { mnkr: tal(n.mnkr) } : { forandring: tal(n.forandring) }),
+              sida: tal(n.sida),
+              ...(n.projekt.length ? { projekt: n.projekt.map((x) => ({ text: x.text, mnkr: tal(x.mnkr), sida: tal(x.sida) })) } : {}),
+            })),
+            ...(f.investeringar.totalt.mnkr.trim()
+              ? { totalt: { mnkr: tal(f.investeringar.totalt.mnkr), sida: tal(f.investeringar.totalt.sida) } }
+              : {}),
+          },
+        }
+      : {}),
     // Behandlingen skickas när datum eller paragraf är ifyllt, summeringen när något svar är ifyllt.
     ...(f.behandling.datum.trim() || f.behandling.paragraf.trim()
       ? { behandling: { organ: f.behandling.organ.trim() || 'KF', datum: f.behandling.datum.trim(), paragraf: tal(f.behandling.paragraf) } }
@@ -343,6 +378,7 @@ const fr = (v: number) => (v === 0 ? '±0' : med.format(v))
 const sidlank = (f: Budgetutkast, sida?: number) => (sida ? `${f.original}#page=${sida}` : null)
 const forandring = (f: Budgetutkast, organ: string) => f.berakning?.ramar.find((r) => r.organ === organ)?.forandring ?? null
 const tackning = (f: Budgetutkast, organ: string) => f.berakning?.ramar.find((r) => r.organ === organ)?.atgarder ?? null
+const investering = (f: Budgetutkast, organ: string) => f.berakning?.investeringar.namnder.find((n) => n.organ === organ) ?? null
 const kallank = (k: Kalla) => `/api/budgetforslag/${k.forslag}/original#page=${k.sida}`
 
 const TABELLER: { nyckel: Plantabell; rubrik: string }[] = [
@@ -528,6 +564,49 @@ const kontroller = (p: Planutkast, t: Plantabell) => p.kontroller.filter((k) => 
               </tbody>
             </table>
             <p v-else><strong>Ramar:</strong> <span class="saknas">anges inte</span></p>
+            <table v-if="f.uppgifter.investeringar" class="ramtabell" data-testid="investeringar">
+              <caption>Investeringar per nämnd {{ f.budgetar }}, mnkr (förändring mot planförutsättningarna inom parentes), med projekt</caption>
+              <tbody>
+                <template v-for="n in f.uppgifter.investeringar.namnder" :key="n.organ">
+                  <tr>
+                    <th scope="row">{{ n.organ }}</th>
+                    <td class="num">
+                      {{ nr(n.mnkr) }}<template v-if="investering(f, n.organ)?.forandring != null"> ({{ fr(investering(f, n.organ)!.forandring!) }})</template>
+                      <a v-if="sidlank(f, n.sida)" :href="sidlank(f, n.sida)!" target="_blank" rel="noopener" class="sida">s. {{ n.sida }}</a>
+                    </td>
+                    <td class="kalla" data-testid="projekttackning">
+                      <template v-if="investering(f, n.organ)?.projekt.mnkr != null">projekt för {{ fr(investering(f, n.organ)!.projekt.mnkr!) }} mnkr</template>
+                      <template v-else-if="investering(f, n.organ)?.projekt.antal">projekt utan belopp</template>
+                      <template v-else>inga projekt anges</template>
+                    </td>
+                  </tr>
+                  <tr v-for="(x, i) in n.projekt ?? []" :key="`${n.organ}-${i}`" class="atgard" data-testid="investeringsprojekt">
+                    <td colspan="2">{{ x.text }}</td>
+                    <td class="num">
+                      <template v-if="x.mnkr !== undefined">{{ fr(x.mnkr) }}</template>
+                      <a v-if="sidlank(f, x.sida)" :href="sidlank(f, x.sida)!" target="_blank" rel="noopener" class="sida">s. {{ x.sida }}</a>
+                    </td>
+                  </tr>
+                </template>
+                <tr v-if="!f.uppgifter.investeringar.namnder.length">
+                  <td colspan="3" class="saknas">Förslaget ändrar inte planförutsättningarnas investeringar</td>
+                </tr>
+                <tr data-testid="investeringar-totalt">
+                  <th scope="row">Totalt</th>
+                  <td class="num">
+                    {{ f.berakning?.investeringar.mnkr != null ? nr(f.berakning.investeringar.mnkr) : '–' }}<template v-if="f.berakning?.investeringar.forandring != null"> ({{ fr(f.berakning.investeringar.forandring) }})</template>
+                  </td>
+                  <td class="kalla">
+                    <template v-if="f.uppgifter.investeringar.totalt">
+                      förslaget anger {{ nr(f.uppgifter.investeringar.totalt.mnkr) }}
+                      <a v-if="sidlank(f, f.uppgifter.investeringar.totalt.sida)" :href="sidlank(f, f.uppgifter.investeringar.totalt.sida)!" target="_blank" rel="noopener" class="sida">s. {{ f.uppgifter.investeringar.totalt.sida }}</a>
+                      <span v-if="f.berakning?.investeringar.avvikelse" :data-avviker="'ja'"> · avviker {{ fr(f.berakning.investeringar.avvikelse) }}</span>
+                    </template>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <p v-else data-testid="investeringar"><strong>Investeringar:</strong> <span class="saknas">Investeringarna är inte avlästa</span></p>
             <p data-testid="behandling">
               <strong>Behandling:</strong>
               <template v-if="f.behandling">
@@ -594,10 +673,10 @@ const kontroller = (p: Planutkast, t: Plantabell) => p.kontroller.filter((k) => 
               <tbody>
                 <template v-for="(r, i) in form.ramar" :key="i">
                   <tr :data-ram="r.organ">
-                    <td><input v-model="r.organ" /></td>
-                    <td><input v-model="r.mnkr" inputmode="decimal" /></td>
-                    <td><input v-model="r.forandring" inputmode="decimal" :disabled="!!r.mnkr.trim()" /></td>
-                    <td><input v-model="r.sida" class="kort-falt" /></td>
+                    <td><input v-model="r.organ" aria-label="Nämnd" /></td>
+                    <td><input v-model="r.mnkr" inputmode="decimal" aria-label="Ram, mnkr" /></td>
+                    <td><input v-model="r.forandring" inputmode="decimal" :disabled="!!r.mnkr.trim()" aria-label="Ramens förändring, mnkr" /></td>
+                    <td><input v-model="r.sida" class="kort-falt" aria-label="Sida" /></td>
                     <td>
                       <label class="kryss"><input v-model="r.avlast" type="checkbox" :disabled="r.atgarder.length > 0" data-testid="avlast" /> Avläst</label>
                       <button type="button" @click="form.ramar.splice(i, 1)">Ta bort</button>
@@ -615,6 +694,43 @@ const kontroller = (p: Planutkast, t: Plantabell) => p.kontroller.filter((k) => 
               </tbody>
             </table>
             <button type="button" @click="form.ramar.push({ organ: '', mnkr: '', forandring: '', sida: '', avlast: false, atgarder: [] })">Lägg till ram</button>
+
+            <table class="redigera" data-testid="investeringsformular">
+              <caption>
+                Investeringar per nämnd {{ f.budgetar }}. Ange mnkr, eller lämna tomt och ange förändringen mot
+                planförutsättningarnas investeringsbudget. Nämnderna heter som i planförutsättningarna. Investeringsprojekten
+                skrivs nära originalets text, med beloppet (negativt för en minskning). Kryssa i Avläst när förslaget inte
+                ändrar investeringarna.
+              </caption>
+              <thead><tr><th>Nämnd</th><th>Mnkr</th><th>Förändring, mnkr</th><th>Sida</th><th /></tr></thead>
+              <tbody>
+                <template v-for="(n, i) in form.investeringar.namnder" :key="i">
+                  <tr :data-investering="n.organ">
+                    <td><input v-model="n.organ" aria-label="Nämnd" /></td>
+                    <td><input v-model="n.mnkr" inputmode="decimal" aria-label="Investeringar, mnkr" /></td>
+                    <td><input v-model="n.forandring" inputmode="decimal" :disabled="!!n.mnkr.trim()" aria-label="Investeringarnas förändring, mnkr" /></td>
+                    <td><input v-model="n.sida" class="kort-falt" aria-label="Sida" /></td>
+                    <td>
+                      <button type="button" @click="form.investeringar.namnder.splice(i, 1)">Ta bort</button>
+                      <button type="button" data-testid="lagg-till-projekt" @click="n.projekt.push({ text: '', mnkr: '', sida: '' })">Lägg till projekt</button>
+                    </td>
+                  </tr>
+                  <tr v-for="(x, k) in n.projekt" :key="`${i}-${k}`" class="atgard" data-testid="projektfalt" :data-investering-projekt="n.organ">
+                    <td><textarea v-model="x.text" rows="2" aria-label="Investeringsprojekt" placeholder="Projekt, nära originalets text" /></td>
+                    <td><input v-model="x.mnkr" inputmode="decimal" aria-label="Projektets belopp, mnkr" placeholder="mnkr" /></td>
+                    <td />
+                    <td><input v-model="x.sida" class="kort-falt" aria-label="Projektets sida" /></td>
+                    <td><button type="button" @click="n.projekt.splice(k, 1)">Ta bort projekt</button></td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+            <div class="falt">
+              <button type="button" data-testid="lagg-till-investering" @click="form.investeringar.namnder.push({ organ: '', mnkr: '', forandring: '', sida: '', projekt: [] })">Lägg till investering</button>
+              <label class="kryss"><input v-model="form.investeringar.avlast" type="checkbox" :disabled="form.investeringar.namnder.length > 0" data-testid="investeringar-avlasta" /> Investeringarna är avlästa</label>
+              <label>Förslagets totalsumma, mnkr <input v-model="form.investeringar.totalt.mnkr" inputmode="decimal" class="kort-falt" data-testid="investeringar-totalt-falt" /></label>
+              <label>Sida <input v-model="form.investeringar.totalt.sida" inputmode="numeric" class="kort-falt" aria-label="Totalsummans sida" /></label>
+            </div>
 
             <fieldset class="grupp">
               <legend>Behandling där förslaget ställdes</legend>

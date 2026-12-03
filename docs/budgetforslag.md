@@ -1,6 +1,6 @@
 # Partiernas budgetförslag
 
-Partiernas budgetförslag till kommunfullmäktige läses in i en gemensam budgetmodell för budgetåret (kravspec 17A, #48, #58). Alla förslag för ett budgetår utgår från samma **planförutsättningar**. Ett förslag anger bara sina politiska prioriteringar: ram per nämnd, en ändrad skattesats och sitt budgeterade resultat. Läsaren jämför förslagen med varandra, med planförutsättningarna och med den antagna budgeten.
+Partiernas budgetförslag till kommunfullmäktige läses in i en gemensam budgetmodell för budgetåret (kravspec 17A, #48, #58). Alla förslag för ett budgetår utgår från samma **planförutsättningar**. Ett förslag anger bara sina politiska prioriteringar: ram per nämnd, en ändrad skattesats, sitt budgeterade resultat och sin investeringsbudget per nämnd. Läsaren jämför förslagen med varandra, med planförutsättningarna och med den antagna budgeten.
 
 ## Filerna
 
@@ -75,7 +75,8 @@ Bredvid förslagen beskriver `budget.json` varje förslag. Filen tas fram en gå
 | `resultat` | `procent` av skatteintäkter och generella bidrag och utjämning, eller `mnkr`, som räknas om till procent. |
 | `behandling` | `{organ, datum, paragraf}` för behandlingen där förslaget ställdes. Organet är `KF` om det utelämnas. En `behandling` överst i filen gäller alla förslag som inte anger en egen. |
 | `summering` | Ett svar per fråga i mallen, se *Summering*. |
-| `anmarkning` | Det läsaren behöver veta om hur förslaget redovisar siffrorna, till exempel att det räknat från en annan version av planförutsättningarna eller ändrar investeringarna. |
+| `investeringar` | Investeringsbudgeten per nämnd, med investeringsprojekt (#266), se *Investeringar per nämnd*. Utan fältet är investeringarna inte avlästa. |
+| `anmarkning` | Det läsaren behöver veta om hur förslaget redovisar siffrorna, till exempel att det räknat från en annan version av planförutsättningarna eller ändrar upplåningen eller kassaflödet. |
 
 ### Åtgärder per nämnd
 
@@ -90,6 +91,31 @@ En ram kan ha en lista `atgarder` med de besparingar och satsningar förslaget a
 **Avläst eller inte.** `"atgarder": []` betyder att redaktören har läst förslaget och att det inte anger några åtgärder för nämnden. Saknas fältet är åtgärderna inte avlästa, och det står så för läsaren. Läs därför av varje nämnd som förslaget tar upp, också en oförändrad.
 
 Åtgärderna står oftare i löptext än i tabeller, så avläsningen är mer tolkning än för ramarna. Därför krävs sidan. Står det inte i dokumentet vilken nämnd en åtgärd hör till, eller om den är en besparing eller en satsning, avgör redaktionen det utifrån hur kommunen är organiserad. En åtgärd som gäller flera nämnder utan belopp per nämnd, till exempel en avgiftshöjning i alla verksamheter, tas inte med. En ogiltig åtgärd (utan text, med okänt fält, utan sida i en PDF) stoppar inläsningen med fil och fel.
+
+### Investeringar per nämnd
+
+Planförutsättningarna har en investeringsbudget per nämnd (tabellen `Investeringar`). Fältet `investeringar` är förslagets (#266):
+
+```json
+"investeringar": {
+  "namnder": [{"organ": "Samhällsnämnden", "forandring": -6, "sida": 5, "projekt": [
+    {"text": "Projektet som det står i förslaget.", "mnkr": -6, "sida": 5}
+  ]}],
+  "totalt": {"mnkr": 140.8, "sida": 5}
+}
+```
+
+| Fält | Innehåll |
+|---|---|
+| `namnder` | Per nämnd: `mnkr` eller `forandring` mot planförutsättningens investeringsbudget för nämnden, och `sida`. En förändring räknas om till mnkr. Nämnderna heter som i planförutsättningarna. |
+| `projekt` | Förslagets investeringsprojekt för nämnden, som åtgärderna: `text` nära originalet, `mnkr` när förslaget anger ett belopp (negativt för en minskning) och `sida`. |
+| `totalt` | Förslagets egen totalsumma för investeringarna, `{mnkr, sida}`, när förslaget anger en. Den kontrolleras mot summan per nämnd. |
+
+**Avläst eller inte, aldrig ett antagande.** Att fältet `investeringar` finns betyder att redaktören har läst av investeringarna. `{"namnder": []}` betyder att förslaget inte ändrar planförutsättningens investeringar, och de visas då som oförändrade. En avläst nämnd som förslaget inte tar upp är också oförändrad. Saknas fältet står det "Investeringarna är inte avlästa", och inget antas.
+
+**Bara det förslaget anger räknas.** Plattformen visar investeringarna och förändringen mot planförutsättningen per nämnd och totalt. Effekter på resultat, avskrivningar, räntor, upplåning eller kassaflöde räknas inte fram. Anger förslaget själv en ändrad upplåning eller ett ändrat kassaflöde står det som `anmarkning`.
+
+En ogiltig post (okänt fält, okänd nämnd, en förändring för en nämnd utan investeringsbudget i planförutsättningarna, saknad sida i en PDF) stoppar inläsningen med fil och fel.
 
 ### Summering
 
@@ -122,6 +148,7 @@ Applikationen räknar fram:
 - **Skatteintäkternas förändring:** skatteintäkterna × öre / 100 / skattesatsen. 10 öre 2027 är cirka −6,4 mnkr.
 - **Resultat i mnkr:** procenten av förslagets bas.
 - **Beräknat resultat:** planförutsättningarnas resultat − summan av förändringarna + skatteintäkternas förändring.
+- **Investeringar** per nämnd och totalt: förslagets investeringsbudget och förändringen mot planförutsättningens, med antalet investeringsprojekt och summan av deras belopp. En nämnd som förslaget inte tar upp är oförändrad när investeringarna är avlästa. Inget annat räknas fram ur investeringarna.
 - **Täckning** per nämnd: antalet åtgärder och summan av deras belopp, mot förändringen. En ram som ändras utan åtgärder, enligt avläsningen, markeras "Inga åtgärder anges". En förändring under 0,05 mnkr är avrundning och räknas inte som en ändrad ram.
 - **Differens:** förslagets resultat i mnkr − det beräknade. Skiljer de sig saknar förslaget finansiering för skillnaden, eller redovisar den inte. Exempel 2027, mot kommunens planförutsättningar (resultat 50,3 mnkr, nämnderna 2 144,7 mnkr): L budgeterar cirka 80 mnkr men sparar bara 10,7 mnkr netto på ramarna (beräknat 61,0, differens 18,9), och SD räknar resultatet som skatter och bidrag minus ramar och utelämnar kostnaderna utanför nämnderna (beräknat 22,2, differens 22,2). M sänker skatten med 10 öre och går nästan ihop (differens −1,3).
 
@@ -139,7 +166,7 @@ Kommandot läser först planförutsättningarna och sedan förslagen, och skapar
 
 Planförutsättningarna rättas i Excelfilen och läses in igen. Under Politik och beslut → Budgetutkast visas alla tabeller med källa och länk till sidan i förslaget, och kontrollsummorna: det angivna beloppet minus summan av posterna (±0 betyder att tabellen går ihop).
 
-En redaktör rättar ett förslags utkast på samma sida. En ram kan anges i mnkr eller som förändring. Under varje ram lägger redaktören till, ändrar och tar bort åtgärder, och kryssar i Avläst när förslaget inte anger några för nämnden, och utgivaren ser dem med belopp, sidlänk och täckning innan granskningen. En utgivare som inte läst in eller ändrat uppgifterna granskar och publicerar dem (utkast → granskad → publicerad, kravspec 18, ADR-0002). Ändras ett granskat förslag blir det utkast igen.
+En redaktör rättar ett förslags utkast på samma sida. En ram kan anges i mnkr eller som förändring. Investeringarna per nämnd rättas på samma sätt, med investeringsprojekt under varje nämnd, förslagets totalsumma och krysset Investeringarna är avlästa när förslaget inte ändrar dem. Utgivaren ser dem med belopp, sidlänk och projektens täckning före granskningen. Under varje ram lägger redaktören till, ändrar och tar bort åtgärder, och kryssar i Avläst när förslaget inte anger några för nämnden, och utgivaren ser dem med belopp, sidlänk och täckning innan granskningen. En utgivare som inte läst in eller ändrat uppgifterna granskar och publicerar dem (utkast → granskad → publicerad, kravspec 18, ADR-0002). Ändras ett granskat förslag blir det utkast igen.
 
 ## Koppling till behandlingen
 
@@ -153,6 +180,8 @@ Fullmäktige behandlade förslagen för 2027 den 2026-06-15 i § 108 utan voteri
 ## Jämförelse
 
 Läsaren ser de publicerade förslagen för ett budgetår bredvid varandra, med planförutsättningarna först och den antagna budgeten som första förslag. Per nämnd visas ramen med förändringen mot planförutsättningen, och sedan skattesatsen (planförutsättningen ± förändringen), resultatet i mnkr och procent, det beräknade resultatet och differensen. Planförutsättningarnas resultat-, investerings-, balans- och kassaflödesbudget visas en gång under förslagen, gemensamt för alla.
+
+**Investeringar:** under resultatet står investeringsbudgeten per nämnd, planförutsättningarnas först, och för varje förslag beloppet med förändringen och antalet investeringsprojekt, "Oförändrad" eller "Inte avlästa", och sist investeringarna totalt.
 
 Förändringar och beräknat resultat visas först när årets planförutsättningar är publicerade. Dessförinnan, och för ett år utan planförutsättningar, visas förslagens egna ramar, skattesats och resultat i procent.
 
@@ -168,6 +197,16 @@ Förändringar och beräknat resultat visas först när årets planförutsättni
 | Tar inte upp nämnden | Förslaget har ingen ram för nämnden. |
 
 **Differensanalys:** när den antagna budgeten för året finns visas skillnaden mot den per nämnd i kronor och procent, för resultatet i mnkr och för skattesatsen i öre.
+
+## Två förslag mot varandra
+
+Läsaren väljer två förslag för samma budgetår, A och B, på en egen sida med delbar adress: `/politik/budget/2027/jamfor?a=C&b=SD` (#266). Sidan nås från översikten (Jämför två förslag) och från varje förslags sida (Jämför med …). Ett förslag i en ytterligare budgetbehandling har nyckeln med undermappen (`b=november%2FM%2BS`).
+
+Planförutsättningarna står först, sedan A och B med belopp och förändring mot planförutsättningen, för ramar och investeringar per nämnd och totalt, skattesatsen och det budgeterade resultatet. Den sista kolumnen är skillnaden B − A. Planförutsättningarna är grunden, och B − A är ett tillägg.
+
+Förslag från olika budgetbehandlingar kan jämföras. Varje förslag mäts mot sin egen budgetbehandlings planförutsättningar. Skiljer de sig visas en kolumn för varje och notisen "Förslagen utgår från olika planförutsättningar". B − A är då skillnaden mellan förslagens egna belopp. Jämförelser mellan budgetår ingår inte. En nämnd som ett förslag inte tar upp räknas med planförutsättningens belopp (oförändrad), och investeringar som inte är avlästa har ingen skillnad.
+
+API: `GET /api/budget/{år}/jamfor?a=…&b=…`. En nyckel som inte är ett publicerat förslag står i `saknas`.
 
 ## Jämfört med SKR:s prognoser
 
