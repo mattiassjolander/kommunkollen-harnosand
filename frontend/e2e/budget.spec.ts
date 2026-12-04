@@ -889,8 +889,25 @@ test('redaktören läser av investeringarna och utgivaren publicerar dem (#266)'
   expect((await new AxeBuilder({ page }).withTags(WCAG_266).analyze()).violations).toEqual([])
   await utkast.getByTestId('granska').click()
   await expect(utkast.getByTestId('publicera')).toBeVisible()
+  // Medan publiceringen pågår säger statusraden det, och knapparna är avstängda så att ett andra klick inte skickar
+  // anropet igen. Svaret fördröjs här, så att läget syns.
+  let anrop = 0
+  let slapp = () => {}
+  const fordrojd = new Promise<void>((r) => (slapp = r))
+  await page.route('**/api/budgetforslag/*/publicering', async (route) => {
+    anrop += 1
+    await fordrojd
+    await route.continue()
+  })
   await utkast.getByTestId('publicera').click()
+  await expect(utkast.getByRole('status')).toHaveText('Publicerar … Det kan ta en stund.')
+  await expect(utkast.getByTestId('publicera')).toBeDisabled()
+  await expect(utkast.getByTestId('kassera')).toBeDisabled()
+  await utkast.getByTestId('publicera').click({ force: true })
+  slapp()
   await expect(page.locator('[data-testid="budgetutkast"][data-nyckel="L"]')).toHaveCount(0)
+  expect(anrop).toBe(1)
+  await page.unroute('**/api/budgetforslag/*/publicering')
 })
 
 test('läsaren ser investeringarna i översikten och på förslagets sida (#266)', async ({ page }) => {
