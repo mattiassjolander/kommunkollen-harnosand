@@ -56,6 +56,9 @@ const laddar = ref(true)
 const fel = ref<string | null>(null)
 const oppen = ref<number | null>(null)
 const meddelande = reactive<Record<string, string>>({})
+// Kort med ett anrop som pågår. Knapparna är avstängda så att ett andra klick inte skickar anropet igen, och
+// statusraden säger vad som pågår. En publicering kan ta en stund, eftersom förslagets text läggs in i sökindexet.
+const pagar = reactive<Record<string, boolean>>({})
 // Publicerade och återkallade, för att återkalla och för att se varför något återkallades.
 const publPlaner = ref<Planutkast[]>([])
 const publForslag = ref<Budgetutkast[]>([])
@@ -228,17 +231,27 @@ async function steg<T extends { id: number; status: string }>(
   id: number,
   gor: () => Promise<T>,
   klart: string,
+  arbetar: string,
 ) {
-  meddelande[nyckel] = ''
+  if (pagar[nyckel]) return false
+  pagar[nyckel] = true
+  meddelande[nyckel] = arbetar
   try {
     const ny = await gor()
     if (ny.status === 'publicerad') lst.value = lst.value.filter((x) => x.id !== id)
     else lst.value = lst.value.map((x) => (x.id === id ? ny : x))
     meddelande[nyckel] = klart
     if (ny.status !== 'utkast') oppen.value = null
+    return true
   } catch (e) {
-    if (e instanceof EjInloggad) return utloggad()
+    if (e instanceof EjInloggad) {
+      utloggad()
+      return false
+    }
     meddelande[nyckel] = e instanceof Error ? e.message : String(e)
+    return false
+  } finally {
+    delete pagar[nyckel]
   }
 }
 const spara = (f: Budgetutkast) =>
@@ -255,17 +268,19 @@ const spara = (f: Budgetutkast) =>
         uppgifter: uppgifter(form.value!, f.uppgifter),
       }),
     'Sparat som utkast.',
+    'Sparar …',
   )
-const granska = (f: Budgetutkast) => steg(`f${f.id}`, lista, f.id, () => granskaBudgetforslag(f.id), 'Granskat.')
+const granska = (f: Budgetutkast) => steg(`f${f.id}`, lista, f.id, () => granskaBudgetforslag(f.id), 'Granskat.', 'Granskar …')
+const PUBLICERAR = 'Publicerar … Det kan ta en stund.'
 // Efter en publicering hämtas listorna igen, eftersom den förra publicerade versionen nu är ersatt.
 const publicera = async (f: Budgetutkast) => {
-  await steg(`f${f.id}`, lista, f.id, () => publiceraBudgetforslag(f.id), 'Publicerat.')
-  await ladda(false)
+  const klar = await steg(`f${f.id}`, lista, f.id, () => publiceraBudgetforslag(f.id), 'Publicerat.', PUBLICERAR)
+  if (klar) await ladda(false)
 }
-const granskaPlan = (p: Planutkast) => steg(`p${p.id}`, planer, p.id, () => granskaPlanforutsattningar(p.id), 'Granskat.')
+const granskaPlan = (p: Planutkast) => steg(`p${p.id}`, planer, p.id, () => granskaPlanforutsattningar(p.id), 'Granskat.', 'Granskar …')
 const publiceraPlan = async (p: Planutkast) => {
-  await steg(`p${p.id}`, planer, p.id, () => publiceraPlanforutsattningar(p.id), 'Publicerat.')
-  await ladda(false)
+  const klar = await steg(`p${p.id}`, planer, p.id, () => publiceraPlanforutsattningar(p.id), 'Publicerat.', PUBLICERAR)
+  if (klar) await ladda(false)
 }
 async function aterkalla(slag: 'p' | 'f', id: number) {
   const nyckel = `${slag}${id}`
@@ -346,7 +361,7 @@ function planuppgifter(): Planuppgifterin {
   }
 }
 async function sparaPlan(p: Planutkast) {
-  await steg(`p${p.id}`, planer, p.id, () => andraPlanforutsattningar(p.id, planuppgifter()), 'Sparat som utkast.')
+  await steg(`p${p.id}`, planer, p.id, () => andraPlanforutsattningar(p.id, planuppgifter()), 'Sparat som utkast.', 'Sparar …')
   if (meddelande[`p${p.id}`] === 'Sparat som utkast.') oppenPlan.value = null
 }
 function borjaAterkalla(nyckel: string) {
@@ -470,16 +485,16 @@ const kontroller = (p: Planutkast, t: Plantabell) => p.kontroller.filter((k) => 
               </tfoot>
             </table>
             <div class="knappar">
-              <button type="submit" class="primar" data-testid="spara-plan">Spara</button>
+              <button type="submit" class="primar" :disabled="pagar[`p${p.id}`]" data-testid="spara-plan">Spara</button>
               <button type="button" @click="oppenPlan = null">Avbryt</button>
             </div>
           </form>
           <div class="knappar">
-            <button v-if="arRedaktor && oppenPlan !== p.id" type="button" data-testid="ratta-plan" @click="oppnaPlan(p)">Rätta</button>
-            <button v-if="arUtgivare && p.status === 'utkast'" type="button" :disabled="egen(p)" :title="egen(p) ? 'Du har läst in planförutsättningarna' : ''" data-testid="granska" @click="granskaPlan(p)">Granska</button>
-            <button v-if="arUtgivare && p.status === 'granskad'" type="button" :disabled="egen(p)" data-testid="publicera" @click="publiceraPlan(p)">Publicera</button>
-            <button v-if="arUtgivare && kasseras !== `p${p.id}`" type="button" data-testid="kassera" @click="kasseras = `p${p.id}`">Kassera</button>
-            <span v-if="meddelande[`p${p.id}`]" class="meddelande" role="status">{{ meddelande[`p${p.id}`] }}</span>
+            <button v-if="arRedaktor && oppenPlan !== p.id" type="button" :disabled="pagar[`p${p.id}`]" data-testid="ratta-plan" @click="oppnaPlan(p)">Rätta</button>
+            <button v-if="arUtgivare && p.status === 'utkast'" type="button" :disabled="egen(p) || pagar[`p${p.id}`]" :title="egen(p) ? 'Du har läst in planförutsättningarna' : ''" data-testid="granska" @click="granskaPlan(p)">Granska</button>
+            <button v-if="arUtgivare && p.status === 'granskad'" type="button" :disabled="egen(p) || pagar[`p${p.id}`]" data-testid="publicera" @click="publiceraPlan(p)">Publicera</button>
+            <button v-if="arUtgivare && kasseras !== `p${p.id}`" type="button" :disabled="pagar[`p${p.id}`]" data-testid="kassera" @click="kasseras = `p${p.id}`">Kassera</button>
+            <span v-if="meddelande[`p${p.id}`]" class="meddelande" role="status" :aria-busy="pagar[`p${p.id}`] ? 'true' : undefined" :data-arbetar="pagar[`p${p.id}`] ? '' : undefined">{{ meddelande[`p${p.id}`] }}</span>
           </div>
           <Kasseringsformular
             v-if="kasseras === `p${p.id}`"
@@ -637,11 +652,11 @@ const kontroller = (p: Planutkast, t: Plantabell) => p.kontroller.filter((k) => 
           </div>
 
           <div class="knappar">
-            <button v-if="arRedaktor && oppen !== f.id" type="button" @click="oppna(f)">Rätta</button>
-            <button v-if="arUtgivare && f.status === 'utkast'" type="button" :disabled="egen(f)" :title="egen(f) ? 'Du har läst in eller ändrat förslaget' : ''" data-testid="granska" @click="granska(f)">Granska</button>
-            <button v-if="arUtgivare && f.status === 'granskad'" type="button" :disabled="egen(f)" data-testid="publicera" @click="publicera(f)">Publicera</button>
-            <button v-if="arUtgivare && kasseras !== `f${f.id}`" type="button" data-testid="kassera" @click="kasseras = `f${f.id}`">Kassera</button>
-            <span v-if="meddelande[`f${f.id}`]" class="meddelande" role="status">{{ meddelande[`f${f.id}`] }}</span>
+            <button v-if="arRedaktor && oppen !== f.id" type="button" :disabled="pagar[`f${f.id}`]" @click="oppna(f)">Rätta</button>
+            <button v-if="arUtgivare && f.status === 'utkast'" type="button" :disabled="egen(f) || pagar[`f${f.id}`]" :title="egen(f) ? 'Du har läst in eller ändrat förslaget' : ''" data-testid="granska" @click="granska(f)">Granska</button>
+            <button v-if="arUtgivare && f.status === 'granskad'" type="button" :disabled="egen(f) || pagar[`f${f.id}`]" data-testid="publicera" @click="publicera(f)">Publicera</button>
+            <button v-if="arUtgivare && kasseras !== `f${f.id}`" type="button" :disabled="pagar[`f${f.id}`]" data-testid="kassera" @click="kasseras = `f${f.id}`">Kassera</button>
+            <span v-if="meddelande[`f${f.id}`]" class="meddelande" role="status" :aria-busy="pagar[`f${f.id}`] ? 'true' : undefined" :data-arbetar="pagar[`f${f.id}`] ? '' : undefined">{{ meddelande[`f${f.id}`] }}</span>
           </div>
           <Kasseringsformular
             v-if="kasseras === `f${f.id}`"
@@ -760,7 +775,7 @@ const kontroller = (p: Planutkast, t: Plantabell) => p.kontroller.filter((k) => 
 
             <label class="bred">Anmärkning <textarea v-model="form.anmarkning" rows="2" /></label>
             <div class="knappar">
-              <button type="submit" class="primar" data-testid="spara">Spara</button>
+              <button type="submit" class="primar" :disabled="pagar[`f${f.id}`]" data-testid="spara">Spara</button>
               <button type="button" @click="oppen = null">Avbryt</button>
             </div>
           </form>

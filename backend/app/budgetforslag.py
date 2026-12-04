@@ -64,6 +64,7 @@ import re
 import sys
 import tarfile
 import tempfile
+import threading
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -73,7 +74,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 from . import planforutsattningar as pf
-from . import kassering, protokoll, skatteunderlag, uppfoljning
+from . import db, kassering, protokoll, skatteunderlag, uppfoljning
 from .planforutsattningar import EjTillatet, Konflikt, Ogiltig
 
 __all__ = ["EjTillatet", "Konflikt", "Ogiltig"]
@@ -872,8 +873,9 @@ def publicera(conn: psycopg.Connection, forslag_id: int, utgivare: str, nu: date
         # Versionen den ersätter, om den inte hann publiceras.
         conn.execute("UPDATE budgetforslag SET status = 'ersatt' WHERE id = %s AND status IN ('utkast', 'granskad')",
                      (r["ersatter_id"],))
-    _uppdatera_sokindex(conn)
     conn.commit()
+    # Sökindexet uppdateras efter svaret med `uppdatera_sokindex`: texten läses ur originalet, ibland med OCR, och
+    # det kan ta längre tid än proxyn väntar (Cloudflare svarar 524 efter 100 sekunder).
     return las(conn, forslag_id)
 
 
@@ -882,6 +884,19 @@ def _uppdatera_sokindex(conn: psycopg.Connection) -> None:
     from . import sokindex
 
     sokindex.uppdatera(conn, typer=("budgetforslag",))
+
+
+_sokindexlas = threading.Lock()
+
+
+def uppdatera_sokindex(database_url: str) -> None:
+    """Lägger de publicerade förslagens text i sökindexet, efter publiceringen och utanför anropet.
+
+    En uppdatering i taget, så att två publiceringar i följd inte läser samma original samtidigt. Ett fel loggas och
+    stoppar inget. Det som inte hann indexeras tas med vid nästa publicering eller insamling."""
+    with _sokindexlas, db.connect(database_url) as conn:
+        _uppdatera_sokindex(conn)
+        conn.commit()
 
 
 def ny_version(conn: psycopg.Connection, forslag_id: int, data: dict, redaktor: str, nu: datetime) -> dict:

@@ -13,7 +13,7 @@ import secrets
 from pathlib import Path
 
 import httpx
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, RedirectResponse
 from starlette.middleware.sessions import SessionMiddleware
 
@@ -912,8 +912,12 @@ def create_app(
         return _budget(budgetforslag.granska, forslag_id, anv.epost, datetime.now(timezone.utc))
 
     @app.post("/api/budgetforslag/{forslag_id}/publicering")
-    def publicera_budgetforslag(forslag_id: int, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
-        return _budget(budgetforslag.publicera, forslag_id, anv.epost, datetime.now(timezone.utc))
+    def publicera_budgetforslag(forslag_id: int, bakgrund: BackgroundTasks,
+                                anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
+        ut = _budget(budgetforslag.publicera, forslag_id, anv.epost, datetime.now(timezone.utc))
+        # Sökindexet efter svaret, så att publiceringen inte väntar på att texten läses ur originalet.
+        bakgrund.add_task(budgetforslag.uppdatera_sokindex, database_url)
+        return ut
 
     @app.post("/api/budgetforslag/{forslag_id}/versioner", status_code=201)
     def ny_version_av_budgetforslag(forslag_id: int, data: dict,
