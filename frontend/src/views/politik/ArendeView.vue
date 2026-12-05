@@ -63,12 +63,6 @@ const ovriga = computed(() =>
 </script>
 
 <template>
-  <nav class="brodsmulor" aria-label="Brödsmulor">
-    <RouterLink to="/politik">Politik och beslut</RouterLink>
-    <span aria-hidden="true">›</span>
-    <span>Ärende</span>
-  </nav>
-
   <p v-if="laddar">Hämtar uppgifter…</p>
   <p v-else-if="fel" class="fel">{{ fel }}</p>
 
@@ -178,16 +172,6 @@ const ovriga = computed(() =>
 .beslutslank {
   font-size: 12px;
   margin-left: 8px;
-  color: var(--accent);
-}
-.brodsmulor {
-  display: flex;
-  gap: 8px;
-  font-size: 13px;
-  color: var(--ink-muted);
-  margin-bottom: 12px;
-}
-.brodsmulor a {
   color: var(--accent);
 }
 .vyhuvud {

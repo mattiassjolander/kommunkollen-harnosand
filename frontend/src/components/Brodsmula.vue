@@ -1,16 +1,20 @@
 <script setup lang="ts">
-// Brödsmulan ovanför vyns rubrik (#146): huvudvyn, och för en detaljsida också undervyn.
-// Visas bara i huvudvyer med undervyer.
+// Sidans enda brödsmula (#146, #262), ovanför vyns rubrik: huvudvyn, för en detaljsida också undervyn ur
+// navigering.ts, och sist de detaljled som detaljvyn har satt med useBrodsmula (brodsmula.ts).
+// Sidans eget namn står inte med, eftersom det står i h1. Visas bara i huvudvyer med undervyer.
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
+import { useDetaljled } from '../brodsmula'
 import { plats } from '../navigering'
 
 const route = useRoute()
+const detaljled = useDetaljled()
 const leder = computed(() => {
   const p = plats(route.path)
   if (!p?.huvudvy.undervyer) return []
   const huvud = { namn: p.huvudvy.namn, till: p.huvudvy.undervyer[0].till }
-  return p.undervy && !p.exakt && p.undervy.till !== huvud.till ? [huvud, p.undervy] : [huvud]
+  const struktur = p.undervy && !p.exakt && p.undervy.till !== huvud.till ? [huvud, p.undervy] : [huvud]
+  return [...struktur, ...detaljled.value]
 })
 </script>
 
