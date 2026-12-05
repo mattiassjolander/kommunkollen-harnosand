@@ -245,8 +245,11 @@ dd {
     clip: rect(0 0 0 0);
     white-space: nowrap;
   }
+  /* Målstorlek 44 × 44 px på pekskärm (#261). */
   .knapp {
-    min-width: 32px;
+    width: 44px;
+    height: 44px;
+    padding: 0;
     justify-content: center;
   }
 }

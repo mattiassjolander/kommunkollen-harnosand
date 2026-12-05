@@ -438,7 +438,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tangent))
     flex-wrap: wrap;
     align-items: center;
     position: relative;
-    padding-right: 36px;
+    padding-right: 52px;
   }
   .platslogotyp {
     width: 120px;
@@ -448,8 +448,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tangent))
     position: absolute;
     top: 0;
     right: 0;
-    width: 32px;
-    height: 32px;
+    /* Målstorlek 44 × 44 px på pekskärm (#261). */
+    width: 44px;
+    height: 44px;
     border: 1px solid var(--line);
     border-radius: var(--radius);
     background: var(--surface-raised);
@@ -475,7 +476,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tangent))
     font: inherit;
     font-size: 14px;
     cursor: pointer;
-    height: 36px;
+    height: 44px;
+    min-width: 44px;
   }
   .behallare {
     padding-left: 16px;

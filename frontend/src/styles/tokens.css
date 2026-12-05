@@ -226,3 +226,27 @@ a {
 .tal {
   font-variant-numeric: tabular-nums;
 }
+
+/* Smal skärm: inmatningsfält har 16 px text, så att iOS Safari inte zoomar in när fältet får fokus (#261).
+   Regeln ligger här och inte i komponenterna, så att nya fält får den automatiskt. !important behövs för att
+   vinna över komponenternas egna storlekar, som har högre specificitet. */
+@media (max-width: 900px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+/* Reducerad rörelse (#261): inga animationer, övergångar eller mjuk skrollning. Inte den vanliga snutten med en
+   kort tid som 0.01ms: en tid på * gör varje stiländring till en övergång, och då hittar document.getAnimations()
+   animationer som inte finns (högtidstemats kontroll fick 9 i stället för 0). */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

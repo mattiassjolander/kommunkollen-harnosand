@@ -182,6 +182,13 @@ onBeforeUnmount(() => {
   outline: 2px solid var(--sidhuvud-ink);
   outline-offset: 2px;
 }
+/* Smal skärm: målstorlek 44 × 44 px på pekskärm (#261). */
+@media (max-width: 900px) {
+  .notisknapp {
+    width: 44px;
+    height: 44px;
+  }
+}
 /* Siffran: vit etikett med sidhuvudets blå text. Den bär aldrig betydelsen ensam (aria-label har antalet). */
 .siffra {
   position: absolute;
