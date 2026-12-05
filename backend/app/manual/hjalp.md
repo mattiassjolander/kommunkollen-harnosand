@@ -19,7 +19,7 @@ Kommunkollen har tre roller.
 
 En person kan ha både rollen redaktör och rollen utgivare. Rollen utgivare är inte samma sak som ansvarig utgivare, som är den person som bär det juridiska ansvaret enligt utgivningsbeviset.
 
-Du loggar in med Google via **Logga in** längst ner i sidomenyn. Bara konton som administratören har lagt in i tillåtelselistan kommer in, och listan anger också rollerna. Ändras listan gäller det direkt.
+Du loggar in med Google via **Logga in** längst ner i sidomenyn. Bara konton som en utgivare har lagt in under [Redaktionen](/redaktion/redaktionen) kommer in, och där står också rollerna. En ändring gäller direkt.
 
 ### Utkast, granskad och publicerad
 
@@ -41,7 +41,7 @@ Ersatta, återkallade och kasserade versioner visas som historik på redaktionss
 
 ## Redaktionens sidor
 
-Sidorna finns under **Redaktion** i sidomenyn, i grupperna Granska, Registrera och Konton. Siffran vid en sida är antalet som väntar.
+Sidorna finns under **Redaktion** i sidomenyn, i grupperna Granska, Registrera och Konfiguration. Siffran vid en sida är antalet som väntar.
 
 | Sida | Används till | Vem ser sidan |
 |---|---|---|
@@ -56,6 +56,7 @@ Sidorna finns under **Redaktion** i sidomenyn, i grupperna Granska, Registrera o
 | [Tidningsartiklar](/redaktion/tidningsartiklar) | Granska och publicera länkar till tidningsartiklar | Redaktör och utgivare |
 | [Sammanträdesplaner](/redaktion/sammantradesplaner) | Jämföra planerna på webbsidan med organens beslut | Redaktör |
 | [Budgetutkast](/redaktion/budgetutkast) | Kontrollera, rätta och publicera planförutsättningar, budgetförslag och budget och utfall | Redaktör och utgivare |
+| [Redaktionen](/redaktion/redaktionen) | Lägga till, ändra och ta bort konton, roller och jävsdeklarationer | Utgivare |
 | [Inloggningar](/redaktion/inloggningar) | Se vem som har loggat in och när | Utgivare |
 
 En del redaktionellt arbete görs på de vanliga sidorna, där redaktionen ser extra rutor: rättelseformuläret längst ner på en behandling, rutan Tidningsartiklar på ett sammanträde och en behandling, granskningen av protokollet och lagvarningarna på sammanträdet och behandlingen, sammanslagning och partiperioder på en ledamots sida och kön och födelseår under [Sammansättning](/politik/sammansattning).
@@ -266,9 +267,23 @@ En process är en arbetsgång som redaktionen har valt att beskriva ur reglement
 
 Det publicerade finns under [Styrande dokument → Processer](/politik/styrande-dokument/processer). När ett dokument som ett steg citerar får en ny version märks steget *Dokumentet har ändrats*. Står citatet kvar och håller steget, välj **Håller fortfarande**. Annars återkallar en utgivare processen och skillen körs för den igen.
 
+## Redaktionen
+
+[Redaktionen](/redaktion/redaktionen) visar alla konton som får logga in, även rena läsare. Bara utgivare ser sidan, och bara här syns e-postadresserna.
+
+- **Lägg till konto.** Ange namn, e-postadressen till personens Google-konto och roller. För en redaktör eller utgivare fyller du också i jävsdeklarationen: partimedlemskap, valt ur listan eller *Inget parti*, politiska uppdrag och anställning eller uppdrag i kommunen. Alla fält krävs. Skriv *Inga* när svaret är inga.
+- **Ändra** och **Ta bort.** En ändring gäller direkt, utan granskning, eftersom granskningsflödet gäller uppgifter och inte behörigheter. En borttagen person förlorar åtkomsten vid nästa anrop.
+- **Skydd mot utelåsning.** Du kan inte ändra dina egna roller eller din egen e-postadress, och inte ta bort dig själv. Be en annan utgivare om det. Den sista utgivaren kan inte tas bort och kan inte förlora rollen utgivare.
+- **Ansvarig utgivare.** Markeringen sitter på exakt en person. Sätter du den på någon flyttas den dit.
+- **Om-sidan.** Redaktörer och utgivare står direkt i jävsdeklarationen på [Om-sidan](/om#om-jav), med namn och roll men utan e-postadress. Läsare står inte där. Ett fält som inte är ifyllt visas som en platshållare, och raden har etiketten *Jävsuppgifter saknas* på Redaktionen.
+- **Historik.** Varje ändring sparas med vem som gjorde den, när och vad, med namn och utan e-postadress.
+- **Senaste inloggning och senast aktiv.** Senast aktiv är när kontot senast använde plattformen, uppdaterat högst var femte minut. Bara tidpunkten sparas, aldrig vad kontot gjorde, och den gallras efter 3 månader.
+
+Kontona lästes in från serverns tillåtelselista `AUTH_ANVANDARE` vid den första starten, utan namn och jävsuppgifter. Fyll i dem här.
+
 ## Inloggningar
 
-[Inloggningar](/redaktion/inloggningar) visar vem som har loggat in och när, de senaste 3 månaderna, och nekade försök per dag. Bara utgivare ser sidan. Loggen sparar inga e-postadresser. Ett konto känns igen på sin pseudonyma kod, som är densamma även om namnet ändras. Använd sidan för att upptäcka inloggningar som inte borde finnas, och be administratören ta bort kontot ur tillåtelselistan.
+[Inloggningar](/redaktion/inloggningar) visar vem som har loggat in och när, de senaste 3 månaderna, och nekade försök per dag, och för varje konto när det senast var aktivt. Bara utgivare ser sidan. Loggen sparar inga e-postadresser. Ett konto känns igen på sin pseudonyma kod, som är densamma även om namnet ändras. Använd sidan för att upptäcka inloggningar som inte borde finnas, och ta bort kontot under [Redaktionen](/redaktion/redaktionen).
 
 ## Kön och födelseår
 

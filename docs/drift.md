@@ -43,7 +43,7 @@ ssh kommunkollen "cd /opt/kommunkollen && TAG=\$(docker inspect kommunkollen-bac
 
 ## Sluten testlansering
 
-Inbjudna testpersoner når appen på `https://kommunkollen.mattiastech.se` via en Cloudflare-tunnel (#220). Tunneln körs redan på en annan maskin i hemnätverket och pekar på servern via `http://192.168.1.11:80`. Ingen port öppnas i routern, och ingen tunnel körs i appens compose-fil. Bara Google-konton i `AUTH_ANVANDARE` kan logga in, och ingenting går att läsa utan inloggning, förutom inloggningen och `/api/halsa`.
+Inbjudna testpersoner når appen på `https://kommunkollen.mattiastech.se` via en Cloudflare-tunnel (#220). Tunneln körs redan på en annan maskin i hemnätverket och pekar på servern via `http://192.168.1.11:80`. Ingen port öppnas i routern, och ingen tunnel körs i appens compose-fil. Bara Google-konton som finns bland kontona kan logga in (de läses in från `AUTH_ANVANDARE` vid första starten och hanteras sedan under Redaktion › Redaktionen, #270), och ingenting går att läsa utan inloggning, förutom inloggningen och `/api/halsa`.
 
 **Hur det fungerar**
 

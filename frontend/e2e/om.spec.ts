@@ -31,14 +31,11 @@ test('Om-sidan har avsnitten i ordning och visar platshållarna tydligt', async 
   const vem = page.getByRole('region', { name: 'Vem står bakom' })
   await visarUppgift(vem, u.ansvarigUtgivare)
   await visarUppgift(vem, u.organisation)
-  const jav = page.getByTestId('javsdeklaration')
-  await expect(jav.locator('tbody tr')).toHaveCount(u.redaktion.length)
-  for (const [i, m] of u.redaktion.entries()) {
-    const rad = jav.locator('tbody tr').nth(i)
-    for (const varde of [m.namn, m.roll, m.partimedlemskap, m.politiskaUppdrag, m.anstallningIKommunen]) {
-      await visarUppgift(rad, varde)
-    }
-  }
+  // Jävsdeklarationen läses från API:t (#270) och testas med konton i redaktionen.spec.ts. Utan redaktörer och
+  // utgivare säger sidan det.
+  const redaktion = await (await page.request.get('/api/redaktionen')).json()
+  if (redaktion.length) await expect(page.getByTestId('redaktionsmedlem')).toHaveCount(redaktion.length)
+  else await expect(page.getByTestId('javsdeklaration-tom')).toBeVisible()
   // Oberoende hänvisar till jävsdeklarationen, där redaktionens partitillhörighet redovisas, i stället för att
   // påstå att redaktionen saknar en.
   const oberoende = page.getByRole('region', { name: 'Oberoende' })

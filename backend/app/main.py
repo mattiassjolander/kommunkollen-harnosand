@@ -15,9 +15,10 @@ from pathlib import Path
 import httpx
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, RedirectResponse
+from starlette.concurrency import run_in_threadpool
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import arenden, artikellankar, aterkommande, detaljplaner, hjalp, inloggningslogg, lagvarningar, protokollgranskning, krockar, motstridigheter, namnvarianter, nyheter, nytt, partiforslag, processer, partitillhorighet, auth, avvikelser, protokollavvikelser, budgetforslag, db, planforutsattningar, rankningar, rattelser, ekonomi, floden, ledamoter, motionarer, motioner, kalender, kommande, markningar, protokoll, resultatbro, sammansattning, sammantradesplan, serier, skatteunderlag, sokindex, sokvektorer, statistik, status, styrande_dokument, topplistor, undersokningar, uppfoljning
+from . import arenden, artikellankar, aterkommande, detaljplaner, hjalp, inloggningslogg, konton, lagvarningar, protokollgranskning, krockar, motstridigheter, namnvarianter, nyheter, nytt, partiforslag, processer, partitillhorighet, auth, avvikelser, protokollavvikelser, budgetforslag, db, planforutsattningar, rankningar, rattelser, ekonomi, floden, ledamoter, motionarer, motioner, kalender, kommande, markningar, protokoll, resultatbro, sammansattning, sammantradesplan, serier, skatteunderlag, sokindex, sokvektorer, statistik, status, styrande_dokument, topplistor, undersokningar, uppfoljning
 from .behandlingstyper import TYPER
 from .auth import Anvandare, Inloggning, krav_roll
 from .insamling import InsamlingPagar, kor_insamling
@@ -92,6 +93,23 @@ def create_app(
     app.state.inloggning = inloggning or Inloggning.fran_miljo()
     # Utan SESSION_SECRET blir alla utloggade när appen startas om, och inloggningsloggens koder byts.
     hemlighet = os.environ.get("SESSION_SECRET") or secrets.token_urlsafe(32)
+    # Kontona (#270): AUTH_ANVANDARE läses in en gång, när tabellen är tom. Sedan är tabellen källan.
+    with db.connect(database_url) as conn:
+        if konton.las_in(conn, app.state.inloggning.anvandare):
+            logging.getLogger("kommunkollen.konton").info("Kontona lästes in från AUTH_ANVANDARE")
+        conn.commit()
+    app.state.konton = konton.Konton(database_url, hemlighet)
+
+    # Senast aktiv (#270): ett inloggat konto som anropar API:t markeras som aktivt, högst en gång per 5 minuter.
+    # Bara tidpunkten sparas, aldrig vilket anrop. Läggs till före SessionMiddleware, så att sessionen är läst här.
+    @app.middleware("http")
+    async def senast_aktiv(request: Request, call_next):
+        svar = await call_next(request)
+        anv = request.session.get("anvandare") if "session" in request.scope else None
+        if anv and request.url.path.startswith("/api/") and svar.status_code != 401:
+            await run_in_threadpool(app.state.konton.aktiv, anv["epost"])
+        return svar
+
     app.add_middleware(
         SessionMiddleware,
         secret_key=hemlighet,
@@ -108,6 +126,52 @@ def create_app(
         return httpx.Client(transport=auth_transport, timeout=15.0)
 
     app.include_router(auth.router(auth_klient, inloggningslogg.Inloggningslogg(database_url, hemlighet)))
+
+    # Redaktionen (#270): utgivaren hanterar kontona. Ändringarna gäller direkt och sparas i historiken.
+    def utgivare(anv: Anvandare = Depends(krav_roll("utgivare"))) -> Anvandare:
+        return anv
+
+    def kontofel(e: Exception) -> HTTPException:
+        if isinstance(e, konton.Saknas):
+            return HTTPException(404, str(e))
+        return HTTPException(409 if isinstance(e, konton.Nekad) else 422, str(e))
+
+    @app.get("/api/redaktion/konton", dependencies=[Depends(krav_roll("utgivare"))])
+    def las_konton() -> dict:
+        """Kontona med e-postadress, senaste inloggning och senast aktiv, historiken och partilistan."""
+        with db.connect(database_url) as conn:
+            return konton.lista(conn, hemlighet)
+
+    @app.post("/api/redaktion/konton")
+    def lagg_till_konto(data: dict, anv: Anvandare = Depends(utgivare)) -> dict:
+        try:
+            with db.connect(database_url) as conn:
+                return konton.lagg_till(conn, data, anv.epost, anv.namn)
+        except (konton.Ogiltigt, konton.Nekad, konton.Saknas) as e:
+            raise kontofel(e) from None
+
+    @app.put("/api/redaktion/konton/{id}")
+    def andra_konto(id: int, data: dict, anv: Anvandare = Depends(utgivare)) -> dict:
+        try:
+            with db.connect(database_url) as conn:
+                return konton.andra(conn, id, data, anv.epost, anv.namn)
+        except (konton.Ogiltigt, konton.Nekad, konton.Saknas) as e:
+            raise kontofel(e) from None
+
+    @app.delete("/api/redaktion/konton/{id}")
+    def ta_bort_konto(id: int, anv: Anvandare = Depends(utgivare)) -> dict:
+        try:
+            with db.connect(database_url) as conn:
+                konton.ta_bort(conn, id, anv.epost, anv.namn, hemlighet)
+        except (konton.Ogiltigt, konton.Nekad, konton.Saknas) as e:
+            raise kontofel(e) from None
+        return {"ok": True}
+
+    @app.get("/api/redaktionen", dependencies=[Depends(krav_roll("lasare"))])
+    def las_javsdeklaration() -> list[dict]:
+        """Jävsdeklarationen för Om-sidan: redaktörer och utgivare, utan e-postadress."""
+        with db.connect(database_url) as conn:
+            return konton.javsdeklaration(conn)
 
     @app.get("/api/inloggningar", dependencies=[Depends(krav_roll("utgivare"))])
     def las_inloggningslogg() -> dict:

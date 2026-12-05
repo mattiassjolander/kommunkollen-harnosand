@@ -10,51 +10,22 @@ export function arPlatshallare(varde: string): boolean {
   return /^\[ANGES AV REDAKTIONEN: .*\]$/.test(varde)
 }
 
-export interface Redaktionsmedlem {
-  namn: string
-  /** Roll i redaktionen, till exempel ansvarig utgivare, redaktör eller utgivare. */
-  roll: string
-  /** Jävsdeklaration. Skriv "Inga" när svaret är inga, och lämna aldrig en uppgift tom. */
-  partimedlemskap: string
-  politiskaUppdrag: string
-  anstallningIKommunen: string
+/** Rollen som Om-sidan visar för en person i redaktionen (#270). Ansvarig utgivare går före rollerna. */
+export function redaktionsroll(m: { roller: readonly string[]; ansvarig_utgivare: boolean }): string {
+  if (m.ansvarig_utgivare) return 'Ansvarig utgivare'
+  const redaktor = m.roller.includes('redaktor')
+  const utgivare = m.roller.includes('utgivare')
+  if (redaktor && utgivare) return 'Redaktör och utgivare'
+  return redaktor ? 'Redaktör' : utgivare ? 'Utgivare' : 'Läsare'
 }
+
+// Redaktörerna och utgivarna, med jävsdeklarationen, står inte här längre. De hanteras av utgivaren på sidan
+// Redaktionen och läses från API:t (#270).
 export const REDAKTIONSUPPGIFTER = {
   ansvarigUtgivare: 'Mattias Sjölander',
   /** Vem som driver plattformen och i vilken form, till exempel privatperson eller förening. */
   organisation: 'Mattias Sjölander, privatperson',
   epost: 'mattias.sjolander@gmail.com',
-  redaktion: [
-    {
-      namn: 'Mattias Sjölander',
-      roll: 'Ansvarig utgivare',
-      partimedlemskap: 'Miljöpartiet de gröna',
-      politiskaUppdrag: 'Ledamot i kommunfullmäktige',
-      anstallningIKommunen: 'Inga',
-    },
-    {
-      namn: 'Helena Elfvendal',
-      roll: 'Redaktör',
-      partimedlemskap: 'Miljöpartiet de gröna',
-      politiskaUppdrag: 'Ledamot i kommunfullmäktige och andre vice ordförande i samhällsnämnden',
-      anstallningIKommunen: 'Inga',
-    },
-    {
-      namn: 'Knapp-Britta Thyr',
-      roll: 'Redaktör',
-      partimedlemskap: 'Miljöpartiet de gröna',
-      politiskaUppdrag:
-        'Ledamot i kommunfullmäktige, oppositionsråd och andre vice ordförande i kommunstyrelsen',
-      anstallningIKommunen: 'Inga',
-    },
-    {
-      namn: 'Gil Roitto',
-      roll: 'Redaktör',
-      partimedlemskap: 'Miljöpartiet de gröna',
-      politiskaUppdrag: 'Ersättare i kommunfullmäktige och i kommunstyrelsen',
-      anstallningIKommunen: 'Inga',
-    },
-  ] as Redaktionsmedlem[],
   finansiering: {
     betalare: 'Mattias Sjölander, privat',
     driftkostnad: 'Cirka 100 kr per år för server och domän',

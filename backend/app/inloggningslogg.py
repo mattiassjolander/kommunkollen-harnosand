@@ -4,6 +4,7 @@
 - Nekat försök: bara tid och skäl (ej-behorig eller misslyckad).
 - Sparas aldrig: e-postadress, IP-adress och webbläsare. Utloggningar loggas inte.
 - Poster äldre än 3 månader gallras, vid varje inloggning, när loggen läses och i schemaläggaren.
+- Kontona visas med Senast aktiv (#270), som konton.py sparar med samma pseudonyma kod.
 
 Den pseudonyma koden är en kort HMAC av e-postadressen med serverns hemlighet (SESSION_SECRET). Den visar att
 två poster gäller samma konto, även om namnet ändras eller två personer heter likadant, men går inte att
@@ -36,9 +37,10 @@ def kod(hemlighet: str, epost: str) -> str:
 
 
 def gallra(conn: psycopg.Connection) -> int:
-    """Tar bort poster äldre än 3 månader, och läsmarkeringar för Nytt sedan senast (#239) som är lika gamla.
-    Returnerar antalet borttagna poster i loggen."""
+    """Tar bort poster äldre än 3 månader, och läsmarkeringar för Nytt sedan senast (#239) och Senast aktiv (#270)
+    som är lika gamla. Returnerar antalet borttagna poster i loggen."""
     conn.execute(f"DELETE FROM lasmarkering WHERE rensad < now() - interval '{SPARAS}'")
+    conn.execute(f"DELETE FROM senast_aktiv WHERE tid < now() - interval '{SPARAS}'")
     return conn.execute(f"DELETE FROM inloggningslogg WHERE tid < now() - interval '{SPARAS}'").rowcount
 
 
@@ -67,10 +69,10 @@ def las(conn: psycopg.Connection) -> dict:
            WHERE utfall = 'lyckad' ORDER BY tid DESC, id DESC"""
     ).fetchall()
     konton = conn.execute(
-        """SELECT DISTINCT ON (kod) kod, namn, roller, metod, tid AS senaste,
-                  count(*) OVER (PARTITION BY kod) AS antal
-           FROM inloggningslogg WHERE utfall = 'lyckad'
-           ORDER BY kod, tid DESC, id DESC"""
+        """SELECT DISTINCT ON (l.kod) l.kod, l.namn, l.roller, l.metod, l.tid AS senaste,
+                  count(*) OVER (PARTITION BY l.kod) AS antal, a.tid AS senast_aktiv
+           FROM inloggningslogg l LEFT JOIN senast_aktiv a ON a.kod = l.kod WHERE l.utfall = 'lyckad'
+           ORDER BY l.kod, l.tid DESC, l.id DESC"""
     ).fetchall()
     konton.sort(key=lambda k: k["senaste"], reverse=True)
     # Per dag i svensk tid. Räknas här och inte i SQL, eftersom alla databaser inte har tidszonerna.
