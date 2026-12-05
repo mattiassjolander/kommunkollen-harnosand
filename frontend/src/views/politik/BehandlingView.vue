@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, ref, watch, type Ref } from 'vue'
+import { computed, inject, nextTick, ref, watch, type Ref } from 'vue'
 import Artikellankar from '../../components/Artikellankar.vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
@@ -40,6 +40,9 @@ async function ladda() {
         hash: route.hash,
       })
     }
+    // Chippet vid behandlingen på sammanträdet leder till #tidningsartiklar (#273).
+    laddar.value = false
+    if (route.hash) await nextTick(() => document.getElementById(route.hash.slice(1))?.scrollIntoView())
   } catch (e) {
     if (e instanceof EjInloggad) return utloggad()
     fel.value = e instanceof Saknas ? 'Paragrafen finns inte i sammanträdet.' : e instanceof Error ? e.message : String(e)

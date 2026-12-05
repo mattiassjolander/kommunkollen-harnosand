@@ -503,7 +503,10 @@ def lista_sammantraden(conn: psycopg.Connection, organ: str | None = None, ar: i
     ).fetchall()
     # Den kompakta sammanställningen (#195), räknad för alla sammanträden på en gång.
     sammanstallningar = protokollsammanstallning.for_sammantraden(conn, rader, kompakta=True)
-    return [_sammantrade(r) | {"sammanstallning": sammanstallningar[r["id"]]} for r in rader]
+    # Publicerade tidningsartiklar (#273), en gång per adress. De är inte en märkning och står utanför sammanställningen.
+    artiklar = artikellankar.antal_per_sammantrade(conn, [r["id"] for r in rader])
+    return [_sammantrade(r) | {"sammanstallning": sammanstallningar[r["id"]], "tidningsartiklar": artiklar.get(r["id"], 0)}
+            for r in rader]
 
 
 SOKTRAFFAR = 200
@@ -676,7 +679,12 @@ def las_sammantrade(conn: psycopg.Connection, sammantrade_id: int) -> dict | Non
     rattade = [efter_rattelser(pub.behandling(sammantrade_id, kn.satt(sammantrade_id, _behandling(b))))
                for b in behandlingar]
     _med_markningar(conn, sammantrade_id, behandlingar, rattade)
+    # Publicerade tidningsartiklar per paragraf och för hela sammanträdet (#273).
+    artiklar = artikellankar.antal_per_behandling(conn, sammantrade_id)
+    for r in rattade:
+        r["tidningsartiklar"] = artiklar.get(r["paragraf"], 0)
     return _sammantrade(rad) | {
+        "tidningsartiklar": artikellankar.antal_per_sammantrade(conn, [sammantrade_id]).get(sammantrade_id, 0),
         "narvaro": _med_parti(conn, sammantrade_id, rad["datum"], pub, gal, [_person(n, personer) for n in narvaro]),
         # Bara när protokollet har flera sittningar (#85): var och en med sina beslutande.
         "sittningar": [

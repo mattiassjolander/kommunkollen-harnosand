@@ -6,6 +6,7 @@ import {
   hamtaOrgan,
   hamtaSammantraden,
   sokBehandlingar,
+  TIDNINGSARTIKLAR,
   type Markningsid,
   type Organ,
   type Sammantradesrad,
@@ -16,6 +17,7 @@ import { organfarg } from '../../organ'
 import Tolkningsmarkering from '../../components/Tolkningsmarkering.vue'
 import Felaktighetsmarkering from '../../components/Felaktighetsmarkering.vue'
 import Markningsfilter from '../../components/Markningsfilter.vue'
+import Tidningsartikelchip from '../../components/Tidningsartikelchip.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -35,7 +37,7 @@ function fraga(namn: string) {
 }
 const valtOrgan = fraga('organ')
 const valtAr = fraga('ar')
-// Märkningsfiltret (#195): bara sammanträden där någon paragraf har märkningen.
+// Märkningsfiltret (#195): bara sammanträden där någon paragraf har märkningen, eller med tidningsartiklar (#273).
 const valdMarkning = fraga('markning')
 const sokning = fraga('q')
 const soktext = ref(sokning.value)
@@ -80,7 +82,8 @@ function skickaSokning() {
 // Åren som finns bland sammanträdena, för årsfiltret.
 const ar = computed(() => [...new Set(sammantraden.value.map((s) => s.datum?.slice(0, 4)).filter(Boolean))] as string[])
 
-const medMarkning = (s: Sammantradesrad, m: string) => !m || !!s.sammanstallning?.markningar[m as Markningsid]
+const medMarkning = (s: Sammantradesrad, m: string) =>
+  !m || (m === TIDNINGSARTIKLAR ? !!s.tidningsartiklar : !!s.sammanstallning?.markningar[m as Markningsid])
 const iAret = (s: Sammantradesrad) => !valtAr.value || (s.datum?.slice(0, 4) ?? 'Datum okänt') === valtAr.value
 // Antal sammanträden per märkning, i valt organ och år.
 const markningsantal = computed(() => {
@@ -89,6 +92,7 @@ const markningsantal = computed(() => {
     for (const m of Object.keys(s.sammanstallning?.markningar ?? {}) as Markningsid[]) antal[m] = (antal[m] ?? 0) + 1
   return antal
 })
+const tidningsartikelantal = computed(() => sammantraden.value.filter((s) => iAret(s) && s.tidningsartiklar).length)
 
 // Sammanträdena grupperade per år, senaste först (API:t sorterar redan).
 const perAr = computed(() => {
@@ -142,7 +146,12 @@ function talen(s: Sammantradesrad) {
         <option v-for="a in ar" :key="a" :value="a">{{ a }}</option>
       </select>
     </label>
-    <Markningsfilter v-model="valdMarkning" :antal="markningsantal" class="markning" />
+    <Markningsfilter
+      v-model="valdMarkning"
+      :antal="markningsantal"
+      :tidningsartiklar="tidningsartikelantal"
+      class="markning"
+    />
     <form role="search" class="sok" @submit.prevent="skickaSokning">
       <label>
         Sök ärende
@@ -244,9 +253,19 @@ function talen(s: Sammantradesrad) {
                   >{{ CHIPNAMN[c.id] }}<template v-if="c.antal > 1"> · {{ c.antal }}</template></span
                 >
                 <span v-if="s.sammanstallning.enigt" class="enigt" data-testid="enigt">Enigt</span>
+                <Tidningsartikelchip
+                  v-if="s.tidningsartiklar"
+                  :antal="s.tidningsartiklar"
+                  :till="`/politik/sammantraden/${s.id}#tidningsartiklar`"
+                />
               </span>
             </template>
-            <span v-else class="streck" data-testid="ingen-sammanstallning" title="Protokollet kunde inte tolkas automatiskt">–</span>
+            <template v-else>
+              <span class="streck" data-testid="ingen-sammanstallning" title="Protokollet kunde inte tolkas automatiskt">–</span>
+              <span v-if="s.tidningsartiklar" class="chips">
+                <Tidningsartikelchip :antal="s.tidningsartiklar" :till="`/politik/sammantraden/${s.id}#tidningsartiklar`" />
+              </span>
+            </template>
           </td>
           <td>
             <span class="underlag">

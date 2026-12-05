@@ -240,8 +240,9 @@ def test_lank_fran_utkast_till_publicerad_och_ingen_godkanner_sin_egen(kfapi):
     assert "redaktor" not in visad and "status" not in visad
     arende = api.get(f"/api/arenden/{behandling['arende']['id']}").json()
     assert [a["id"] for a in arende["artikellankar"]] == [r["id"]]
-    # En länk på en behandling gäller inte hela sammanträdet.
-    assert api.get(f"/api/sammantraden/{s}").json()["artikellankar"] == []
+    # Sammanträdet visar också länken på behandlingen, med paragrafen den gäller (#273).
+    [pa] = api.get(f"/api/sammantraden/{s}").json()["artikellankar"]
+    assert (pa["id"], pa["behandlingar"]) == (r["id"], [{"paragraf": 109, "rubrik": "Planprogram Skeppsbron"}])
 
     # En utgivare återkallar den med motivering, och då försvinner den för läsaren.
     logga_in(api, "utgivare")
@@ -250,6 +251,54 @@ def test_lank_fran_utkast_till_publicerad_och_ingen_godkanner_sin_egen(kfapi):
     assert (a["status"], a["aterkallelse"]) == ("aterkallad", "Fel artikel")
     logga_in(api, None)
     assert api.get(f"/api/sammantraden/{s}/behandlingar/109").json()["artikellankar"] == []
+
+
+def publicera(api: TestClient, lank: dict) -> dict:
+    """Redaktören skriver länken och en utgivare granskar och publicerar den."""
+    logga_in(api, "redaktor")
+    svar = api.post("/api/artikellankar", json=lank)
+    assert svar.status_code == 201, svar.text
+    lank_id = svar.json()["id"]
+    logga_in(api, "utgivare")
+    api.post(f"/api/artikellankar/{lank_id}/granskning")
+    return api.post(f"/api/artikellankar/{lank_id}/publicering").json()
+
+
+def test_antalet_artiklar_per_sammantrade_och_behandling(kfapi):
+    """#273: bara publicerade räknas, hela sammanträdet och paragraferna, och en artikel en gång per adress."""
+    api = kfapi
+    s = sammantrade_id(api, "2026-06-15")
+    andra = next(b["paragraf"] for b in api.get(f"/api/sammantraden/{s}").json()["behandlingar"] if b["paragraf"] != 109)
+    bas = {"sammantrade_id": s, "kalla": "Tidningen Ångermanland", "datum": "2026-06-16"}
+    # Samma artikel på hela sammanträdet, § 109 och den andra paragrafen.
+    budget = bas | {"url": "https://example.se/budget", "titel": "Budgeten klubbad"}
+    for paragraf in (None, 109, andra):
+        publicera(api, budget | {"paragraf": paragraf})
+    publicera(api, bas | {"paragraf": 109, "url": "https://example.se/skeppsbron", "titel": "Skeppsbron",
+                          "datum": "2026-06-17"})
+    publicera(api, bas | {"paragraf": None, "url": "https://example.se/sammantradet", "titel": "Sammanträdet"})
+    # Ett utkast och en återkallad länk räknas inte.
+    logga_in(api, "redaktor")
+    api.post("/api/artikellankar", json=bas | {"paragraf": 109, "url": "https://example.se/utkast", "titel": "Utkast"})
+    aterkallad = publicera(api, bas | {"paragraf": andra, "url": "https://example.se/fel", "titel": "Fel"})
+    logga_in(api, "utgivare")
+    api.post(f"/api/artikellankar/{aterkallad['id']}/aterkallelse", json={"motivering": "Fel artikel"})
+
+    logga_in(api, None)
+    rad = next(x for x in api.get("/api/sammantraden?organ=KF").json() if x["id"] == s)
+    assert rad["tidningsartiklar"] == 3
+    assert all(x["tidningsartiklar"] == 0 for x in api.get("/api/sammantraden?organ=KF").json() if x["id"] != s)
+    sammantradet = api.get(f"/api/sammantraden/{s}").json()
+    assert sammantradet["tidningsartiklar"] == 3
+    per = {b["paragraf"]: b["tidningsartiklar"] for b in sammantradet["behandlingar"]}
+    assert (per[109], per[andra]) == (2, 1)
+    assert sum(per.values()) == 3
+
+    # Listan på sammanträdet har varje artikel en gång, nyast först, med paragraferna den gäller.
+    lankar = sammantradet["artikellankar"]
+    assert len(lankar) == sammantradet["tidningsartiklar"]
+    assert [(x["titel"], [b["paragraf"] for b in x["behandlingar"]]) for x in lankar] == [
+        ("Skeppsbron", [109]), ("Sammanträdet", []), ("Budgeten klubbad", sorted([109, andra]))]
 
 
 def test_lank_pa_sammantradet_kassering_och_eget_utkast(kfapi):
