@@ -84,7 +84,8 @@ const epostIfylld = computed(() => !arPlatshallare(u.epost))
         både ljust och mörkt läge. Kontrollerna körs vid varje ändring av webbplatsen, och en ändring som ger ett fel
         kan inte publiceras. Huvudvyerna är Översikt, Sammanträden, ett sammanträde, en paragraf, Sök, Ledamöter,
         Ekonomi, Kalender och sidorna under Om Kommunkollen, och dessutom Kommande ärenden, Statistik,
-        Skatteunderlagsprognos och Ekonomiska flöden. Översikt kontrolleras också med vart och ett av högtidstemana.
+        Skatteunderlagsprognos och Ekonomiska flöden. Översikt kontrolleras också med vart och ett av högtidstemana,
+        och Kalender i alla sina vyer och med detaljpanelen öppen, på dator och mobil.
       </li>
       <li>
         <strong>Manuellt med tangentbord.</strong> Vi har gått igenom sidorna med bara tangentbordet och kontrollerat
