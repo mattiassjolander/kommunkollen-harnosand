@@ -65,7 +65,7 @@ test('smal skärm: Meny, statusikonen och temaknappen på en rad, sökrutan i fu
   // Rad 1.
   expect(Math.abs(status.y + status.height / 2 - (meny.y + meny.height / 2))).toBeLessThan(4)
   expect(Math.abs(tema.y + tema.height / 2 - (meny.y + meny.height / 2))).toBeLessThan(4)
-  expect(status.width).toBeLessThanOrEqual(40) // bara ikonen
+  expect(status.width).toBeLessThanOrEqual(44) // bara ikonen
   await expect(page.getByTestId('statusknapp')).toHaveAccessibleName(/^Datainsamlingens status: /)
   // Rad 2: sökrutan i full bredd, linjerad med innehållet.
   expect(sok.y).toBeGreaterThan(meny.y + meny.height)
@@ -79,6 +79,67 @@ test('smal skärm: Meny, statusikonen och temaknappen på en rad, sökrutan i fu
   await page.getByTestId('statusknapp').click()
   await expect(page.getByTestId('statusindikator-panel')).toBeInViewport({ ratio: 1 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
+})
+
+// Pekskärm (#261): under 900 px är sidhuvudets knappar 44 × 44 px och sökfältet har 16 px text, så att iOS Safari
+// inte zoomar in. Sidhuvudet på dator är oförändrat.
+test('smal skärm: sidhuvudets knappar är 44 × 44 px och sökfältet har 16 px text', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  // Inloggad, så att notisikonen syns.
+  expect((await page.request.post('/api/auth/test/redaktor')).ok()).toBeTruthy()
+  await oppna(page, '/ekonomi')
+  await expect(page.getByTestId('notisknapp')).toBeVisible()
+  for (const id of ['menyknapp', 'statusknapp', 'notisknapp', 'temavaljare']) {
+    const ruta = (await page.getByTestId(id).boundingBox())!
+    expect(Math.round(ruta.height), `${id} höjd`).toBe(44)
+    expect(Math.round(ruta.width), `${id} bredd`).toBeGreaterThanOrEqual(44)
+  }
+  for (const id of ['statusknapp', 'notisknapp', 'temavaljare']) {
+    expect(Math.round((await page.getByTestId(id).boundingBox())!.width), `${id} bredd`).toBe(44)
+  }
+  const falt = page.getByTestId('sokruta')
+  expect(Math.round((await falt.boundingBox())!.height)).toBe(44)
+  expect(Math.round((await page.getByTestId('sokruta-knapp').boundingBox())!.height)).toBe(40)
+  await expect(falt).toHaveCSS('font-size', '16px')
+  // Menyns stängknapp.
+  await page.getByTestId('menyknapp').click()
+  const stang = page.getByRole('button', { name: 'Stäng menyn' })
+  await expect(stang).toBeVisible()
+  const ruta = (await stang.boundingBox())!
+  expect([Math.round(ruta.width), Math.round(ruta.height)]).toEqual([44, 44])
+})
+
+test('bred skärm: sidhuvudets knappar och sökfältet är oförändrade', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await oppna(page, '/ekonomi')
+  const tema = (await page.getByTestId('temavaljare').boundingBox())!
+  expect([Math.round(tema.width), Math.round(tema.height)]).toEqual([36, 36])
+  const falt = page.getByTestId('sokruta')
+  expect(Math.round((await falt.boundingBox())!.height)).toBe(36)
+  await expect(falt).toHaveCSS('font-size', '14px')
+})
+
+// Översiktens bild (#261): under 900 px har den sidmarginalen 16 px, så att sidan ryms och bilden inte täcker sökrutan.
+test('smal skärm: Översikt ryms i 390 px och bilden täcker inte sökrutan', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await oppna(page, '/')
+  await expect(page.locator('.platsbild img')).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  const tacks = await page.getByTestId('sokruta').evaluate((falt) => {
+    const r = falt.getBoundingClientRect()
+    const y = r.bottom - 1
+    const fel: string[] = []
+    for (let x = r.left + 4; x < r.right - 4; x += 20) {
+      const el = document.elementFromPoint(x, y)
+      if (!el || !falt.closest('form')!.contains(el)) fel.push(`${Math.round(x)}: ${el?.outerHTML.slice(0, 60)}`)
+    }
+    return fel
+  })
+  expect(tacks).toEqual([])
+  const bild = (await page.locator('.platsbild').boundingBox())!
+  expect(Math.round(bild.height)).toBe(120)
+  expect(Math.round(bild.x)).toBe(0)
+  expect(Math.round(bild.width)).toBe(390)
 })
 
 test('statuspanelen öppnas med knappen och stängs med Esc och vid klick utanför', async ({ page }) => {

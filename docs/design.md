@@ -11,6 +11,7 @@ Ramen runt datan hämtar accentens blå, logotyperna och bilden på Översikt ur
 3. **Källan syns alltid.** Varje värde, diagram och tabell har en synlig källrad (källa, avsedd period, hämtad). Källhänvisningen är en del av designen, inte en fotnot som göms.
 4. **Osäkerhet syns visuellt.** Det ska gå att se på ett ögonkast om något är belagt, uppskattat eller AI-analys (se *Säkerhetsmarkeringar*).
 5. **Desktop-first och informationstät**, men aldrig trång: tydlig hierarki, generösa marginaler runt sektioner och kompakt inuti tabeller.
+6. **Reducerad rörelse respekteras.** Med `prefers-reduced-motion: reduce` stängs animationer, övergångar och mjuk skrollning av helt (`tokens.css`, #261).
 
 ## Färger
 
@@ -149,16 +150,20 @@ De fem organen har varsin färg, så att det syns vilket organ som sammanträder
 | Tabell | 13 px / 400 | Tabellceller |
 | Liten | 12 px / 400 | Källrader, metadata, axlar |
 
+Under 900 px har inmatningsfält (`input`, `select` och `textarea`, som sökrutor och filter) 16 px text, så att iOS Safari inte zoomar in när fältet får fokus. Regeln ligger globalt i `tokens.css` (#261).
+
 ## Layout
 
 - Desktop-first. Innehållets maxbredd är 1440 px, och en vänsterställd navigering listar huvudvyerna (kravspec avsnitt 14).
-- Sidhuvudets innehåll, `main` och sidfoten delar en behållare (`.behallare` i `App.vue`): samma maxbredd, 1440 px, och samma sidmarginal, 48 px och 16 px under 900 px. Behållaren är vänsterställd mot navigeringen, inte centrerad, så att vänster- och högerkanterna linjerar på alla bredder. Bakgrunderna, som sidhuvudets blå, går över hela bredden. Bilden på Översikt går kant i kant.
+- Sidhuvudets innehåll, `main` och sidfoten delar en behållare (`.behallare` i `App.vue`): samma maxbredd, 1440 px, och samma sidmarginal, 48 px och 16 px under 900 px. Behållaren är vänsterställd mot navigeringen, inte centrerad, så att vänster- och högerkanterna linjerar på alla bredder. Bakgrunderna, som sidhuvudets blå, går över hela bredden. Bilden på Översikt går kant i kant. Den är 200 px hög, och under 900 px 120 px hög med marginalen `-16px -16px 16px`, samma som sidmarginalen och innehållets överkant, så att den varken gör sidan bredare eller täcker sökrutan (#261).
+- **Målstorlek.** Knappar och fält ska vara minst 24 × 24 px (WCAG 2.2 AA). Under 900 px, på pekskärm, är sidhuvudets knappar och menyns stängknapp 44 × 44 px (#261).
 
 ### Sidhuvudet
 
 Sidhuvudet är djupblått (`--sidhuvud`) med vit text och sätter sökningen i fokus (#251).
 
 - **Ordning.** Brett: sökrutan längst till vänster (flexibel, högst 560 px), fritt utrymme, den korta statusraden, notisikonen (bara för den som är inloggad) och temaknappen. Under 900 px: rad 1 är knappen *Meny*, statusikonen, notisikonen och temaknappen, rad 2 är sökrutan i full bredd.
+- **Storlek under 900 px.** Knappen *Meny*, statusikonen, notisikonen, temaknappen och menyns stängknapp är 44 × 44 px (*Meny* är bredare för texten). Sökfältet är 44 px högt med 16 px text, och sökknappen 40 px. Sidhuvudet på bred skärm är oförändrat: tema- och notisknappen är 36 px, och sökfältet 36 px högt med 14 px text (#261).
 - **Sökrutan** är ett vitt fält (`--sokfalt`) med förstoringsglaset i fältet. Förstoringsglaset är skicka-knappen, med `aria-label="Sök"`, och Enter söker. Snabbtangenten `/` sätter fokus i rutan när fokus inte redan står i ett textfält, och en liten `/`-markering står i fältets högerkant tills man skriver (den visas inte under 900 px). Sökrutan föreslår sidor (se *Sökförslag*). På sidan Sök visas den inte, eftersom sidans egen ruta har fokus där.
 - **Statusraden** för datainsamlingen syns alltid. Den är en rad, "✓ Uppdaterad 2 dec 03:05", eller "! Delvis inaktuell" när något fallerat, med färg, ikon och text som andra statusar. Raden är en knapp med `aria-expanded` som öppnar en panel med senaste insamling, senast lyckad, nästa insamling, datakällor ("13 av 13 utan fel") och länken *Visa datakällor*. Panelen är ett flytande lager med ytans färger. Den stängs med Esc, och fokus går då tillbaka till knappen, vid klick utanför och när man byter sida. Under 900 px visas bara ikonen, med samma panel, och texten finns kvar för skärmläsare.
 - **Temaknappen** står längst till höger: en måne eller sol utan text, med `aria-label` och tooltip ("Byt till mörkt läge", "Byt till ljust läge"). Utan eget val följer sidan systemets inställning. Valet sparas i webbläsaren.

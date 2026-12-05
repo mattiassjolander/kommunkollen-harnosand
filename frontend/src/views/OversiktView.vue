@@ -185,6 +185,14 @@ const medFel = computed(() => (status.value ? status.value.kallor_kontrollerade 
   object-position: 50% 40%;
   display: block;
 }
+/* Smal skärm: samma 16 px som sidmarginalen och innehållets överkant, så att bilden inte gör sidan bredare
+   eller lägger sig över sökrutan (#261). */
+@media (max-width: 900px) {
+  .platsbild {
+    margin: -16px -16px 16px;
+    height: 120px;
+  }
+}
 .platsbild figcaption {
   position: absolute;
   right: 12px;

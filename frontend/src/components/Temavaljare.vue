@@ -101,4 +101,11 @@ onBeforeUnmount(() => systemMorkt.removeEventListener('change', systemetAndrades
   outline: 2px solid currentColor;
   outline-offset: 2px;
 }
+/* Smal skärm: målstorlek 44 × 44 px på pekskärm (#261). */
+@media (max-width: 900px) {
+  .temaknapp {
+    width: 44px;
+    height: 44px;
+  }
+}
 </style>

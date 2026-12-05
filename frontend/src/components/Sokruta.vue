@@ -130,9 +130,18 @@ onBeforeUnmount(() => document.removeEventListener('keydown', snabbtangent))
 .sokruta:focus-within .tangent {
   display: none;
 }
+/* Smal skärm: fältet är 44 px högt och sökknappen 40 px (#261). Texten är 16 px (tokens.css). */
 @media (max-width: 900px) {
   .tangent {
     display: none;
+  }
+  .sokruta :deep(input) {
+    height: 44px;
+    padding-left: 44px;
+  }
+  .skicka {
+    width: 40px;
+    height: 40px;
   }
 }
 </style>
