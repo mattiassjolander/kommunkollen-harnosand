@@ -7,7 +7,8 @@ publicerar den. Läsaren ser bara publicerade länkar. En utgivare kan kassera e
 återkalla en publicerad. Redaktören kan ta bort sitt eget utkast.
 
 En länk på en behandling anges med sammanträde och paragraf och visas på behandlingen och på ärendet som
-behandlingen hör till. En länk utan paragraf gäller hela sammanträdet.
+behandlingen hör till. En länk utan paragraf gäller hela sammanträdet. Sammanträdet visar alla sina länkar, och
+sammanträdeslistan och behandlingarna har antalet (#273), där en artikel räknas en gång per adress.
 """
 
 from __future__ import annotations
@@ -204,8 +205,36 @@ def _publicerade(conn: psycopg.Connection, villkor: str, params: tuple) -> list[
 
 
 def for_sammantrade(conn: psycopg.Connection, sammantrade_id: int) -> list[dict]:
-    """Länkarna som gäller hela sammanträdet."""
-    return _publicerade(conn, "a.sammantrade_id = %s AND a.paragraf IS NULL", (sammantrade_id,))
+    """Sammanträdets alla länkar (#273), både de som gäller hela sammanträdet och de som gäller en paragraf.
+
+    En artikel står en gång per adress, även om den är länkad på flera ställen, så att listan stämmer med antalet
+    (`antal_per_sammantrade`). `behandlingar` är paragraferna den gäller, i paragrafordning, och tom när den bara
+    gäller hela sammanträdet.
+    """
+    ut: dict[str, dict] = {}
+    for lank in _publicerade(conn, "a.sammantrade_id = %s", (sammantrade_id,)):
+        forsta = ut.setdefault(lank["url"], lank | {"behandlingar": []})
+        if lank["paragraf"] is not None and lank["paragraf"] not in {b["paragraf"] for b in forsta["behandlingar"]}:
+            forsta["behandlingar"].append({"paragraf": lank["paragraf"], "rubrik": lank["rubrik"]})
+    for lank in ut.values():
+        lank["behandlingar"].sort(key=lambda b: b["paragraf"])
+    return list(ut.values())
+
+
+def antal_per_sammantrade(conn: psycopg.Connection, sammantrade_ids: list[int]) -> dict[int, int]:
+    """Antalet publicerade artiklar per sammanträde (#273), hela sammanträdet och paragraferna. En artikel räknas en
+    gång per adress. Sammanträden utan artiklar saknas i svaret."""
+    return {r["sammantrade_id"]: r["n"] for r in conn.execute(
+        "SELECT sammantrade_id, count(DISTINCT url) AS n FROM artikellank "
+        "WHERE status = 'publicerad' AND sammantrade_id = ANY(%s) GROUP BY sammantrade_id", (list(sammantrade_ids),))}
+
+
+def antal_per_behandling(conn: psycopg.Connection, sammantrade_id: int) -> dict[int, int]:
+    """Antalet publicerade artiklar per paragraf i sammanträdet (#273), en gång per adress."""
+    return {r["paragraf"]: r["n"] for r in conn.execute(
+        "SELECT paragraf, count(DISTINCT url) AS n FROM artikellank "
+        "WHERE status = 'publicerad' AND sammantrade_id = %s AND paragraf IS NOT NULL GROUP BY paragraf",
+        (sammantrade_id,))}
 
 
 def for_behandling(conn: psycopg.Connection, sammantrade_id: int, paragraf: int) -> list[dict]:

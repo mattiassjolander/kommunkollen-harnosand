@@ -3,12 +3,13 @@
 // En redaktör kan lägga till en länk på sammanträdet eller behandlingen. Den sparas som utkast, och en utgivare som
 // inte är samma person granskar och publicerar den under Redaktion › Tidningsartiklar (ADR-0002).
 import { computed, inject, ref, type Ref } from 'vue'
-import { EjInloggad, skapaArtikellank, type Artikellank, type Jag } from '../api'
+import { EjInloggad, skapaArtikellank, type Artikellank, type Jag, type Sammantradesartikel } from '../api'
 import { datum } from '../format'
 
 const props = withDefaults(
   defineProps<{
-    lankar: Artikellank[]
+    /** På sammanträdet har varje länk paragraferna den gäller (#273). */
+    lankar: (Artikellank & Partial<Pick<Sammantradesartikel, 'behandlingar'>>)[]
     /** Sammanträdet en ny länk läggs på. Utan det kan inga länkar läggas till här (ärendet). */
     sammantradeId?: number
     /** Behandlingen en ny länk läggs på, eller null för hela sammanträdet. */
@@ -67,7 +68,13 @@ function behandlingslank(l: Artikellank): string {
 </script>
 
 <template>
-  <section v-if="lankar.length || kanLaggaTill" class="kort" aria-labelledby="artikel-rubrik" data-testid="artikellankar">
+  <section
+    v-if="lankar.length || kanLaggaTill"
+    id="tidningsartiklar"
+    class="kort"
+    aria-labelledby="artikel-rubrik"
+    data-testid="artikellankar"
+  >
     <h2 id="artikel-rubrik">Tidningsartiklar</h2>
     <template v-if="lankar.length">
       <p class="anteckning">
@@ -85,6 +92,15 @@ function behandlingslank(l: Artikellank): string {
                 }}<template v-if="l.paragraf !== null"> § {{ l.paragraf }}</template>
               </RouterLink>
             </template>
+          </span>
+          <span v-if="l.behandlingar?.length" class="meta" data-testid="artikelns-behandlingar">
+            Om
+            <template v-for="(b, i) in l.behandlingar" :key="b.paragraf"
+              ><template v-if="i">, </template
+              ><RouterLink :to="`/politik/sammantraden/${l.sammantrade.id}/paragraf/${b.paragraf}`"
+                >{{ b.rubrik ? `§ ${b.paragraf} ${b.rubrik}` : `§ ${b.paragraf}` }}</RouterLink
+              ></template
+            >
           </span>
         </li>
       </ul>

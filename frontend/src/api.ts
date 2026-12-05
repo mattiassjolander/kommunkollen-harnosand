@@ -544,6 +544,11 @@ export interface Sammantradesrad {
   protokoll: Protokollkalla
   /** Protokollsammanställningen i kort form (#195). null när protokollet inte kunde tolkas. */
   sammanstallning?: Sammanstallningsrad | null
+  /**
+   * Antal publicerade tidningsartiklar om sammanträdet och dess paragrafer, en per adress (#273). Finns i listan
+   * och på sammanträdet. Det är inte en märkning.
+   */
+  tidningsartiklar?: number
 }
 
 /** Raden i sammanträdeslistan (#195): talen, chipsen för Votering, Reservation och Oenighet, och märkningarna. */
@@ -714,6 +719,8 @@ export interface Behandlingsrad {
   markningar: Markning[]
   /** Satt när behandlingen bara finns i ett paragrafprotokoll, inte i protokollet (#229). */
   dokument?: { dokument_id: number; text: string }
+  /** Antal publicerade tidningsartiklar om paragrafen, en per adress (#273). Finns på sammanträdets behandlingar. */
+  tidningsartiklar?: number
 }
 
 export type Behandlingstyp =
@@ -938,8 +945,8 @@ export interface Sammantrade extends Omit<Sammantradesrad, 'sammanstallning'> {
   sammanstallning: Sammanstallning | null
   /** Alla sammanträdets dokument (#229), huvudkällan först. */
   dokument: Sammantradesdokument[]
-  /** Publicerade länkar till tidningsartiklar om hela sammanträdet (#238). */
-  artikellankar?: Artikellank[]
+  /** Sammanträdets alla publicerade länkar till tidningsartiklar (#238, #273), en per adress. */
+  artikellankar?: Sammantradesartikel[]
 }
 
 export interface Behandling extends Behandlingsrad {
@@ -3171,6 +3178,14 @@ export interface Artikellank extends Omit<NyArtikellank, 'sammantrade_id'> {
   /** Behandlingens rubrik, när länken gäller en behandling. */
   rubrik: string | null
 }
+
+/** En artikel på sammanträdet (#273), med paragraferna den gäller. Tom lista: den gäller bara hela sammanträdet. */
+export interface Sammantradesartikel extends Artikellank {
+  behandlingar: { paragraf: number; rubrik: string | null }[]
+}
+
+/** Värdet i märkningsfiltret för behandlingar och sammanträden med tidningsartiklar (#273). Inte en märkning. */
+export const TIDNINGSARTIKLAR = 'tidningsartiklar'
 
 /** Redaktionens vy av en länk, med granskningsflödet. */
 export interface Artikellanksrad extends Artikellank {
