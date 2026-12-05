@@ -15,6 +15,7 @@ import Rattelseformular from '../../components/Rattelseformular.vue'
 import Rattelsemarkering from '../../components/Rattelsemarkering.vue'
 import Tolkningsmarkering from '../../components/Tolkningsmarkering.vue'
 import Markningar from '../../components/Markningar.vue'
+import { useBrodsmula } from '../../brodsmula'
 
 const route = useRoute()
 const router = useRouter()
@@ -50,6 +51,10 @@ watch(() => [route.params.id, route.params.paragraf], ladda, { immediate: true }
 
 const sammantradeslank = computed(() => `/politik/sammantraden/${route.params.id}`)
 const lank = (p: number) => `${sammantradeslank.value}/paragraf/${p}`
+// Brödsmulan (#262): Politik och beslut › sammanträdet ›. Paragrafen står i h1.
+useBrodsmula(() => [
+  { namn: b.value ? `${b.value.sammantrade.organ.namn} ${b.value.sammantrade.datum ?? ''}`.trim() : 'Sammanträde', till: sammantradeslank.value },
+])
 
 const ANTAL = ['ja', 'nej', 'avstar', 'franvarande'] as const
 
@@ -71,16 +76,6 @@ const voteringsrubrik = (v: Votering, antal: number) => (antal > 1 ? `Votering $
 </script>
 
 <template>
-  <nav class="brodsmulor" aria-label="Brödsmulor">
-    <RouterLink to="/politik">Politik och beslut</RouterLink>
-    <span aria-hidden="true">›</span>
-    <RouterLink :to="sammantradeslank">
-      {{ b ? `${b.sammantrade.organ.namn} ${b.sammantrade.datum ?? ''}` : 'Sammanträde' }}
-    </RouterLink>
-    <span aria-hidden="true">›</span>
-    <span>§ {{ route.params.paragraf }}</span>
-  </nav>
-
   <p v-if="laddar">Hämtar uppgifter…</p>
   <p v-else-if="fel" class="fel">{{ fel }}</p>
 
@@ -349,16 +344,6 @@ const voteringsrubrik = (v: Votering, antal: number) => (antal > 1 ? `Votering $
 <style scoped>
 .markningsrad {
   margin: 8px 0 0;
-}
-.brodsmulor {
-  display: flex;
-  gap: 8px;
-  font-size: 13px;
-  color: var(--ink-muted);
-  margin-bottom: 12px;
-}
-.brodsmulor a {
-  color: var(--accent);
 }
 .vyhuvud {
   margin-bottom: 24px;

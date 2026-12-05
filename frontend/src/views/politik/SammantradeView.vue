@@ -142,12 +142,6 @@ const delegation = computed(
 </script>
 
 <template>
-  <nav class="brodsmulor" aria-label="Brödsmulor">
-    <RouterLink to="/politik">Politik och beslut</RouterLink>
-    <span aria-hidden="true">›</span>
-    <span>{{ s ? `${s.organ.namn} ${s.datum ?? ''}` : 'Sammanträde' }}</span>
-  </nav>
-
   <p v-if="laddar">Hämtar uppgifter…</p>
   <p v-else-if="fel" class="fel">{{ fel }}</p>
 
@@ -300,16 +294,6 @@ const delegation = computed(
 </template>
 
 <style scoped>
-.brodsmulor {
-  display: flex;
-  gap: 8px;
-  font-size: 13px;
-  color: var(--ink-muted);
-  margin-bottom: 12px;
-}
-.brodsmulor a {
-  color: var(--accent);
-}
 .vyhuvud {
   margin-bottom: 24px;
 }

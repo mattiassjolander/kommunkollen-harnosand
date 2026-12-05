@@ -139,14 +139,6 @@ const delaUpp = (namn: { id: number; namn: string }) =>
 </script>
 
 <template>
-  <nav class="brodsmulor" aria-label="Brödsmulor">
-    <RouterLink to="/politik">Politik och beslut</RouterLink>
-    <span aria-hidden="true">›</span>
-    <RouterLink to="/politik/ledamoter">Ledamöter</RouterLink>
-    <span aria-hidden="true">›</span>
-    <span>{{ l?.namn ?? 'Ledamot' }}</span>
-  </nav>
-
   <p v-if="laddar">Hämtar uppgifter…</p>
   <p v-else-if="fel" class="fel">{{ fel }}</p>
 
@@ -401,16 +393,6 @@ const delaUpp = (namn: { id: number; namn: string }) =>
   display: flex;
   margin-top: 4px;
   font-weight: 400;
-}
-.brodsmulor {
-  display: flex;
-  gap: 8px;
-  font-size: 13px;
-  color: var(--ink-muted);
-  margin-bottom: 12px;
-}
-.brodsmulor a {
-  color: var(--accent);
 }
 .vyhuvud {
   margin-bottom: 16px;
