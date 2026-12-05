@@ -11,7 +11,7 @@ test('utgivaren ser testinloggningen i inloggningsloggen', async ({ page }) => {
   await nav.getByRole('link', { name: 'Inloggningar' }).click()
   await expect(page).toHaveURL(/\/redaktion\/inloggningar$/)
   await expect(page.getByRole('heading', { name: 'Inloggningar', level: 1 })).toBeVisible()
-  await expect(nav.getByText('Konton')).toBeVisible()
+  await expect(nav.getByText('Konfiguration')).toBeVisible()
 
   // Nyast först: utgivarens egen inloggning, därefter redaktörens.
   const inloggningar = page.getByTestId('inloggning')
@@ -19,9 +19,15 @@ test('utgivaren ser testinloggningen i inloggningsloggen', async ({ page }) => {
   await expect(inloggningar.first().getByTestId('metod')).toHaveText('Test')
   await expect(inloggningar.filter({ hasText: 'Test (redaktor)' }).first()).toContainText('läsare, redaktör')
 
-  const konto = page.getByTestId('konto').filter({ hasText: 'Test (redaktor)' })
+  // Exakt namn: Test (redaktor+utgivare) kan också finnas i loggen.
+  const rad = (namn: string) =>
+    page.getByTestId('konto').filter({ has: page.getByRole('rowheader', { name: namn, exact: true }) })
+  const konto = rad('Test (redaktor)')
   await expect(konto).toHaveCount(1)
   await expect(konto.locator('code')).toHaveText(/^[0-9a-f]{12}$/)
+  // Senast aktiv (#270): utgivaren har anropat API:t, så kontot har en tid.
+  // Nyast först. Utan SESSION_SECRET får kontot en ny kod när servern startas om, så äldre rader kan finnas.
+  await expect(rad('Test (utgivare)').first().getByTestId('senast-aktiv')).toHaveText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/)
 
   await expect(page.getByRole('heading', { name: 'Nekade försök per dag' })).toBeVisible()
   await expect(page.locator('main')).not.toContainText('@')

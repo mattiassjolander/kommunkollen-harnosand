@@ -5,6 +5,7 @@
 //   (Temavaljare.vue och hogtidstema.ts). frontend/e2e/integritet.spec.ts kontrollerar att listan stämmer.
 // - serverloggen och lagringstiden (docker-compose.yaml, x-loggning, och nginx.conf).
 // - inloggningsloggen (#227) och läsmarkeringen för Nytt sedan senast (#239, #258).
+// - kontona, historiken över dem och Senast aktiv (#270, backend/app/konton.py).
 // - besöksstatistiken med Cloudflare Web Analytics (#242, nginx.conf och webbanalys.ts). Sidan säger om den är på,
 //   utifrån markeringen som nginx lägger in när WEBBANALYS_TOKEN är satt.
 // Personuppgiftsansvarig är den som driver plattformen (organisation). Den och e-posten kommer ur redaktionsuppgifter.ts.
@@ -14,7 +15,7 @@ import { datum } from '../format'
 import { arPlatshallare, REDAKTIONSUPPGIFTER as u } from '../redaktionsuppgifter'
 import { webbanalysPa } from '../webbanalys'
 
-const SENAST_ANDRAD = '2026-12-02'
+const SENAST_ANDRAD = '2026-12-05'
 const epostIfylld = computed(() => !arPlatshallare(u.epost))
 const statistik = webbanalysPa()
 
@@ -89,8 +90,25 @@ const LAGRING = [
       <p>
         När någon i redaktionen loggar in får vi namn och e-postadress från Google-kontot. E-postadressen avgör vilka
         roller personen har. Vem i redaktionen som har registrerat, godkänt, publicerat eller återkallat en uppgift
-        sparas med uppgiften. Inloggningarna sparas i en inloggningslogg, som beskrivs nedan.
+        sparas med uppgiften. Inloggningarna sparas i en inloggningslogg, och när kontot senast var aktivt sparas
+        också. Båda beskrivs nedan.
       </p>
+      <h3 id="ip-konton">Kontona</h3>
+      <ul data-testid="konton">
+        <li>
+          För varje konto sparas e-postadress, namn och roller. Utgivarna i redaktionen lägger till, ändrar och tar bort
+          kontona, och bara de ser e-postadresserna.
+        </li>
+        <li>
+          För redaktörer och utgivare sparas också partimedlemskap, politiska uppdrag och anställning eller uppdrag i
+          kommunen. Det är deras jävsdeklaration, som visas öppet på Om-sidan med namn och roll men utan e-postadress.
+        </li>
+        <li>
+          Varje ändring av ett konto sparas i en historik med vem som gjorde den, när och vad som ändrades, med namn och
+          utan e-postadress.
+        </li>
+        <li>Ett konto som tas bort raderas. Historiken över det finns kvar.</li>
+      </ul>
       <h3>Den som kontaktar oss</h3>
       <p>Om du mejlar redaktionen får vi din e-postadress och det du skriver.</p>
     </section>
@@ -156,6 +174,15 @@ const LAGRING = [
         <li>Posterna tas bort automatiskt efter 3 månader.</li>
         <li>Bara utgivarna i redaktionen kan se loggen.</li>
       </ul>
+      <p>Vi sparar också när ett konto senast var aktivt.</p>
+      <ul data-testid="senast-aktiv">
+        <li>
+          När den som är inloggad använder plattformen sparar vi tiden, högst en gång per 5 minuter, med kontots
+          pseudonyma kod. Vilka sidor du har besökt eller vad du har gjort sparas aldrig, bara tidpunkten.
+        </li>
+        <li>Tiden tas bort automatiskt efter 3 månader, och direkt när kontot tas bort.</li>
+        <li>Bara utgivarna i redaktionen kan se den.</li>
+      </ul>
     </section>
 
     <section class="kort" aria-labelledby="ip-nytt-sedan-senast">
@@ -185,6 +212,12 @@ const LAGRING = [
         <dd>3 månader.</dd>
         <dt>Läsmarkeringen för Nytt sedan senast</dt>
         <dd>3 månader.</dd>
+        <dt>Senast aktiv</dt>
+        <dd>3 månader, eller tills kontot tas bort.</dd>
+        <dt>Kontona</dt>
+        <dd>Tills kontot tas bort.</dd>
+        <dt>Historiken över kontona</dt>
+        <dd>Utan tidsgräns, eftersom den visar vem som har haft vilken behörighet. Den har inga e-postadresser.</dd>
         <dt>Inloggningskakan</dt>
         <dd>14 dagar efter senaste besöket, eller tills du loggar ut.</dd>
         <dt>Förtroendevalda</dt>

@@ -416,17 +416,28 @@ _Avoid_: Flödesschema, BPMN-diagram
 ## Redaktionellt arbete
 
 **Redaktör**:
-En person som registrerar och redigerar uppgifter på plattformen.
+En person som registrerar och redigerar uppgifter på plattformen. Står med jävsdeklarationen på Om-sidan.
 
 **Utgivare**:
-En person som godkänner en redaktörs registrering för publicering. Ingen godkänner sin egen registrering.
+En person som godkänner en redaktörs registrering för publicering. Ingen godkänner sin egen registrering. Utgivaren hanterar också kontona på sidan **Redaktionen**, och står med jävsdeklarationen på Om-sidan.
 _Avoid_: Granskare, godkännare
 
 **Ansvarig utgivare**:
-Den person som enligt yttrandefrihetsgrundlagen bär det juridiska ansvaret för det som publiceras på plattformen. Personen anges i utgivningsbeviset och på Om-sidan. Det är inte samma sak som rollen Utgivare.
+Den person som enligt yttrandefrihetsgrundlagen bär det juridiska ansvaret för det som publiceras på plattformen. Personen anges i utgivningsbeviset och på Om-sidan. Det är inte samma sak som rollen Utgivare. På sidan Redaktionen är det en markering som sitter på exakt en person, och Om-sidan visar den som personens roll.
+
+**Konto**:
+En person som får logga in, med e-postadress, namn och roller (läsare, redaktör, utgivare). För redaktörer och utgivare också **jävsdeklarationen**: partimedlemskap, politiska uppdrag och anställning eller uppdrag i kommunen. Utgivaren lägger till, ändrar och tar bort konton på sidan Redaktionen. En ändring gäller direkt, utan granskning, eftersom granskningsflödet gäller uppgifter och inte behörigheter. Ingen ändrar sina egna roller eller tar bort sig själv, och den sista utgivaren kan inte tas bort. Varje ändring sparas i en historik med namn och utan e-postadress (#270).
+_Avoid_: Användare, tillåtelselista (om tabellen)
+
+**Jävsdeklaration**:
+Det som varje redaktör och utgivare redovisar på Om-sidan: partimedlemskap, politiska uppdrag och anställning eller uppdrag i kommunen. Inga fält får vara tomma, och "Inga" är ett giltigt svar.
 
 **Inloggningslogg**:
-Loggen över vem som har loggat in och när, de senaste 3 månaderna. Bara utgivare ser den. Den sparar namnet, rollerna och en **pseudonym kod** per konto, men aldrig e-postadressen. Nekade försök sparas bara med tid och skäl.
+Loggen över vem som har loggat in och när, de senaste 3 månaderna. Bara utgivare ser den. Den sparar namnet, rollerna och en **pseudonym kod** per konto, men aldrig e-postadressen. Nekade försök sparas bara med tid och skäl. Kontona visas med senaste inloggning och **senast aktiv**.
+
+**Senast aktiv**:
+När ett inloggat konto senast anropade plattformens API, sparat med kontots pseudonyma kod högst en gång per 5 minuter. Bara tidpunkten sparas, aldrig vilken sida eller vilket anrop. Gallras efter 3 månader, som inloggningsloggen. Utgivare ser den på Inloggningar och Redaktionen.
+_Avoid_: Senast inloggad (det är inloggningsloggens senaste inloggning)
 
 **Pseudonym kod**:
 En kort kod som räknas fram ur ett kontos e-postadress med serverns hemlighet. Samma konto får alltid samma kod, även om namnet ändras, men koden går inte att räkna tillbaka till adressen.

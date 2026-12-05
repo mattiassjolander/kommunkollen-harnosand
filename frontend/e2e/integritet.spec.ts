@@ -40,6 +40,10 @@ test('Integritetspolicyn har avsnitten i ordning och visar platshållarna tydlig
   await expect(inloggningslogg).toContainText('3 månader')
   await expect(inloggningslogg).toContainText('E-postadress, IP-adress och webbläsare sparas aldrig')
   await expect(inloggningslogg).toContainText('Bara utgivarna')
+  // Kontona och Senast aktiv (#270): bara tidpunkten, högst var femte minut, och historiken utan e-postadress.
+  await expect(page.getByTestId('senast-aktiv')).toContainText('högst en gång per 5 minuter')
+  await expect(page.getByTestId('senast-aktiv')).toContainText('3 månader')
+  await expect(page.getByTestId('konton')).toContainText('med namn och utan e-postadress')
   await expect(page.getByTestId('imy').getByRole('link', { name: 'IMY' })).toHaveAttribute('href', 'https://www.imy.se/')
   await expect(page.getByTestId('ingen-sparning')).toContainText('ingen besöksstatistik')
   await expect(page.getByTestId('senast-andrad')).toHaveText(/^\d{1,2} [a-zä]+ \d{4}$/)

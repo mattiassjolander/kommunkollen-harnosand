@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Inloggningsloggen (#227): vem som har loggat in och när, de senaste 3 månaderna. Bara för utgivare.
-// Loggen har ingen e-postadress. Ett konto känns igen på sin pseudonyma kod, även om namnet ändras.
+// Loggen har ingen e-postadress. Ett konto känns igen på sin pseudonyma kod, även om namnet ändras. Senast aktiv
+// (#270) sparas med samma kod.
 import { computed, inject, onMounted, ref, type Ref } from 'vue'
 import { EjBehorig, EjInloggad, hamtaInloggningslogg, type Inloggningslogg, type Jag } from '../../api'
 import { tabelldatum } from '../../format'
@@ -40,7 +41,9 @@ onMounted(async () => {
     <p class="ingress">
       Vem som har loggat in i Kommunkollen och när, de senaste 3 månaderna. Äldre poster tas bort automatiskt. Loggen
       sparar inga e-postadresser, IP-adresser eller webbläsare. Ett konto känns igen på sin kod, som är densamma även
-      om namnet ändras. Nekade försök sparas bara med tid och skäl.
+      om namnet ändras. Nekade försök sparas bara med tid och skäl. Senast aktiv är när kontot senast använde
+      plattformen, uppdaterat högst var femte minut. Kontona hanteras under
+      <RouterLink to="/redaktion/redaktionen">Redaktionen</RouterLink>.
     </p>
   </header>
 
@@ -58,6 +61,7 @@ onMounted(async () => {
             <th scope="col">Kod</th>
             <th scope="col">Roller</th>
             <th scope="col">Senaste inloggning</th>
+            <th scope="col">Senast aktiv</th>
             <th scope="col" class="hoger">Inloggningar</th>
           </tr>
         </thead>
@@ -67,6 +71,7 @@ onMounted(async () => {
             <td><code>{{ k.kod }}</code></td>
             <td>{{ rolltext(k.roller) }}</td>
             <td class="siffror">{{ tabelldatum(k.senaste) }}</td>
+            <td class="siffror" data-testid="senast-aktiv">{{ tabelldatum(k.senast_aktiv) }}</td>
             <td class="hoger siffror">{{ k.antal }}</td>
           </tr>
         </tbody>
@@ -101,7 +106,8 @@ onMounted(async () => {
     <section class="kort" aria-labelledby="rubrik-nekade">
       <h2 id="rubrik-nekade">Nekade försök per dag</h2>
       <p class="forklaring">
-        <strong>Ej behörig:</strong> kontot finns inte i tillåtelselistan eller har en overifierad e-postadress.
+        <strong>Ej behörig:</strong> kontot finns inte bland kontona under Redaktionen eller har en overifierad
+        e-postadress.
         <strong>Misslyckad:</strong> inloggningen avbröts eller kunde inte slutföras.
       </p>
       <p v-if="!nekadeTotalt" class="saknas">Inga nekade försök de senaste 3 månaderna.</p>
