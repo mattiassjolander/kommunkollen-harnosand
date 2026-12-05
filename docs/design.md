@@ -157,6 +157,7 @@ Under 900 px har inmatningsfält (`input`, `select` och `textarea`, som sökruto
 
 - Desktop-first. Innehållets maxbredd är 1440 px, och en vänsterställd navigering listar huvudvyerna (kravspec avsnitt 14).
 - Sidhuvudets innehåll, `main` och sidfoten delar en behållare (`.behallare` i `App.vue`): samma maxbredd, 1440 px, och samma sidmarginal, 48 px och 16 px under 900 px. Behållaren är vänsterställd mot navigeringen, inte centrerad, så att vänster- och högerkanterna linjerar på alla bredder. Bakgrunderna, som sidhuvudets blå, går över hela bredden. Bilden på Översikt går kant i kant. Den är 200 px hög, och under 900 px 120 px hög med marginalen `-16px -16px 16px`, samma som sidmarginalen och innehållets överkant, så att den varken gör sidan bredare eller täcker sökrutan (#261).
+- **Översikt.** Ordningen är bilden, rubriken med ingressen, *Nyheter från kommunen* i full bredd, *Nyckeltal* och sist *Datainsamling* och genvägarna. Nyheterna hämtas och visas för sig, med egen laddningstext och eget felmeddelande, så att ett fel i nyckeltalen inte döljer dem och tvärtom (#276).
 - **Målstorlek.** Knappar och fält ska vara minst 24 × 24 px (WCAG 2.2 AA). Under 900 px, på pekskärm, är sidhuvudets knappar och menyns stängknapp 44 × 44 px (#261).
 
 ### Sidhuvudet
