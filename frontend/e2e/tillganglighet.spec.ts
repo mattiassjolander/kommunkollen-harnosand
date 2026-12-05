@@ -47,6 +47,15 @@ async function granska(page: Page, vy: string) {
   expect(fel, `axe hittade brister i ${vy}`).toEqual([])
 }
 
+/** Kalenderns vyer: namn, adress och om detaljpanelen ska öppnas. */
+const KALENDERVYER: [string, string, boolean][] = [
+  ['månad', '/politik/kalender?vy=manad&datum=2026-11-23', false],
+  ['vecka', '/politik/kalender?vy=vecka&datum=2026-11-23', false],
+  ['dag', '/politik/kalender?vy=dag&datum=2026-11-23', false],
+  ['lista, tidigare', '/politik/kalender?vy=lista&flik=tidigare', false],
+  ['detaljpanel', '/politik/kalender?vy=vecka&datum=2026-11-23', true],
+]
+
 const VYER: { namn: string; till: (page: Page) => Promise<void> }[] = [
   { namn: 'Översikt', till: async (page) => void (await page.goto('/')) },
   { namn: 'Sammanträden', till: async (page) => void (await page.goto('/politik')) },
@@ -71,6 +80,21 @@ const VYER: { namn: string; till: (page: Page) => Promise<void> }[] = [
   { namn: 'Ledamöter', till: async (page) => void (await page.goto('/politik/ledamoter')) },
   { namn: 'Ekonomi', till: async (page) => void (await page.goto('/ekonomi')) },
   { namn: 'Kalender', till: async (page) => void (await page.goto('/politik/kalender')) },
+  // Kalenderns vyer (#269), på dator och mobil.
+  ...KALENDERVYER.flatMap(([namn, url, detaljpanel]) =>
+    (['dator', 'mobil'] as const).map((enhet) => ({
+      namn: `Kalender, ${namn} på ${enhet}`,
+      till: async (page: Page) => {
+        if (enhet === 'mobil') await page.setViewportSize({ width: 375, height: 812 })
+        await page.goto(url)
+        if (detaljpanel) {
+          await laddad(page)
+          await page.locator('[data-sammantrade-id]').first().click()
+          await expect(page.getByRole('dialog')).toBeVisible()
+        }
+      },
+    })),
+  ),
   // Fler vyer än issuen kräver: här hittade axe brister som har rättats, och kontrollen hindrar att de kommer tillbaka.
   { namn: 'Kommande ärenden', till: async (page) => void (await page.goto('/politik/kommande')) },
   { namn: 'Statistik', till: async (page) => void (await page.goto('/politik/statistik')) },

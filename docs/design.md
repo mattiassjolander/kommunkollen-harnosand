@@ -128,7 +128,8 @@ De fem organen har varsin färg, så att det syns vilket organ som sammanträder
 - Organtokens pekar på palettplatserna och får därför mörka lägets värden av sig själva.
 - **Förkortningen eller det fulla namnet står alltid bredvid färgen.** Färgen bär aldrig betydelse ensam.
 - Färgen visas bara som kantlinje eller prick, aldrig som stor fyllyta. Texten bredvid står i `--ink`, inte i accentblått, så att KF:s blå inte förväxlas med en länk.
-- Där utrymmet är litet, som i kalenderns månadsvy, står förkortningen. Det fulla namnet finns då i `title` och i text för skärmläsare. Där det finns plats, som i listor, står det fulla namnet.
+- Där utrymmet är litet, som i kalenderns chips och block, står förkortningen. Det fulla namnet finns då i `title` och i text för skärmläsare. Där det finns plats, som i listor och kalenderns dagvy, står det fulla namnet.
+- I kalendern är färgen en kantlinje på 3 px till vänster om chippet eller blocket, som har neutral bakgrund, eller en prick på mobil (se *Kalendern*).
 - Ett okänt organ (inte ett av de fem) får markeringen i `--ink-muted`, och förkortningen är organets id i versaler.
 - Färgerna och förkortningarna finns på ett ställe i koden (`frontend/src/organ.ts`).
 
@@ -265,6 +266,21 @@ Den som är inloggad ser det som är nytt sedan förra gången via en notisikon 
 - En post är organets namn och datumet i dämpad text och en länk: till sidan på plattformen, eller till kommunens dokument för en kallelse och till kommunens sida för en nyhet. Inga organ- eller partifärger.
 - Bara *Rensa alla* nollställer. Efteråt försvinner siffran och fokus går till notisikonen. Att öppna panelen eller sidan rensar ingenting.
 - Antalet hämtas när sidan laddas, vid inloggning och när panelen öppnas. Det uppdateras inte i bakgrunden.
+
+## Kalendern
+
+Kalendern (`/politik/kalender`, `KalenderView.vue`, #68, #269) visar när de fem organen sammanträder. Sidan Sammanträden visar vad som beslutades, och varje sammanträde i kalendern med protokoll länkar dit.
+
+- **Fyra vyer:** Månad, Vecka, Dag och Lista, i en knappgrupp (`aria-pressed`) under toppraden. Månad är standard på dator och Lista under 640 px. Listan är bäst på mobil och för skärmläsare.
+- **Toppraden** har `‹ Idag ›`, periodens rubrik (H2, `aria-live`) och knapparna *‹ Föregående sammanträde* och *Nästa sammanträde ›*. Rubriken är "December 2026", "Vecka 50 · 7–13 december 2026" eller "Onsdag 9 december 2026", med veckonummer enligt ISO 8601. Pilarna stegar en period och stannar vid det första och det sista sammanträdet. Hoppknapparna går till närmaste sammanträde före och efter perioden som visas, med hänsyn till organfiltret, och har sammanträdet i `title`. Under raden står vyväljaren, organfiltret och knappen *Prenumerera* (`aria-expanded`), som fäller ut prenumerationen. Knappen döljs medan läsningen kräver inloggning (#220). Lista har ingen topprad, bara flikarna.
+- **Teckenförklaringen** står över rutnätet i Månad, Vecka och Dag: en knapp per organ med förkortning, namn och organfärg. Ett klick filtrerar, ett nytt klick tar bort filtret.
+- **Månad** är en månad i full bredd och alltid 6 veckorader med fast radhöjd, så att den är lika hög varje månad. Dagar från grannmånaderna har `--page` som bakgrund och dagnumret i `--ink-muted`. Dagens datum har en fylld rund markering i `--accent` och `aria-current="date"`. Dagnumret är en knapp som öppnar dagvyn.
+- **Chippet** är "13:00 KF": starttid och förkortning i 12 px `--ink`, neutral bakgrund (`--page`, `--surface` på grå dagar) och en kantlinje på 3 px i organets färg till vänster. En helfärgad bakgrund används inte, eftersom vit text inte klarar 4,5:1 mot alla organfärger. Organets namn, datum, tid och status står i `title` och i text för skärmläsare. Inställda sammanträden är överstrukna i `--ink-muted`. En liten dokumentikon visar att protokollet är publicerat. Högst tre chips per dag, sedan "+N till" i accentblått, som öppnar dagvyn.
+- **Vecka och Dag** har ett tidsrutnät kl. 07–21 med 44 px per timme. Ett block går från start- till sluttid med samma neutrala bakgrund och kantlinje som chippet. Sammanträden som krockar delar bredden bredvid varandra. En ungefärlig sluttid ger ett streckat slut (2 px, `--ink-muted`), och saknas sluttiden får blocket 3 timmar och samma streckade slut. Sammanträden utan starttid står i en rad *Utan tid* överst. Dagens kolumn har `--accent-wash`. I Vecka är dagens rubrik en knapp som öppnar dagvyn. Dag har samma rutnät i en kolumn och detaljkort bredvid (under på mobil).
+- **Detaljpanelen** öppnas av ett klick på ett chip eller block: en popover på 340 px bredvid sammanträdet på dator och ett blad nerifrån på mobil, med `--surface-raised` och svag skugga. Den visar organ, status, datum, tid, plats, kallelse, handlingar, webbsändning, länken *Sammanträdets sida med protokollet* och *Lägg till i kalendern (.ics)*. Panelen är en dialog: fokus flyttas in, stannar i panelen och går tillbaka till chippet när den stängs med Esc, stängknappen eller ett klick utanför.
+- **Lista** har flikarna *Kommande* och *Tidigare* (WAI-ARIA Tabs, piltangenterna byter flik). Tidigare står med de senaste först och visas 20 i taget med knappen *Visa 20 till*. Sammanträdena grupperas per månad.
+- **Mobil** (under 640 px): månaden har en färgad prick per sammanträde i stället för chips (ofylld ring för inställda), och hela dagen är en knapp. Ett tryck visar dagens sammanträden som kort under rutnätet.
+- **URL:en** är `?vy=manad|vecka|dag|lista&datum=ÅÅÅÅ-MM-DD&organ=…&flik=kommande|tidigare&sammantrade=id`. Utan datum visas dagens datum, eller sammanträdets datum när `sammantrade` är angivet. Gamla adresser med `vy=manad&manad=ÅÅÅÅ-MM` skrivs om till `datum=ÅÅÅÅ-MM-01`.
 
 ## Ton i text
 
