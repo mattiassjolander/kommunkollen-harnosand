@@ -49,7 +49,8 @@ const grupper = ref<Nyckeltalsgrupp[]>([])
 const status = ref<GlobalStatus | null>(null)
 const laddar = ref(true)
 const fel = ref<string | null>(null)
-// Nyheter från kommunen (#238): de fem senaste. Ett fel här stoppar inte resten av översikten.
+// Nyheter från kommunen (#238): de fem senaste. De hämtas och visas för sig, så att ett fel i nyckeltalen inte
+// döljer nyheterna och tvärtom (#276).
 const nyheter = ref<Nyhetslista | null>(null)
 const nyhetsfel = ref(false)
 const utloggad = inject<() => void>('utloggad', () => {})
@@ -91,34 +92,35 @@ const medFel = computed(() => (status.value ? status.value.kallor_kontrollerade 
   <header class="vyhuvud">
     <h1>Översikt</h1>
     <p class="ingress">
-      En snabb bild av Härnösands kommuns ekonomi. Senaste värdet för de viktigaste nyckeltalen och förändringen mot
-      året före, i löpande priser.
+      Det senaste från kommunen och en snabb bild av Härnösands kommuns ekonomi: senaste värdet för de viktigaste
+      nyckeltalen och förändringen mot året före, i löpande priser.
     </p>
   </header>
 
+  <section class="sektion" aria-labelledby="nyheter-rubrik" data-testid="oversikt-nyheter">
+    <h2 id="nyheter-rubrik">Nyheter från kommunen</h2>
+    <p v-if="nyhetsfel" class="kort fel">Kunde inte hämta nyheterna.</p>
+    <p v-else-if="!nyheter">Hämtar nyheter…</p>
+    <p v-else-if="!nyheter.nyheter.length" class="ingress">Inga nyheter har hämtats än.</p>
+    <div v-else class="kort">
+      <ul class="nyheter">
+        <li v-for="n in nyheter.nyheter" :key="n.id" data-testid="nyhet">
+          <a :href="n.url" target="_blank" rel="noopener">{{ n.titel }}</a>
+          <time :datetime="n.publicerad">{{ datum(n.publicerad) }}</time>
+        </li>
+      </ul>
+      <RouterLink to="/politik/nyheter" class="lank">Alla nyheter från kommunen</RouterLink>
+    </div>
+  </section>
+
   <p v-if="laddar">Hämtar uppgifter…</p>
-  <p v-else-if="fel" class="fel">Kunde inte hämta uppgifter: {{ fel }}</p>
+  <p v-else-if="fel" class="kort fel">Kunde inte hämta nyckeltalen: {{ fel }}</p>
 
   <template v-else>
     <section aria-labelledby="nyckeltal-rubrik" class="sektion">
       <h2 id="nyckeltal-rubrik">Nyckeltal</h2>
       <div class="statrutnat">
         <Statkort v-for="k in kort" :key="k.nyckeltal.id" :nyckeltal="k.nyckeltal" :lank="k.lank" />
-      </div>
-    </section>
-
-    <section class="sektion" aria-labelledby="nyheter-rubrik" data-testid="oversikt-nyheter">
-      <h2 id="nyheter-rubrik">Nyheter från kommunen</h2>
-      <p v-if="nyhetsfel" class="fel">Kunde inte hämta nyheterna.</p>
-      <p v-else-if="nyheter && !nyheter.nyheter.length" class="ingress">Inga nyheter har hämtats än.</p>
-      <div v-else-if="nyheter" class="kort">
-        <ul class="nyheter">
-          <li v-for="n in nyheter.nyheter" :key="n.id" data-testid="nyhet">
-            <a :href="n.url" target="_blank" rel="noopener">{{ n.titel }}</a>
-            <time :datetime="n.publicerad">{{ datum(n.publicerad) }}</time>
-          </li>
-        </ul>
-        <RouterLink to="/politik/nyheter" class="lank">Alla nyheter från kommunen</RouterLink>
       </div>
     </section>
 
@@ -309,5 +311,9 @@ const medFel = computed(() => (status.value ? status.value.kallor_kontrollerade 
 }
 .fel {
   color: var(--status-critical);
+}
+/* Felmeddelandena står i en ruta: röd text på sidans grå bakgrund når inte kontrastkravet 4,5:1. */
+.kort.fel {
+  margin: 0;
 }
 </style>

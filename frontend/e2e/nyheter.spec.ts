@@ -54,6 +54,40 @@ test('översikten visar de fem senaste nyheterna och nyhetssidan alla, nyast fö
   await granska(page)
 })
 
+// Nyheterna först på översikten och oberoende av nyckeltalen (#276), i ljust och mörkt läge.
+for (const lage of ['light', 'dark'] as const) {
+  test.describe(lage === 'light' ? 'ljust läge' : 'mörkt läge', () => {
+    test.use({ colorScheme: lage })
+
+    test('översikten: nyheterna ligger före Nyckeltal, direkt under ingressen', async ({ page }) => {
+      await page.goto('/')
+      const nyheter = page.getByRole('heading', { name: 'Nyheter från kommunen', level: 2 })
+      const nyckeltal = page.getByRole('heading', { name: 'Nyckeltal', level: 2 })
+      await expect(nyheter).toBeVisible()
+      await expect(nyckeltal).toBeVisible()
+      const rubriker = await page.locator('main h1, main h2').allTextContents()
+      expect(rubriker.slice(0, 3)).toEqual(['Översikt', 'Nyheter från kommunen', 'Nyckeltal'])
+      // Full bredd: rutan är lika bred som nyckeltalens sektion.
+      const rutan = (await page.getByTestId('oversikt-nyheter').boundingBox())!
+      const sektion = (await page.locator('section', { has: nyckeltal }).boundingBox())!
+      expect(Math.round(rutan.width)).toBe(Math.round(sektion.width))
+      await expect(page.locator('.ingress').first()).toContainText('Det senaste från kommunen')
+      await granska(page)
+    })
+
+    test('översikten visar nyheterna när nyckeltalen inte går att hämta', async ({ page }) => {
+      await page.route('**/api/ekonomi', (route) => route.fulfill({ status: 500, body: 'Internt fel' }))
+      await page.goto('/')
+      await expect(page.getByText(/^Kunde inte hämta nyckeltalen/)).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'Nyckeltal', level: 2 })).toHaveCount(0)
+      const nyheter = page.getByTestId('oversikt-nyheter')
+      await expect(nyheter.getByTestId('nyhet')).toHaveCount(5)
+      await expect(nyheter.getByRole('link', { name: 'Alla nyheter från kommunen' })).toBeVisible()
+      await granska(page)
+    })
+  })
+}
+
 test('en länk till en tidningsartikel från utkast till publicerad, sedd som läsare', async ({ page, request }) => {
   const sammantraden = await (await request.get(`${api}/api/sammantraden?organ=KF`)).json()
   const kf = sammantraden.find((s: { datum: string }) => s.datum === '2026-03-23')
