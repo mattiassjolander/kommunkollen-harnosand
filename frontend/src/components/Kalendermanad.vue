@@ -141,8 +141,9 @@ abbr {
 }
 .manad td {
   border: 1px solid var(--line);
-  /* Fast höjd: tre chips och "+N till" ryms, och månaden är lika hög varje månad. */
-  height: 112px;
+  /* Fast höjd: dagnumret, tre chips och "+N till" ryms, och månaden är lika hög varje månad. Alla är minst
+     24 px höga (#264). */
+  height: 136px;
   vertical-align: top;
   padding: 4px;
   background: var(--surface);
@@ -156,11 +157,11 @@ abbr {
   font: inherit;
   font-size: 12px;
   min-width: 24px;
-  height: 22px;
+  height: 24px;
   padding: 0 4px;
   margin-bottom: 2px;
   border: none;
-  border-radius: 11px;
+  border-radius: 12px;
   background: none;
   color: var(--ink-secondary);
   text-align: center;
@@ -192,7 +193,7 @@ button.dagnummer:hover {
   font-size: 12px;
   line-height: 18px;
   margin: 0 0 2px;
-  padding: 0 4px;
+  padding-inline: 4px;
   border: none;
   border-left: 3px solid var(--organ);
   border-radius: 2px;
@@ -221,6 +222,7 @@ button.dagnummer:hover {
   color: var(--ink-secondary);
 }
 .fler {
+  min-height: 24px;
   font: inherit;
   font-size: 12px;
   padding: 0 4px;

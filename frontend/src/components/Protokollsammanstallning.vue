@@ -279,7 +279,7 @@ const vidare = computed(() => {
   font-weight: 600;
 }
 .chip {
-  padding: 0 6px;
+  padding-inline: 6px;
   font: inherit;
   font-size: 11px;
   font-weight: 500;

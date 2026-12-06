@@ -1,4 +1,5 @@
 import AxeBuilder from '@axe-core/playwright'
+import { WCAG } from './wcag'
 import { expect, test, type Page } from '@playwright/test'
 import { API_PORT } from '../playwright.config'
 
@@ -9,7 +10,6 @@ import { API_PORT } from '../playwright.config'
 
 const api = `http://127.0.0.1:${API_PORT}`
 const KONTO = 'utgivare+lasare'
-const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']
 const ANTAL = 11 // fler än de 10 som vyn visar per grupp
 
 async function axe(page: Page, del: string) {

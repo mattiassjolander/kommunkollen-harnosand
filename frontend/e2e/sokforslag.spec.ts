@@ -1,4 +1,5 @@
 import AxeBuilder from '@axe-core/playwright'
+import { WCAG } from './wcag'
 import { expect, test } from '@playwright/test'
 import { API_PORT } from '../playwright.config'
 import {
@@ -14,7 +15,6 @@ import {
 // Sökförslag (#246): genvägar till sidor medan man skriver i sökrutorna, filtrerade i webbläsaren.
 
 const api = `http://127.0.0.1:${API_PORT}`
-const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']
 // Den markerade delen inom hakparenteser.
 const visa = (d: Textdel[] | null) => d && d.map((x) => (x.markerad ? `[${x.text}]` : x.text)).join('')
 

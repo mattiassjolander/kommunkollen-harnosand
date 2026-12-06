@@ -227,6 +227,15 @@ a {
   font-variant-numeric: tabular-nums;
 }
 
+/* Målstorlek (#264, WCAG 2.5.8): chips som är länkar eller knappar är minst 24 px höga, i alla komponenter, så att
+   nya chips blir rätt utan en egen regel. Texten centreras lodrätt, och komponenten sätter bara padding-inline. */
+:is(a, button):is(.chip, .tidningsartikelchip) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding-block: 2px;
+}
+
 /* Smal skärm: inmatningsfält har 16 px text, så att iOS Safari inte zoomar in när fältet får fokus (#261).
    Regeln ligger här och inte i komponenterna, så att nya fält får den automatiskt. !important behövs för att
    vinna över komponenternas egna storlekar, som har högre specificitet. */

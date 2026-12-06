@@ -67,8 +67,9 @@ function titel(m: Markning, lankar: boolean): string | undefined {
   display: flex;
 }
 .chip {
-  display: inline-block;
-  padding: 0 6px;
+  display: inline-flex;
+  align-items: center;
+  padding-inline: 6px;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-mark);
   font-size: 11px;

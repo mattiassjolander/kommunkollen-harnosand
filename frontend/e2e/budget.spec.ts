@@ -1,4 +1,5 @@
 import AxeBuilder from '@axe-core/playwright'
+import { WCAG } from './wcag'
 import { execFileSync } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -804,7 +805,6 @@ test('ett budgetår med två budgetbehandlingar: tidigare och gällande årsplan
   await expect(andr.locator('tr[data-rad="skattesats"] td').last()).toHaveText('oförändrad')
   await expect(andr.locator('tr[data-rad="resultat"]')).toContainText('2,3 % av skatter och bidrag')
   await expect(andr.locator('tr[data-rad="resultat"]')).toContainText('2,0 % av skatter och bidrag')
-  const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']
   expect((await new AxeBuilder({ page }).withTags(WCAG).analyze()).violations).toEqual([])
 
   // Läsaren väljer juni. Valet speglas i URL:en, och den tidigare årsplanen är märkt och länkar till den nya.
@@ -841,7 +841,6 @@ test('ett budgetår med två budgetbehandlingar: tidigare och gällande årsplan
 // #266: investeringsbudget per nämnd i förslagen mot planförutsättningarna, och jämförelse av två förslag. I fixturen
 // minskar Moderaterna Samhällsnämndens investeringar med 16 mnkr (s. 2), Sverigedemokraternas investeringar är avlästa
 // utan ändringar och de övrigas är inte avlästa.
-const WCAG_266 = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']
 
 test('redaktören läser av investeringarna och utgivaren publicerar dem (#266)', async ({ page, request }) => {
   const api = `http://127.0.0.1:${API_PORT}`
@@ -870,7 +869,7 @@ test('redaktören läser av investeringarna och utgivaren publicerar dem (#266)'
   await projekt.getByRole('textbox', { name: 'Projektets sida' }).fill('1')
   await utkast.getByTestId('investeringar-totalt-falt').fill('152')
   await utkast.getByRole('textbox', { name: 'Totalsummans sida' }).fill('1')
-  expect((await new AxeBuilder({ page }).withTags(WCAG_266).analyze()).violations).toEqual([])
+  expect((await new AxeBuilder({ page }).withTags(WCAG).analyze()).violations).toEqual([])
   await utkast.getByTestId('spara').click()
   await expect(utkast.getByRole('status')).toHaveText('Sparat som utkast.')
   await utkast.getByRole('button', { name: 'Avbryt' }).click()
@@ -886,7 +885,7 @@ test('redaktören läser av investeringarna och utgivaren publicerar dem (#266)'
   await expect(inv.getByTestId('investeringsprojekt')).toContainText('Upprustning av stadshuset')
   await expect(inv.getByTestId('investeringar-totalt')).toContainText('152 (+5)')
   await expect(inv.getByTestId('investeringar-totalt')).toContainText('förslaget anger 152')
-  expect((await new AxeBuilder({ page }).withTags(WCAG_266).analyze()).violations).toEqual([])
+  expect((await new AxeBuilder({ page }).withTags(WCAG).analyze()).violations).toEqual([])
   await utkast.getByTestId('granska').click()
   await expect(utkast.getByTestId('publicera')).toBeVisible()
   // Medan publiceringen pågår säger statusraden det, och knapparna är avstängda så att ett andra klick inte skickar
@@ -929,7 +928,7 @@ test('läsaren ser investeringarna i översikten och på förslagets sida (#266)
   await expect(totalt.nth(1)).toHaveText('Investeringarna är inte avlästa')
   await expect(totalt.nth(3)).toContainText('131,0 mnkr')
   await expect(totalt.nth(4)).toContainText('147,0 mnkr')
-  expect((await new AxeBuilder({ page }).withTags(WCAG_266).analyze()).violations).toEqual([])
+  expect((await new AxeBuilder({ page }).withTags(WCAG).analyze()).violations).toEqual([])
 
   // Från översikten till jämförelsen av två förslag, med de två första förvalda.
   await page.getByTestId('jamfor-tva').click()
@@ -945,12 +944,12 @@ test('läsaren ser investeringarna i översikten och på förslagets sida (#266)
   await expect(sektion.getByTestId('forandringsstapel').last()).toHaveAttribute('data-organ', 'Samhällsnämnden')
   await expect(sektion.locator('[data-organ="Samhällsnämnden"]').getByTestId('forandringsvarde')).toHaveText('−16,0 mnkr')
   await expect(sektion.getByTestId('investeringsprojekt')).toContainText('Investeringsnivån sänks i samhällsnämnden.')
-  expect((await new AxeBuilder({ page }).withTags(WCAG_266).analyze()).violations).toEqual([])
+  expect((await new AxeBuilder({ page }).withTags(WCAG).analyze()).violations).toEqual([])
   await sektion.getByRole('button', { name: 'Tabell' }).click()
   const t = sektion.getByTestId('tabell-investeringar')
   await expect(t.locator('tr[data-organ="Samhällsnämnden"] td').nth(2)).toHaveText('−16,0 mnkr')
   await expect(t.locator('tr[data-organ="Kommunstyrelsen"] td').nth(2)).toHaveText('oförändrad')
-  expect((await new AxeBuilder({ page }).withTags(WCAG_266).analyze()).violations).toEqual([])
+  expect((await new AxeBuilder({ page }).withTags(WCAG).analyze()).violations).toEqual([])
 
   // Ett förslag vars investeringar inte är avlästa.
   await page.goto('/politik/budget/2027/majoritet')
@@ -990,7 +989,7 @@ test('läsaren jämför två förslag med delbar adress (#266)', async ({ page }
   await expect(tabell.locator('tr[data-rad="investeringar-totalt"] td').nth(3)).toHaveText('+16,0 mnkr')
   await expect(tabell.locator('tr[data-rad="skattesats"] td').nth(3)).toHaveText('+10 öre')
   await expect(tabell.locator('tr[data-rad="resultat"] td').nth(3)).toContainText('−0,5 procentenheter')
-  expect((await new AxeBuilder({ page }).withTags(WCAG_266).analyze()).violations).toEqual([])
+  expect((await new AxeBuilder({ page }).withTags(WCAG).analyze()).violations).toEqual([])
 
   // Valet speglas i adressen, och A och B kan byta plats.
   await page.getByTestId('val-b').selectOption('majoritet')
@@ -1062,5 +1061,5 @@ test('två förslag från budgetbehandlingar med olika planförutsättningar (#2
   await expect(sam.nth(4)).toHaveText('+15,0 mnkr')
   // Valet grupperar förslagen per budgetbehandling.
   await expect(page.getByTestId('val-b').locator('optgroup')).toHaveCount(2)
-  expect((await new AxeBuilder({ page }).withTags(WCAG_266).analyze()).violations).toEqual([])
+  expect((await new AxeBuilder({ page }).withTags(WCAG).analyze()).violations).toEqual([])
 })

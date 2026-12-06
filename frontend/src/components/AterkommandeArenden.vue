@@ -145,6 +145,12 @@ const HANDELSE = { aterremiss: 'Återremiss', bordlaggning: 'Bordläggning' } as
   margin: 0;
   white-space: nowrap;
 }
+/* Målstorlek (#264): länkarna står i en tät lista och är 24 px höga. */
+.behandlingar a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+}
 .handelse {
   margin-left: 6px;
   font-size: 12px;

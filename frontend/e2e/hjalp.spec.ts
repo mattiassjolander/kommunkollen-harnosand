@@ -1,4 +1,5 @@
 import AxeBuilder from '@axe-core/playwright'
+import { WCAG } from './wcag'
 import { expect, test, type Page } from '@playwright/test'
 import { fileURLToPath } from 'node:url'
 import { API_PORT } from '../playwright.config'
@@ -9,7 +10,6 @@ import { API_PORT } from '../playwright.config'
 // Skärmbilderna i manualen tas här mot testdata, aldrig mot produktionsdata: SKARMBILDER=1 npx playwright test hjalp
 
 const api = `http://127.0.0.1:${API_PORT}`
-const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']
 const BILDER = fileURLToPath(new URL('../../backend/app/manual/bilder/', import.meta.url))
 
 test.beforeAll(async ({ request }) => {

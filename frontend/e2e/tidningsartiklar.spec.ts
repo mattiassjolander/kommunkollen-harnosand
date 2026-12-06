@@ -1,4 +1,5 @@
 import AxeBuilder from '@axe-core/playwright'
+import { WCAG } from './wcag'
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
 import { API_PORT } from '../playwright.config'
 
@@ -7,7 +8,6 @@ import { API_PORT } from '../playwright.config'
 // kvar mellan körningar, så adresserna är unika för körningen och antalen jämförs med API:t.
 
 const api = `http://127.0.0.1:${API_PORT}`
-const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']
 
 test.beforeAll(async ({ request }) => {
   test.setTimeout(300_000) // insamlingen tolkar kommunfullmäktiges protokoll

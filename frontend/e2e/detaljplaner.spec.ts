@@ -1,4 +1,5 @@
 import AxeBuilder from '@axe-core/playwright'
+import { WCAG } from './wcag'
 import { expect, test, type Page } from '@playwright/test'
 import { API_PORT } from '../playwright.config'
 
@@ -8,7 +9,6 @@ import { API_PORT } from '../playwright.config'
 // 2024-02-29 har § 19 om en detaljplan som omfattar del av Fastlandet 2:64.
 
 const api = `http://127.0.0.1:${API_PORT}`
-const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']
 
 test.beforeAll(async ({ request }) => {
   test.setTimeout(300_000) // insamlingen tolkar samhällsnämndens protokoll
