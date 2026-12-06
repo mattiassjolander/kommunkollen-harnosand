@@ -1,14 +1,41 @@
 <script setup lang="ts">
 // Om Kommunkollen (#197): vem som står bakom, varför sidan finns och hur den arbetar. Avsnitten står i den ordning
-// som issuen beslutade. Namn, kontakt, jävsdeklarationer och finansiering kommer ur redaktionsuppgifter.ts och syns
-// som platshållare tills en människa har fyllt i dem.
-import { computed } from 'vue'
+// som issuen beslutade. Ansvarig utgivare, kontakt och finansiering kommer ur redaktionsuppgifter.ts och syns som
+// platshållare tills en människa har fyllt i dem. Jävsdeklarationen läses från API:t (#270): utgivaren hanterar
+// redaktörerna och utgivarna på sidan Redaktionen, och en uppgift som inte är ifylld syns som platshållare.
+import { computed, onMounted, ref } from 'vue'
+import { hamtaRedaktionen, type Redaktionsmedlem } from '../api'
 import Redaktionsuppgift from '../components/Redaktionsuppgift.vue'
 import Tolkningsmarkering from '../components/Tolkningsmarkering.vue'
-import { arPlatshallare, REDAKTIONSUPPGIFTER as u } from '../redaktionsuppgifter'
+import { arPlatshallare, platshallare, redaktionsroll, REDAKTIONSUPPGIFTER as u } from '../redaktionsuppgifter'
 
 const REPO = 'https://github.com/mattiassjolander/kommunkollen-harnosand'
 const epostIfylld = computed(() => !arPlatshallare(u.epost))
+
+const redaktion = ref<Redaktionsmedlem[] | null>(null)
+const javfel = ref(false)
+onMounted(async () => {
+  try {
+    redaktion.value = await hamtaRedaktionen()
+  } catch {
+    javfel.value = true
+  }
+})
+
+const PLATSHALLARE = {
+  namn: platshallare('namn'),
+  partimedlemskap: platshallare('partimedlemskap'),
+  politiska_uppdrag: platshallare('politiska uppdrag'),
+  anstallning_i_kommunen: platshallare('anställning eller uppdrag i kommunen'),
+}
+
+/** "Redaktionen består av förtroendevalda politiker" stämmer bara om alla har ett parti och ett politiskt uppdrag. */
+const inga = (v: string | null) => !v || /^inga?$/i.test(v.trim())
+const allaPolitiker = computed(
+  () =>
+    !!redaktion.value?.length &&
+    redaktion.value.every((m) => m.partimedlemskap && m.partimedlemskap !== 'Inget parti' && !inga(m.politiska_uppdrag)),
+)
 </script>
 
 <template>
@@ -47,9 +74,10 @@ const epostIfylld = computed(() => !arPlatshallare(u.epost))
     <section class="kort" aria-labelledby="om-oberoende">
       <h2 id="om-oberoende">Oberoende</h2>
       <p data-testid="redovisad-partitillhorighet">
-        Redaktionen består av förtroendevalda politiker. Deras partimedlemskap och politiska uppdrag redovisas öppet i
-        <a href="#om-jav">jävsdeklarationen</a>. Kommunkollen är inte en kanal för något parti och inte för Härnösands
-        kommun.
+        <template v-if="allaPolitiker">Redaktionen består av förtroendevalda politiker. Deras</template>
+        <template v-else>Redaktionens</template>
+        partimedlemskap och politiska uppdrag redovisas öppet i <a href="#om-jav">jävsdeklarationen</a>. Kommunkollen
+        är inte en kanal för något parti och inte för Härnösands kommun.
       </p>
       <p data-testid="samma-metod">
         Samma metod gäller för alla partier. Uppgifterna kommer ur kommunens allmänna handlingar och varje uppgift
@@ -66,7 +94,12 @@ const epostIfylld = computed(() => !arPlatshallare(u.epost))
         Varje person i redaktionen redovisar partimedlemskap, politiska uppdrag och anställning eller uppdrag i
         Härnösands kommun. Uppgiften står med även när svaret är "inga".
       </p>
-      <div class="tabellram">
+      <p v-if="javfel" class="saknas" role="alert">Jävsdeklarationen kunde inte hämtas. Försök igen senare.</p>
+      <p v-else-if="!redaktion" class="saknas">Hämtar jävsdeklarationen …</p>
+      <p v-else-if="!redaktion.length" class="saknas" data-testid="javsdeklaration-tom">
+        Redaktionen har inga redaktörer eller utgivare just nu.
+      </p>
+      <div v-else class="tabellram">
         <table class="tabell" data-testid="javsdeklaration">
           <thead>
             <tr>
@@ -78,12 +111,12 @@ const epostIfylld = computed(() => !arPlatshallare(u.epost))
             </tr>
           </thead>
           <tbody>
-            <tr v-for="(m, i) in u.redaktion" :key="i">
-              <th scope="row"><Redaktionsuppgift :varde="m.namn" /></th>
-              <td><Redaktionsuppgift :varde="m.roll" /></td>
-              <td><Redaktionsuppgift :varde="m.partimedlemskap" /></td>
-              <td><Redaktionsuppgift :varde="m.politiskaUppdrag" /></td>
-              <td><Redaktionsuppgift :varde="m.anstallningIKommunen" /></td>
+            <tr v-for="(m, i) in redaktion" :key="i" data-testid="redaktionsmedlem">
+              <th scope="row"><Redaktionsuppgift :varde="m.namn ?? PLATSHALLARE.namn" /></th>
+              <td data-testid="roll">{{ redaktionsroll(m) }}</td>
+              <td><Redaktionsuppgift :varde="m.partimedlemskap ?? PLATSHALLARE.partimedlemskap" /></td>
+              <td><Redaktionsuppgift :varde="m.politiska_uppdrag ?? PLATSHALLARE.politiska_uppdrag" /></td>
+              <td><Redaktionsuppgift :varde="m.anstallning_i_kommunen ?? PLATSHALLARE.anstallning_i_kommunen" /></td>
             </tr>
           </tbody>
         </table>
@@ -219,6 +252,9 @@ const epostIfylld = computed(() => !arPlatshallare(u.epost))
 }
 .kort h2 {
   margin-top: 0;
+}
+.saknas {
+  color: var(--ink-secondary);
 }
 .kort p,
 .kort li {

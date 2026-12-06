@@ -4,6 +4,8 @@ from urllib.parse import parse_qs, urlparse
 
 from fastapi.testclient import TestClient
 
+from app import db
+
 from conftest import GOOGLE_CLIENT_ID, skapa_app
 
 SERIE = "/api/matt/kolada:N03007/serie"
@@ -99,15 +101,15 @@ def test_callback_med_fel_state_nekas(api, google):
     assert google.anrop == []
 
 
-def test_andrad_tillatelselista_galler_direkt(database_url, google):
-    forsta = TestClient(skapa_app(database_url, google))
-    logga_in_med_google(forsta, google, email="bo@example.se")
-    assert forsta.get(SERIE).status_code in (200, 404)  # läsare: släpps in
+def test_ett_borttaget_konto_forlorar_atkomsten_direkt(api, google, database_url):
+    logga_in_med_google(api, google, email="bo@example.se")
+    assert api.get(SERIE).status_code in (200, 404)  # läsare: släpps in
 
-    # Samma session mot en app där Bo har tagits bort ur listan.
-    andra = TestClient(skapa_app(database_url, google, anvandare={}))
-    andra.cookies = forsta.cookies
-    assert andra.get(SERIE).status_code == 401
+    # Kontona står i tabellen konto (#270), som läses vid varje anrop.
+    with db.connect(database_url) as conn:
+        conn.execute("DELETE FROM konto WHERE epost = 'bo@example.se'")
+        conn.commit()
+    assert api.get(SERIE).status_code == 401
 
 
 def test_testinloggning_finns_inte_utan_testenv(database_url, google):

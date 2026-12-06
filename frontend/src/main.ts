@@ -51,6 +51,7 @@ import PolitikView from './views/politik/PolitikView.vue'
 import ProtokollavvikelserView from './views/politik/ProtokollavvikelserView.vue'
 import LagvarningarView from './views/politik/LagvarningarView.vue'
 import InloggningarView from './views/politik/InloggningarView.vue'
+import RedaktionenView from './views/politik/RedaktionenView.vue'
 import HjalpView from './views/politik/HjalpView.vue'
 import RattelserView from './views/politik/RattelserView.vue'
 import PartitillhorighetView from './views/politik/PartitillhorighetView.vue'
@@ -94,6 +95,7 @@ const router = createRouter({
     { path: '/politik/avvikelser', component: AvvikelserView, meta: { titel: 'Avvikelser i protokollen' } },
     { path: '/redaktion/att-anmala', component: ProtokollavvikelserView, meta: { titel: 'Att anmäla' } },
     { path: '/redaktion/lagvarningar', component: LagvarningarView, meta: { titel: 'Lagvarningar' } },
+    { path: '/redaktion/redaktionen', component: RedaktionenView, meta: { titel: 'Redaktionen' } },
     { path: '/redaktion/inloggningar', component: InloggningarView, meta: { titel: 'Inloggningar' } },
     { path: '/redaktion/hjalp', component: HjalpView, meta: { titel: 'Användarmanual' } },
     { path: '/politik/budget', component: BudgetforslagView, meta: { titel: 'Budgetförslag' } },

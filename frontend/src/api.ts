@@ -210,6 +210,8 @@ export interface Inloggningspost {
 export interface Inloggningskonto extends Omit<Inloggningspost, 'tid'> {
   senaste: string
   antal: number
+  /** Senast aktiv (#270): när kontot senast anropade API:t, högst en gång per 5 minuter. */
+  senast_aktiv: string | null
 }
 
 export interface NekadeForsok {
@@ -235,6 +237,78 @@ export async function hamtaInloggningslogg(): Promise<Inloggningslogg> {
   if (!svar.ok) throw new Error(`API-fel ${svar.status}`)
   return svar.json()
 }
+
+// Redaktionen (#270): kontona, med roller och jävsuppgifter. Utgivaren hanterar dem, och ändringar gäller direkt.
+export type Kontoroll = 'lasare' | 'redaktor' | 'utgivare'
+
+export interface Jav {
+  partimedlemskap: string | null
+  politiska_uppdrag: string | null
+  anstallning_i_kommunen: string | null
+}
+
+/** En person i jävsdeklarationen på Om-sidan. Ett fält som inte är ifyllt är null. Ingen e-postadress. */
+export interface Redaktionsmedlem extends Jav {
+  namn: string | null
+  roller: Kontoroll[]
+  ansvarig_utgivare: boolean
+}
+
+export interface Konto extends Redaktionsmedlem {
+  id: number
+  epost: string
+  kod: string
+  senaste_inloggning: string | null
+  senast_aktiv: string | null
+}
+
+export interface Kontohandelse {
+  tid: string
+  handelse: 'tillagd' | 'andrad' | 'borttagen'
+  namn: string | null
+  utford_av: string
+  andringar: string[]
+}
+
+export interface Kontolista {
+  konton: Konto[]
+  historik: Kontohandelse[]
+  partier: string[]
+}
+
+export interface Kontouppgifter {
+  epost: string
+  namn: string
+  roller: Kontoroll[]
+  partimedlemskap: string
+  politiska_uppdrag: string
+  anstallning_i_kommunen: string
+  ansvarig_utgivare: boolean
+}
+
+export const hamtaRedaktionen = () => hamta<Redaktionsmedlem[]>('/api/redaktionen')
+
+export async function hamtaKonton(): Promise<Kontolista> {
+  const svar = await fetch('/api/redaktion/konton')
+  if (svar.status === 401) throw new EjInloggad()
+  if (svar.status === 403) throw new EjBehorig()
+  if (!svar.ok) throw new Error(`API-fel ${svar.status}`)
+  return svar.json()
+}
+
+async function skickaKonto(url: string, metod: string, data?: Kontouppgifter): Promise<void> {
+  const svar = await fetch(url, {
+    method: metod,
+    headers: data ? { 'Content-Type': 'application/json' } : undefined,
+    body: data ? JSON.stringify(data) : undefined,
+  })
+  if (svar.status === 401) throw new EjInloggad()
+  if (!svar.ok) throw new Error((await svar.json().catch(() => null))?.detail ?? `API-fel ${svar.status}`)
+}
+
+export const laggTillKonto = (data: Kontouppgifter) => skickaKonto('/api/redaktion/konton', 'POST', data)
+export const andraKonto = (id: number, data: Kontouppgifter) => skickaKonto(`/api/redaktion/konton/${id}`, 'PUT', data)
+export const taBortKonto = (id: number) => skickaKonto(`/api/redaktion/konton/${id}`, 'DELETE')
 
 /** Användarmanualen för redaktionen (#241): HTML och innehållsförteckning. 403 för läsare. */
 export interface Hjalp {

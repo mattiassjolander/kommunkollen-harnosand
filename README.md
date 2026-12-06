@@ -85,7 +85,7 @@ Hur SKR:s skatteunderlagsprognos hämtas och räknas om för Härnösand står i
 | `SESSION_SECRET` | Hemlighet för sessionskakan. Krävs på servern. Saknas den blir alla utloggade vid omstart. |
 | `SESSION_HTTPS_ONLY` | `true` när appen nås via https. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google-inloggning. Utan klient-id är den avstängd. |
-| `AUTH_ANVANDARE` | Tillåtelselistan: `epost=roll+roll; epost=roll`. Roller: `lasare`, `redaktor`, `utgivare`. |
+| `AUTH_ANVANDARE` | Kontona att börja med: `epost=roll+roll; epost=roll`. Roller: `lasare`, `redaktor`, `utgivare`. Läses in en gång, när tabellen med konton är tom. Sedan hanterar utgivaren kontona på sidan Redaktionen (#270). |
 | `PUBLIK_URL` | Adressen användarna når appen på, om den skiljer sig från förfrågans (styr Googles redirect-adress). |
 | `ANONYM_LASNING` | Standard `true`: läsning är öppen utan inloggning. `false` stänger allt läsande bakom inloggning, även kalenderflödena (`/kalender/*.ics`) och `/api/status`. Bara inloggningen och `/api/halsa` är öppna, och prenumerationen i kalendern döljs. nginx skickar då `X-Robots-Tag: noindex, nofollow` och `robots.txt` med `Disallow: /`. Skrivning kräver alltid inloggning. |
 | `TESTENV` | `true` ger testinloggning utan lösenord. På som standard i `npm run dev`, aldrig på en publik server. |
@@ -94,9 +94,9 @@ Hur SKR:s skatteunderlagsprognos hämtas och räknas om för Härnösand står i
 
 ## Inloggning
 
-Under den slutna testlanseringen på `https://kommunkollen.mattiastech.se` är läsningen stängd (`ANONYM_LASNING=false`), och bara inbjudna Google-konton i `AUTH_ANVANDARE` kan logga in. Lanseringen steg för steg står i [docs/drift.md](docs/drift.md#sluten-testlansering).
+Under den slutna testlanseringen på `https://kommunkollen.mattiastech.se` är läsningen stängd (`ANONYM_LASNING=false`), och bara inbjudna Google-konton kan logga in. Lanseringen steg för steg står i [docs/drift.md](docs/drift.md#sluten-testlansering).
 
-Som standard är läsning öppen för alla. Inloggning krävs för att skriva, till exempel starta insamling, och bara Google-konton i `AUTH_ANVANDARE` släpps in. Listan läses vid varje förfrågan efter omstart, så en borttagen person loggas ut direkt.
+Som standard är läsning öppen för alla. Inloggning krävs för att skriva, till exempel starta insamling, och bara Google-konton som finns bland kontona släpps in. Kontona står i databasen. Vid den första starten, när tabellen är tom, läses de in från `AUTH_ANVANDARE`. Sedan lägger utgivaren till, ändrar och tar bort konton under Redaktion › Redaktionen. Rollerna läses vid varje förfrågan, så en ändring gäller direkt och en borttagen person loggas ut vid nästa anrop. `AUTH_ANVANDARE` finns kvar som reserv: töms tabellen läses listan in igen vid nästa start.
 
 | Roll | Får |
 | --- | --- |

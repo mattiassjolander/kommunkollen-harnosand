@@ -1,7 +1,8 @@
 """Inloggning och roller.
 
 - Google-inloggning (OpenID Connect, authorization code flow). Avstängd utan GOOGLE_CLIENT_ID.
-- En tillåtelselista (AUTH_ANVANDARE) anger vilka Google-konton som släpps in och deras roller.
+- Kontona i tabellen `konto` anger vilka Google-konton som släpps in och deras roller (#270, konton.py).
+  Tillåtelselistan AUTH_ANVANDARE läses in i tabellen en gång, när tabellen är tom, och finns sedan kvar som reserv.
 - Testinloggning (TESTENV=true) för utveckling och e2e. Finns inte alls annars.
 - Läsning är öppen för alla som standard. ANONYM_LASNING=false stänger den bakom inloggning.
 - Varje inloggning och nekat försök skrivs i inloggningsloggen (#227), utan e-postadress.
@@ -32,7 +33,7 @@ TESTDOMAN = "@kommunkollen.test"
 class Inloggning:
     google_client_id: str = ""
     google_client_secret: str = ""
-    # e-post (gemener) -> roller
+    # e-post (gemener) -> roller. Läses in i tabellen konto när den är tom.
     anvandare: dict[str, frozenset[str]] = field(default_factory=dict)
     testenv: bool = False
     anonym_lasning: bool = False
@@ -96,11 +97,11 @@ def krav_roll(roll: str, *andra: str):
             return anv
         if anv is None:
             raise HTTPException(401, "Inloggning krävs")
-        # Rollerna läses om från tillåtelselistan, så en ändrad lista gäller direkt.
-        # Testanvändare (bara med TESTENV) finns inte i listan och behåller sina roller.
+        # Rollerna läses om från tabellen konto, så en ändring på sidan Redaktionen gäller direkt (#270).
+        # Testanvändare (bara med TESTENV) finns inte i tabellen och behåller sina roller.
         testanvandare = inst.testenv and anv.epost.endswith(TESTDOMAN)
         if not testanvandare:
-            aktuella = inst.anvandare.get(anv.epost)
+            aktuella = request.app.state.konton.roller(anv.epost)
             if aktuella is None:
                 request.session.clear()
                 raise HTTPException(401, "Kontot har inte längre åtkomst")
@@ -189,8 +190,8 @@ def router(http_klient, logg=None) -> APIRouter:
         if claims.get("iss") not in GOOGLE_UTFARDARE or claims.get("aud") != inst.google_client_id:
             return misslyckad()
         epost = str(claims.get("email", "")).lower()
-        roller = inst.anvandare.get(epost)
-        if not claims.get("email_verified") or roller is None:
+        roller = request.app.state.konton.roller(epost) if claims.get("email_verified") else None
+        if roller is None:
             if logg:
                 logg.nekad("ej-behorig")
             return RedirectResponse("/?fel=ej-behorig", status_code=302)
