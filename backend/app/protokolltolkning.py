@@ -1318,8 +1318,12 @@ _YRKANDEVERB = r"(?:yrkar|föreslår|ställer[ \n]sig[ \n]bakom|instämmer|tills
 _PERSON_RAD = rf"{_ORD}(?:[ \n]{_ORD}){{1,3}}[ \n]\((?:{_KOD})\)"
 _NAMN_PARTI_RAD = re.compile(rf"(?P<namn>{_ORD}(?:[ \n]{_ORD}){{1,3}})[ \n]\((?P<parti>{_KOD})\)")
 _YRKANDESTART = re.compile(rf"{_PERSON_RAD}(?:,[ \n]{_PERSON_RAD})*(?:,?[ \n]och[ \n]{_PERSON_RAD})?[ \n]{_YRKANDEVERB}")
-# En rad som slutar med en person och "," eller "och" fortsätter med fler personer på nästa rad.
-_PERSONER_FORTSATTER = re.compile(rf"{_PERSON_RAD}(?:,|,?[ \n]och)$")
+# En rad som slutar med en person och "," eller "och" fortsätter med fler personer på nästa rad. Raden kan också
+# sluta med början på nästa namn: "…, Lotta Visén (S), Knapp" / "Britta Thyr (MP) och …". Bara partiet krävs före,
+# eftersom ett namn kan ha en liten bokstav ("Ronja von Post (M), Charlotte" / "Höglund Bystedt (SD) …").
+_PERSONER_FORTSATTER = re.compile(rf"\((?:{_KOD})\)(?:,|,?[ \n]och)(?:[ \n]{_ORD}){{0,3}}$")
+# Sidhuvudet "§ 60. Forts." på en ny sida inom paragrafen.
+_FORTSATTNINGSRAD = re.compile(r"§\s*\d+\.?\s*Forts?\.?")
 # En att-sats börjar vid en punkt i en lista (•, – eller *) eller på en rad som börjar med "att" (#284).
 _PUNKT = re.compile(r"^[•–*]\s*")
 _ATT_SATS = re.compile(r"^(?:[•–*]|att\s)")
@@ -1330,8 +1334,9 @@ def _meningar_med_person(text: str) -> list[str]:
 
     Ett yrkande börjar där en mening börjar med "Namn (Parti)", alltså efter "." eller ":", och där en rad
     börjar med personer och ett yrkandeverb, oavsett hur föregående rad slutar (#284). Det gäller inte när
-    föregående rad slutar med en person och "," eller "och", för då fortsätter uppräkningen av personer, och
-    inte när den slutar med ett bindestreck, för då fortsätter ett ord ("Ann-" / "Kristine Elfvendal (S)").
+    föregående rad slutar med en person och "," eller "och", eventuellt följt av början på nästa namn, för då
+    fortsätter uppräkningen av personer ("…, Knapp" / "Britta Thyr (MP) och …"), och inte när den slutar med
+    ett bindestreck, för då fortsätter ett ord ("Ann-" / "Kristine Elfvendal (S)").
     Ett namn i genitiv ("Knapp Britta Thyrs (MP) förslag") följs inte av ett verb och börjar inget yrkande.
     Text före första personen blir en egen del."""
     starter = {m.start() for m in _NAMN_PARTI_RAD.finditer(text)
@@ -1362,8 +1367,8 @@ def _att_satser(rader: list[str]) -> tuple[str, list[str]]:
 
 def _yrkanden(rader: list[str]) -> list[Yrkande]:
     """Yrkandena under rubriken Yrkande. Raderna behålls tills yrkandena är delade, eftersom var en rad
-    börjar avgör både var ett yrkande och var en att-sats börjar (#284)."""
-    text = "\n".join(" ".join(r.split()) for r in rader if r.strip())
+    börjar avgör både var ett yrkande och var en att-sats börjar (#284). Sidhuvudet "§ 60. Forts." hoppas över."""
+    text = "\n".join(" ".join(r.split()) for r in rader if r.strip() and not _FORTSATTNINGSRAD.fullmatch(r.strip()))
     ut: list[Yrkande] = []
     for d in _meningar_med_person(text) if text else []:
         hel = _lopande(d.split("\n"))
