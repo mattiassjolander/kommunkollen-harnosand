@@ -6,11 +6,17 @@
 // `november/M+S`). Varje förslag mäts mot sin egen behandlings planförutsättningar, och skiljer de sig visas båda och
 // notisen "Förslagen utgår från olika planförutsättningar". Investeringar som inte är avlästa visas så, och inga
 // effekter av investeringarna på resultat eller upplåning räknas fram.
+//
+// Ovanför tabellen står två diagram (#283), ramförändringen och investeringarna per nämnd mot planförutsättningarna,
+// med en stapel för A och en för B. Under tabellen står Åtgärder per nämnd med A och B i två kolumner. Åtgärderna
+// paras inte ihop: de återges var för sig som förslagen skriver dem.
 import { computed, inject, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { EjInloggad, hamtaTvaForslag, type Budgetforslag, type Planforutsattningar, type Tvaforslag } from '../../api'
 import { tal, talforandring } from '../../format'
 import Partimarkering from '../../components/Partimarkering.vue'
+import Tvaseriediagram, { type Seriepunkt, type Tvaserierad } from '../../components/Tvaseriediagram.vue'
+import { atgardsgrupper, atgardsstatus, tackningSaknas, tackningstext } from '../../budgetatgarder'
 
 const route = useRoute()
 const router = useRouter()
@@ -106,6 +112,48 @@ const valda = computed(() => [
   { slag: 'b' as const, f: b.value },
 ])
 const allaLank = computed(() => `/politik/budget?ar=${ar.value}`)
+
+// Diagrammen (#283): samma texter som tabellen där ett förslag saknar uppgiften, och ingen stapel.
+function rampunkt(f: Budgetforslag, slag: 'a' | 'b', o: string): Seriepunkt {
+  if (!ram(f, o)) return { forandring: null, saknas: planFor(slag) ? 'Oförändrad' : 'Anges inte' }
+  const v = ramberakning(f, o)?.forandring ?? null
+  return v === null ? { forandring: null, saknas: 'Anges inte' } : { forandring: v }
+}
+function investeringspunkt(f: Budgetforslag, o: string): Seriepunkt {
+  if (!inv(f)?.avlast) return { forandring: null, saknas: 'Inte avlästa' }
+  const n = invNamnd(f, o)
+  if (!n) return { forandring: null, saknas: 'Anges inte' }
+  if (!n.anges) return { forandring: null, saknas: 'Oförändrad' }
+  return n.forandring === null ? { forandring: null, saknas: 'Anges inte' } : { forandring: n.forandring }
+}
+const namn = computed(() => ({ a: a.value?.titel ?? '', b: b.value?.titel ?? '' }))
+const ramdiagram = computed<Tvaserierad[]>(() => {
+  const x = a.value
+  const y = b.value
+  if (!j.value || !x || !y) return []
+  return j.value.organ.map((o) => ({ organ: o, a: rampunkt(x, 'a', o), b: rampunkt(y, 'b', o) }))
+})
+const investeringsdiagram = computed<Tvaserierad[]>(() => {
+  const x = a.value
+  const y = b.value
+  if (!j.value || !x || !y) return []
+  return j.value.investeringsorgan.map((o) => ({ organ: o, a: investeringspunkt(x, o), b: investeringspunkt(y, o) }))
+})
+
+// Åtgärder per nämnd (#283): nämnderna i tabellens ordning, och efter dem de nämnder som bara har
+// investeringsprojekt. Ramförändringen i rubriken har samma texter som diagrammet.
+const projekt = (f: Budgetforslag, o: string) => (inv(f)?.avlast ? (invPost(f, o)?.projekt ?? []) : [])
+const harProjekt = (o: string) => valda.value.some((v) => !!v.f && projekt(v.f, o).length > 0)
+const atgardsnamnder = computed(() => {
+  if (!j.value) return []
+  const organ = j.value.organ
+  const extra = j.value.investeringsorgan.filter((o) => !organ.includes(o) && harProjekt(o))
+  return [...organ.map((o) => ({ organ: o, ram: true })), ...extra.map((o) => ({ organ: o, ram: false }))]
+})
+const ramtext = (f: Budgetforslag, slag: 'a' | 'b', o: string) => {
+  const p = rampunkt(f, slag, o)
+  return p.forandring !== null ? talforandring(p.forandring, 'mnkr') : (p.saknas ?? 'Anges inte')
+}
 </script>
 
 <template>
@@ -164,6 +212,44 @@ const allaLank = computed(() => `/politik/budget?ar=${ar.value}`)
       planförutsättningar, och skillnaden B − A är skillnaden mellan förslagens egna belopp.
     </p>
     <p v-if="!a || !b" class="forklaring" data-testid="valj-tva">Välj två förslag för att se skillnaden mellan dem.</p>
+
+    <section v-if="a && b" class="kort" aria-labelledby="diagram-rubrik" data-testid="tva-diagram">
+      <h2 id="diagram-rubrik">Förändring mot planförutsättningarna {{ ar }}</h2>
+      <p class="serieforklaring" data-testid="serieforklaring">
+        <span v-for="v in valda" :key="v.slag" class="seriepost" :data-slag="v.slag">
+          <span class="serieprov" :class="v.slag" aria-hidden="true" />
+          <strong>{{ v.slag.toUpperCase() }}</strong> = {{ v.f?.titel }}
+        </span>
+      </p>
+      <p class="forklaring">
+        Varje förslag mäts mot sina egna planförutsättningar. En stapel åt höger är en ökning och åt vänster en
+        minskning. Saknar ett förslag uppgiften står det i stället för en stapel.
+      </p>
+      <h3 id="ramdiagram-rubrik">Ramförändring per nämnd</h3>
+      <div data-testid="ramdiagram">
+        <Tvaseriediagram
+          :rader="ramdiagram"
+          :period="String(ar)"
+          :namn="namn"
+          kalla="Källa: förslagen och planförutsättningarna"
+          etikett="Ramförändring mot planförutsättningarna per nämnd, A och B,"
+        />
+      </div>
+      <h3 id="investeringsdiagram-rubrik">Investeringar per nämnd</h3>
+      <div data-testid="investeringsdiagram">
+        <Tvaseriediagram
+          :rader="investeringsdiagram"
+          :period="String(ar)"
+          :namn="namn"
+          kalla="Källa: förslagen och planförutsättningarnas investeringsbudget"
+          etikett="Investeringarnas förändring mot planförutsättningarna per nämnd, A och B,"
+        />
+      </div>
+      <p class="kallrad">
+        Källa: förslagen och planförutsättningarna. Förändringen är räknad av Kommunkollen. Exakta belopp står i
+        tabellen.
+      </p>
+    </section>
 
     <section v-if="a || b" class="kort" aria-labelledby="tva-rubrik">
       <h2 id="tva-rubrik">Budgetår {{ ar }}</h2>
@@ -290,6 +376,72 @@ const allaLank = computed(() => `/politik/budget?ar=${ar.value}`)
         B − A är räknad av Kommunkollen.
       </p>
     </section>
+
+    <section v-if="a && b" class="kort" aria-labelledby="atgarder-rubrik" data-testid="tva-atgarder">
+      <h2 id="atgarder-rubrik">Åtgärder per nämnd</h2>
+      <p class="forklaring">
+        Förslagens besparingar och satsningar för varje ram, återgivna var för sig nära originalets text med sidan där
+        de står. Kommunkollen parar inte ihop åtgärder i de två förslagen. Nämnderna står i samma ordning som i tabellen.
+      </p>
+      <template v-for="v in valda" :key="v.slag">
+        <p v-if="v.f && !inv(v.f)?.avlast" class="notis" data-testid="investeringar-inte-avlasta" :data-slag="v.slag">
+          {{ v.slag.toUpperCase() }}, {{ v.f.titel }}: Investeringarna är inte avlästa.
+        </p>
+      </template>
+      <ul class="namnder">
+        <li v-for="n in atgardsnamnder" :key="n.organ" :data-organ="n.organ" data-testid="namndatgarder">
+          <h3>
+            <span>{{ n.organ }}</span>
+            <span v-if="n.ram" class="ramforandringar" data-testid="ramforandringar">
+              <span v-for="v in valda" :key="v.slag" class="ramforandring" :data-slag="v.slag">
+                <span class="bokstav" :class="v.slag">{{ v.slag.toUpperCase() }}</span>
+                {{ ramtext(v.f!, v.slag, n.organ) }}
+              </span>
+            </span>
+          </h3>
+          <div v-if="n.ram" class="kolumner">
+            <div v-for="v in valda" :key="v.slag" class="kolumn" :data-slag="v.slag" data-testid="atgardskolumn">
+              <p class="kolumnrubrik"><span class="bokstav" :class="v.slag">{{ v.slag.toUpperCase() }}</span> {{ v.f!.titel }}</p>
+              <template v-for="g in atgardsgrupper(v.f!, n.organ)" :key="g.rubrik">
+                <p class="atgardsgrupp" data-testid="atgardsgrupp">{{ g.rubrik }}</p>
+                <ul class="atgardslista">
+                  <li v-for="(x, i) in g.atgarder" :key="i" data-testid="atgard">
+                    <span class="atgardstext">{{ x.text }}</span>
+                    <span v-if="x.mnkr !== undefined" class="atgardsbelopp">{{ talforandring(x.mnkr, 'mnkr') }}</span>
+                    <a v-if="x.sida" v-bind="lank(v.f!, x.sida)" class="sidlank">s. {{ x.sida }}</a>
+                  </li>
+                </ul>
+              </template>
+              <p v-if="atgardsstatus(v.f!, n.organ)" class="saknas" data-testid="atgardsstatus">{{ atgardsstatus(v.f!, n.organ) }}</p>
+              <p v-if="tackningstext(v.f!, n.organ)" class="tackning" :class="{ saknas: tackningSaknas(v.f!, n.organ) }" data-testid="tackning">
+                {{ tackningstext(v.f!, n.organ) }}
+              </p>
+            </div>
+          </div>
+          <template v-if="harProjekt(n.organ)">
+            <p class="projektrubrik">Investeringsprojekt</p>
+            <div class="kolumner">
+              <div v-for="v in valda" :key="v.slag" class="kolumn" :data-slag="v.slag" data-testid="projektkolumn">
+                <p class="kolumnrubrik"><span class="bokstav" :class="v.slag">{{ v.slag.toUpperCase() }}</span> {{ v.f!.titel }}</p>
+                <ul v-if="projekt(v.f!, n.organ).length" class="atgardslista">
+                  <li v-for="(x, i) in projekt(v.f!, n.organ)" :key="i" data-testid="investeringsprojekt">
+                    <span class="atgardstext">{{ x.text }}</span>
+                    <span v-if="x.mnkr !== undefined" class="atgardsbelopp">{{ talforandring(x.mnkr, 'mnkr') }}</span>
+                    <a v-if="x.sida" v-bind="lank(v.f!, x.sida)" class="sidlank">s. {{ x.sida }}</a>
+                  </li>
+                </ul>
+                <p v-else-if="!inv(v.f!)?.avlast" class="saknas">Investeringarna är inte avlästa</p>
+                <p v-else class="saknas">Inga investeringsprojekt anges</p>
+              </div>
+            </div>
+          </template>
+        </li>
+      </ul>
+      <p class="kallrad">
+        Källa: förslagen, med länk till sidan i originalet. Täckningen är summan av åtgärdernas belopp mot förändringen
+        av ramen.
+      </p>
+    </section>
   </template>
 </template>
 
@@ -309,8 +461,12 @@ const allaLank = computed(() => `/politik/budget?ar=${ar.value}`)
   align-items: flex-end;
   margin-bottom: 16px;
 }
+/* Valen krymper med skärmen, så att ett förslag med lång titel inte gör sidan bredare än 390 px (#283). */
 .filter label {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  max-width: 100%;
   gap: 4px;
   font-size: 13px;
   color: var(--ink-secondary);
@@ -461,6 +617,132 @@ const allaLank = computed(() => `/politik/budget?ar=${ar.value}`)
   color: var(--ink-muted);
   margin: 8px 0 0;
   max-width: 90ch;
+}
+.kort h3 {
+  font-size: 14px;
+  margin: 16px 0 6px;
+}
+/* A och B (#283): accenten för A och mörkgrått för B, aldrig partifärger. Bokstaven står alltid bredvid färgen. */
+.serieforklaring {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  font-size: 13px;
+  margin: 0 0 4px;
+}
+.seriepost {
+  display: block;
+}
+.serieprov {
+  display: inline-block;
+  margin-right: 6px;
+  width: 12px;
+  height: 10px;
+  border-radius: 2px;
+}
+.serieprov.a {
+  background: var(--accent);
+}
+.serieprov.b {
+  background: var(--ink-secondary);
+}
+.bokstav.a {
+  color: var(--accent);
+  font-weight: 600;
+}
+.bokstav.b {
+  color: var(--ink-secondary);
+  font-weight: 600;
+}
+.namnder {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.namnder > li {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.namnder > li:last-child {
+  border-bottom: 0;
+}
+.namnder h3 {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+  margin: 0 0 8px;
+}
+.ramforandringar {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.ramforandring {
+  white-space: nowrap;
+}
+.kolumner {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 24px;
+}
+@media (max-width: 700px) {
+  .kolumner {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.kolumn {
+  font-size: 13px;
+  min-width: 0;
+}
+.kolumnrubrik {
+  margin: 0 0 4px;
+  color: var(--ink-secondary);
+  font-size: 12px;
+}
+.atgardsgrupp,
+.projektrubrik {
+  font-weight: 600;
+  color: var(--ink-secondary);
+  font-size: 12px;
+  margin: 6px 0 2px;
+}
+.projektrubrik {
+  margin-top: 12px;
+}
+.atgardslista {
+  list-style: none;
+  margin: 0 0 4px;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.atgardsbelopp {
+  font-variant-numeric: tabular-nums;
+  margin-left: 6px;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+}
+/* Målstorlek (#264): sidlänken är minst 24 × 24 px. */
+.sidlank {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 24px;
+  min-width: 24px;
+  margin-left: 6px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.tackning {
+  font-size: 12px;
+  color: var(--ink-secondary);
+  margin: 4px 0 0;
+}
+.kolumn > p.saknas {
+  margin: 4px 0 0;
 }
 .fel {
   color: var(--status-critical);

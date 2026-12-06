@@ -1005,6 +1005,87 @@ test('läsaren jämför två förslag med delbar adress (#266)', async ({ page }
   await expect(page.getByTestId('valj-tva')).toBeVisible()
 })
 
+// #283: Jämför två förslag har två diagram med en stapel för A och en för B per nämnd, och avsnittet Åtgärder per
+// nämnd med A och B i två kolumner. Granskas med axe i ljust och mörkt läge, brett och på 390 px.
+const WCAG_283 = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
+
+test('läsaren jämför två förslag i diagram och ser åtgärderna per nämnd (#283)', async ({ page }) => {
+  await page.request.post('/api/auth/logga-ut')
+  await page.goto('/politik/budget/2027/jamfor?a=M&b=SD')
+  const diagram = page.getByTestId('tva-diagram')
+  await expect(diagram.getByTestId('serieforklaring')).toContainText('A = ')
+  await expect(diagram.locator('.seriepost[data-slag="a"]')).toContainText('Moderat')
+
+  // Ramförändringen: en stapel per förslag, med bokstaven och beloppet i etiketten.
+  const ramar = diagram.getByTestId('ramdiagram')
+  await expect(ramar.getByRole('list', { name: /Ramförändring mot planförutsättningarna per nämnd, A och B, 2027/ })).toBeVisible()
+  const ks = ramar.locator('[data-testid="tvaseriestapel"][data-organ="Kommunstyrelsen"]')
+  await expect(ks.locator('[data-slag="a"]').getByTestId('serievarde')).toHaveText('A −37,0 mnkr')
+  await expect(ks.locator('[data-slag="a"] .stapel')).toHaveCount(1)
+  await expect(ks.locator('[data-slag="b"]').getByTestId('serievarde')).toContainText('B')
+  // Nämnderna står i tabellens ordning.
+  const organ = await page.getByTestId('tva-forslag').locator('tr[data-organ]').evaluateAll((r) => r.map((x) => x.getAttribute('data-organ')))
+  expect(await ramar.getByTestId('tvaseriestapel').evaluateAll((r) => r.map((x) => x.getAttribute('data-organ')))).toEqual(organ)
+
+  // Investeringarna: SD:s är avlästa men oförändrade, och står som text i stället för en stapel.
+  const sam = diagram.getByTestId('investeringsdiagram').locator('[data-organ="Samhällsnämnden"]')
+  await expect(sam.locator('[data-slag="a"]').getByTestId('serievarde')).toHaveText('A −16,0 mnkr')
+  await expect(sam.locator('[data-slag="b"]').getByTestId('serievarde')).toHaveText('B Oförändrad')
+  await expect(sam.locator('[data-slag="b"] .stapel')).toHaveCount(0)
+
+  // Tabellen finns kvar under diagrammen.
+  await expect(page.getByTestId('tva-forslag')).toBeVisible()
+
+  // Åtgärder per nämnd: rubriken med båda ramförändringarna, och A och B i var sin kolumn.
+  const atgarder = page.getByTestId('tva-atgarder')
+  const ksA = atgarder.locator('[data-testid="namndatgarder"][data-organ="Kommunstyrelsen"]')
+  await expect(ksA.getByRole('heading', { level: 3 })).toContainText('A −37,0 mnkr')
+  const kolA = ksA.locator('[data-testid="atgardskolumn"][data-slag="a"]')
+  const kolB = ksA.locator('[data-testid="atgardskolumn"][data-slag="b"]')
+  await expect(kolA.getByTestId('atgardsgrupp')).toHaveText(['Besparingar'])
+  await expect(kolA.getByTestId('atgard').first()).toContainText('Budgetminskning med 20 % Kommunstyrelseförvaltningen')
+  await expect(kolA.getByTestId('atgard').first().getByRole('link', { name: 's. 1' })).toHaveAttribute('href', /#page=1$/)
+  await expect(kolA.getByTestId('tackning')).toHaveText('åtgärder för −37,0 av −37,0 mnkr')
+  // SD:s åtgärder är inte avlästa, och det står i stället för att ramen saknar åtgärder.
+  await expect(kolB.getByTestId('atgardsstatus')).toHaveText('Åtgärderna är inte avlästa')
+  // Investeringsprojekten står på en egen rad.
+  const samA = atgarder.locator('[data-testid="namndatgarder"][data-organ="Samhällsnämnden"]')
+  await expect(samA.locator('[data-testid="projektkolumn"][data-slag="a"]').getByTestId('investeringsprojekt')).toContainText(
+    'Investeringsnivån sänks i samhällsnämnden.',
+  )
+  await expect(atgarder.getByTestId('investeringar-inte-avlasta')).toHaveCount(0)
+
+  for (const schema of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: schema })
+    for (const bredd of [1280, 390]) {
+      await page.setViewportSize({ width: bredd, height: 900 })
+      expect((await new AxeBuilder({ page }).withTags(WCAG_283).analyze()).violations).toEqual([])
+    }
+  }
+  // På 390 px står kolumnerna under varandra och sidan rullar inte i sidled.
+  const [a, b] = await Promise.all([kolA.boundingBox(), kolB.boundingBox()])
+  expect(b!.y).toBeGreaterThan(a!.y + a!.height - 1)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy()
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.emulateMedia({ colorScheme: 'light' })
+
+  // Ett förslag utan avlästa investeringar: texten i diagrammet, och en rad i åtgärdsavsnittet.
+  await page.goto('/politik/budget/2027/jamfor?a=M&b=majoritet')
+  const samB = page.getByTestId('investeringsdiagram').locator('[data-organ="Samhällsnämnden"] [data-slag="b"]')
+  await expect(samB.getByTestId('serievarde')).toHaveText('B Inte avlästa')
+  await expect(page.getByTestId('investeringar-inte-avlasta')).toHaveText('B, Årsplan 2027: Investeringarna är inte avlästa.')
+  await expect(
+    page.locator('[data-testid="namndatgarder"][data-organ="Samhällsnämnden"] [data-testid="projektkolumn"][data-slag="b"]'),
+  ).toContainText('Investeringarna är inte avlästa')
+  expect((await new AxeBuilder({ page }).withTags(WCAG_283).analyze()).violations).toEqual([])
+
+  // Med bara ett valt förslag finns varken diagram eller åtgärdsavsnitt, bara tabellen.
+  await page.goto('/politik/budget/2027/jamfor?a=M')
+  await expect(page.getByTestId('tva-forslag')).toBeVisible()
+  await expect(page.getByTestId('tva-diagram')).toHaveCount(0)
+  await expect(page.getByTestId('tva-atgarder')).toHaveCount(0)
+})
+
 test('två förslag från budgetbehandlingar med olika planförutsättningar (#266)', async ({ page, request }) => {
   const api = `http://127.0.0.1:${API_PORT}`
   const backend = join(process.cwd(), '..', 'backend')
