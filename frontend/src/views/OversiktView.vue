@@ -251,9 +251,6 @@ const medFel = computed(() => (status.value ? status.value.kallor_kontrollerade 
   display: inline-block;
   margin-top: 16px;
 }
-.statuspanel {
-  max-width: 640px;
-}
 .kort {
   background: var(--surface);
   border: 1px solid var(--line);
