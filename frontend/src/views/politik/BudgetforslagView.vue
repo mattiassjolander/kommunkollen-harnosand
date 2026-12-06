@@ -24,7 +24,6 @@ import {
   hamtaBudget,
   hamtaBudgetar,
   jamforLank,
-  type Budgetatgard,
   type Budgetforslag,
   type Budgetjamforelse,
   type Differens,
@@ -32,6 +31,7 @@ import {
   type Plantabell,
 } from '../../api'
 import { datum, tal, talforandring } from '../../format'
+import { atgardsgrupper, atgardsstatus, tackningstext } from '../../budgetatgarder'
 import Partimarkering from '../../components/Partimarkering.vue'
 
 const route = useRoute()
@@ -117,34 +117,8 @@ const allaOppna = computed(() => !!j.value?.organ.length && j.value.organ.every(
 function vaxlaAlla() {
   oppna.value = allaOppna.value ? new Set() : new Set(j.value?.organ ?? [])
 }
-// Åtgärderna uppdelade efter beloppets tecken. En åtgärd utan belopp står för sig.
-function grupper(f: Budgetforslag, o: string): { rubrik: string; atgarder: Budgetatgard[] }[] {
-  const a = ram(f, o)?.atgarder ?? []
-  return [
-    { rubrik: 'Besparingar', atgarder: a.filter((x) => x.mnkr !== undefined && x.mnkr < 0) },
-    { rubrik: 'Satsningar', atgarder: a.filter((x) => x.mnkr !== undefined && x.mnkr > 0) },
-    { rubrik: 'Utan belopp', atgarder: a.filter((x) => !x.mnkr) },
-  ].filter((g) => g.atgarder.length)
-}
-// Varför en nämnd saknar åtgärder i förslaget. En ändrad ram utan åtgärder står i täckningen.
-function atgardsstatus(f: Budgetforslag, o: string): string | null {
-  const r = ram(f, o)
-  if (!r) return 'Tar inte upp nämnden'
-  if (r.atgarder?.length || berakning(f, o)?.atgarder.saknas) return null
-  return r.atgarder ? 'Inga besparingar eller satsningar anges' : 'Åtgärderna är inte avlästa'
-}
-// "åtgärder för −3,0 av −3,0 mnkr", eller att förslaget ändrar ramen utan att ange några.
-function tackningstext(f: Budgetforslag, o: string): string | null {
-  const b = berakning(f, o)
-  if (!b) return null
-  const t = b.atgarder
-  if (t.saknas) return 'Inga åtgärder anges'
-  if (!t.antal) return null
-  if (t.mnkr === null) return t.antal === 1 ? '1 åtgärd utan belopp' : `${t.antal} åtgärder utan belopp`
-  return b.forandring !== null
-    ? `åtgärder för ${talforandring(t.mnkr, 'mnkr').replace(/ mnkr$/, '')} av ${talforandring(b.forandring, 'mnkr')}`
-    : `åtgärder för ${talforandring(t.mnkr, 'mnkr')}`
-}
+// Åtgärderna, statusen och täckningen kommer från budgetatgarder.ts, som Jämför två förslag delar (#283).
+const grupper = atgardsgrupper
 const harBehandling = computed(() => forslag.value.some((f) => f.behandling))
 const behandlingslank = (f: Budgetforslag) =>
   f.behandling?.sammantrade_id ? `/politik/sammantraden/${f.behandling.sammantrade_id}/paragraf/${f.behandling.paragraf}` : null

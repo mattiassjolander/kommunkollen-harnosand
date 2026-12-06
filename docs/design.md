@@ -207,6 +207,16 @@ Följ dataviz-metodens regler. Det viktigaste:
 - Mandatperioder markeras som diskreta bakgrundsband i tidsdiagram, utan partifärg.
 - Mörkt läge använder egna, validerade steg och är inte en automatisk invertering.
 
+### Jämför två budgetförslag
+
+Jämför två förslag (`/politik/budget/<år>/jamfor?a=…&b=…`, `TvaBudgetforslagView.vue`, #266, #283) har två diagram överst, sedan tabellen och sist *Åtgärder per nämnd*. Diagrammen och åtgärdsavsnittet visas när båda förslagen är valda. Tabellen är diagrammens tabellvy och textalternativ, och det finns ingen flik för att växla.
+
+- **Diagrammet med två serier** (`Tvaseriediagram.vue`) har samma divergerande form som förändringsdiagrammet på förslagets sida: per nämnd en liggande stapel från en nollinje, åt höger för en ökning och åt vänster för en minskning, på samma skala för A och B. Det ena visar ramförändringen och det andra investeringarna per nämnd, båda mot förslagets egna planförutsättningar. Skattesats och resultat står bara i tabellen.
+- **A och B** skiljs åt med två neutrala toner, `--accent` för A och `--ink-secondary` (mörkgrått, ljusgrått i mörkt läge) för B, aldrig med partifärger eller den divergerande blå–röda skalan. Tecknet och stapelns riktning bär ökning eller minskning. Varje stapel har en etikett med bokstaven och beloppet, "A −37,0 mnkr", så att färgen inte bär informationen ensam. En förklaring ovanför diagrammen visar A = förslagets titel och B = förslagets titel.
+- **Saknade uppgifter** står som text i etiketten och utan stapel, aldrig som noll: "Anges inte", "Oförändrad" eller "Inte avlästa", samma texter som i tabellen.
+- Diagrammet är en lista med `aria-label` (namn, år och enhet), och varje nämnd är en listpost med namnet och båda etiketterna. Vid hover visar tipset nämnd, år, båda förslagens förändring och källan. Under 560 px står nämndens namn över staplarna.
+- **Åtgärder per nämnd** har en H3 per nämnd i tabellens ordning, med ramförändringen för A och B. Under rubriken står två kolumner, A och B, som staplas under varandra under 700 px. Varje kolumn grupperar åtgärderna i Besparingar, Satsningar och Utan belopp med belopp och sidlänk, som utfällningen i översikten (`budgetatgarder.ts` delas av båda), och slutar med täckningen. Investeringsprojekten står på en egen rad, *Investeringsprojekt*, med samma två kolumner, för de nämnder som har några. Åtgärderna i A och B paras aldrig ihop. Saknade uppgifter har översiktens texter: "Åtgärderna är inte avlästa", "Inga besparingar eller satsningar anges" och "Investeringarna är inte avlästa". Sidlänkarna är minst 24 × 24 px.
+
 ## Säkerhetsmarkeringar
 
 Visuellt språk för hur säker en uppgift är. Det används konsekvent i tabeller, diagram och kort.
