@@ -1032,6 +1032,19 @@ test('läsaren jämför två förslag i diagram och ser åtgärderna per nämnd 
   await expect(sam.locator('[data-slag="b"]').getByTestId('serievarde')).toHaveText('B Oförändrad')
   await expect(sam.locator('[data-slag="b"] .stapel')).toHaveCount(0)
 
+  // CSV-export av varje diagram: en rad per nämnd och förslag, med texten när förändringen saknas.
+  const [ramfil] = await Promise.all([page.waitForEvent('download'), diagram.getByTestId('csv-ramar').click()])
+  expect(ramfil.suggestedFilename()).toBe('kommunkollen-budgetforslag-2027-jamfor-M-SD-ramar.csv')
+  const ramcsv = readFileSync(await ramfil.path(), 'utf8').split('\r\n')
+  expect(ramcsv[0]).toBe('﻿Nämnd;Budgetår;Förslag;Titel;Förändring mnkr;Ram mnkr;Planförutsättningar mnkr;Uppgift')
+  expect(ramcsv).toContain('Kommunstyrelsen;2027;A;Moderaternas budgetförslag för Härnösands kommun 2027;-37;150;187;')
+  const [invfil] = await Promise.all([page.waitForEvent('download'), diagram.getByTestId('csv-investeringar').click()])
+  expect(invfil.suggestedFilename()).toBe('kommunkollen-budgetforslag-2027-jamfor-M-SD-investeringar.csv')
+  const invcsv = readFileSync(await invfil.path(), 'utf8').split('\r\n')
+  expect(invcsv[0]).toContain(';Investeringar mnkr;')
+  expect(invcsv).toContain('Samhällsnämnden;2027;A;Moderaternas budgetförslag för Härnösands kommun 2027;-16;96;112;')
+  expect(invcsv.some((r) => r.startsWith('Samhällsnämnden;2027;B;') && r.endsWith(';Oförändrad'))).toBeTruthy()
+
   // Tabellen finns kvar under diagrammen.
   await expect(page.getByTestId('tva-forslag')).toBeVisible()
 

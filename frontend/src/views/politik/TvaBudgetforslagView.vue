@@ -14,6 +14,7 @@ import { computed, inject, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { EjInloggad, hamtaTvaForslag, type Budgetforslag, type Planforutsattningar, type Tvaforslag } from '../../api'
 import { tal, talforandring } from '../../format'
+import { laddaNer } from '../../analys'
 import Partimarkering from '../../components/Partimarkering.vue'
 import Tvaseriediagram, { type Seriepunkt, type Tvaserierad } from '../../components/Tvaseriediagram.vue'
 import { atgardsgrupper, atgardsstatus, tackningSaknas, tackningstext } from '../../budgetatgarder'
@@ -150,6 +151,33 @@ const atgardsnamnder = computed(() => {
   const extra = j.value.investeringsorgan.filter((o) => !organ.includes(o) && harProjekt(o))
   return [...organ.map((o) => ({ organ: o, ram: true })), ...extra.map((o) => ({ organ: o, ram: false }))]
 })
+// CSV-export av diagrammen (#283): en rad per nämnd och förslag, med samma uppgifter som tabellen. Saknas
+// förändringen står diagrammets text i kolumnen Uppgift, och beloppen lämnas tomma.
+const cell = (v: string | number | null | undefined) =>
+  v === null || v === undefined ? '' : typeof v === 'number' ? String(v).replace('.', ',') : /[;"]/.test(v) ? `"${v.replaceAll('"', '""')}"` : v
+const filnamn = (del: string) =>
+  `kommunkollen-budgetforslag-${ar.value}-jamfor-${(a.value?.nyckel ?? '').replace('/', '-')}-${(b.value?.nyckel ?? '').replace('/', '-')}-${del}.csv`
+function exportera(del: 'ramar' | 'investeringar') {
+  const rader = [
+    `Nämnd;Budgetår;Förslag;Titel;Förändring mnkr;${del === 'ramar' ? 'Ram' : 'Investeringar'} mnkr;Planförutsättningar mnkr;Uppgift`,
+  ]
+  const diagram = del === 'ramar' ? ramdiagram.value : investeringsdiagram.value
+  for (const r of diagram)
+    for (const v of valda.value) {
+      const f = v.f
+      if (!f) continue
+      const punkt = r[v.slag]
+      const plan = planFor(v.slag)
+      const belopp =
+        del === 'ramar' ? (ram(f, r.organ)?.mnkr ?? null) : inv(f)?.avlast ? (invNamnd(f, r.organ)?.mnkr ?? null) : null
+      const planbelopp = plan ? post(plan, del === 'ramar' ? 'namnder' : 'investeringar', r.organ) : null
+      rader.push(
+        [r.organ, ar.value, v.slag.toUpperCase(), f.titel, punkt.forandring, belopp, planbelopp, punkt.saknas ?? ''].map(cell).join(';'),
+      )
+    }
+  laddaNer(filnamn(del), rader.join('\r\n') + '\r\n')
+}
+
 const ramtext = (f: Budgetforslag, slag: 'a' | 'b', o: string) => {
   const p = rampunkt(f, slag, o)
   return p.forandring !== null ? talforandring(p.forandring, 'mnkr') : (p.saknas ?? 'Anges inte')
@@ -234,6 +262,9 @@ const ramtext = (f: Budgetforslag, slag: 'a' | 'b', o: string) => {
           kalla="Källa: förslagen och planförutsättningarna"
           etikett="Ramförändring mot planförutsättningarna per nämnd, A och B,"
         />
+        <div class="fot">
+          <button type="button" class="csv" data-testid="csv-ramar" aria-label="CSV, ramförändring per nämnd" @click="exportera('ramar')">CSV</button>
+        </div>
       </div>
       <h3 id="investeringsdiagram-rubrik">Investeringar per nämnd</h3>
       <div data-testid="investeringsdiagram">
@@ -244,6 +275,11 @@ const ramtext = (f: Budgetforslag, slag: 'a' | 'b', o: string) => {
           kalla="Källa: förslagen och planförutsättningarnas investeringsbudget"
           etikett="Investeringarnas förändring mot planförutsättningarna per nämnd, A och B,"
         />
+        <div class="fot">
+          <button type="button" class="csv" data-testid="csv-investeringar" aria-label="CSV, investeringar per nämnd" @click="exportera('investeringar')">
+            CSV
+          </button>
+        </div>
       </div>
       <p class="kallrad">
         Källa: förslagen och planförutsättningarna. Förändringen är räknad av Kommunkollen. Exakta belopp står i
@@ -743,6 +779,23 @@ const ramtext = (f: Budgetforslag, slag: 'a' | 'b', o: string) => {
 }
 .kolumn > p.saknas {
   margin: 4px 0 0;
+}
+.fot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+/* Målstorlek (#264): knappen är minst 24 px hög. */
+.csv {
+  font: inherit;
+  font-size: 12px;
+  min-height: 24px;
+  padding: 2px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+  color: var(--ink-secondary);
+  cursor: pointer;
 }
 .fel {
   color: var(--status-critical);
