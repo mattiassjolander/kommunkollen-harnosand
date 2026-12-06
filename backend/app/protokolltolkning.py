@@ -51,6 +51,10 @@ class Yrkande:
     # De som yrkar eller ställer sig bakom. Tom när yrkandet inte står med namn,
     # t.ex. "Ordförande yrkar bifall till liggande förslag."
     personer: list[tuple[str, str | None]] = field(default_factory=list)
+    # Texten uppdelad (#284): inledningen ("Jonas Bergström (S) yrkar") och att-satserna, en per punkt i en
+    # lista eller rad som börjar med "att". Utan att-satser är inledningen hela texten.
+    inledning: str | None = None
+    att_satser: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -1150,7 +1154,7 @@ def _behandlingar(t: Tolkning, lop: list[str], layout: list[str] | None = None) 
         prop = [_lopande(s) for s in sektioner.get("propositionsordning", []) if s]
         t.behandlingar.append(Behandling(
             paragraf=nr, rubrik=rubrik, diarienummer=dnr, beslut=beslut,
-            yrkanden=[y for s in sektioner.get("yrkande", []) for y in _yrkanden(_lopande(s))],
+            yrkanden=[y for s in sektioner.get("yrkande", []) for y in _yrkanden(s)],
             propositionsordning="\n\n".join(prop) or None,
             reservationer=[r for s in sektioner.get("reservation", []) for r in _reservationer(_lopande(s))],
             hanvisningar=[h for s in sektioner.get("beslutsunderlag", []) for h in hanvisningar("\n".join(s))],
@@ -1308,26 +1312,66 @@ def _lopande(rader: list[str]) -> str:
     return text
 
 
-def _meningar_med_person(text: str) -> list[tuple[str | None, str | None, str]]:
-    """Delar texten där en mening börjar med "Namn (Parti)". Text före första personen får namn None."""
-    starter = [m for m in _NAMN_PARTI.finditer(text) if m.start() == 0 or text[: m.start()].rstrip().endswith((".", ":"))]
-    delar: list[tuple[str | None, str | None, str]] = []
-    if not starter or starter[0].start() > 0:
-        forsta = text[: starter[0].start()] if starter else text
-        if forsta.strip():
-            delar.append((None, None, forsta.strip()))
-    for k, m in enumerate(starter):
-        slut = starter[k + 1].start() if k + 1 < len(starter) else len(text)
-        delar.append((m["namn"], m["parti"], text[m.start() : slut].strip()))
-    return delar
+# Ett yrkande inleds av en eller flera personer och ett yrkandeverb (#284): "Emil Karlsson (V) och Johan Wester (C)
+# yrkar". Personerna kan radbrytas, så mellanrummen får vara radbrytningar.
+_YRKANDEVERB = r"(?:yrkar|föreslår|ställer[ \n]sig[ \n]bakom|instämmer|tillstyrker|lämnar|bifaller)\b"
+_PERSON_RAD = rf"{_ORD}(?:[ \n]{_ORD}){{1,3}}[ \n]\((?:{_KOD})\)"
+_NAMN_PARTI_RAD = re.compile(rf"(?P<namn>{_ORD}(?:[ \n]{_ORD}){{1,3}})[ \n]\((?P<parti>{_KOD})\)")
+_YRKANDESTART = re.compile(rf"{_PERSON_RAD}(?:,[ \n]{_PERSON_RAD})*(?:,?[ \n]och[ \n]{_PERSON_RAD})?[ \n]{_YRKANDEVERB}")
+# En rad som slutar med en person och "," eller "och" fortsätter med fler personer på nästa rad.
+_PERSONER_FORTSATTER = re.compile(rf"{_PERSON_RAD}(?:,|,?[ \n]och)$")
+# En att-sats börjar vid en punkt i en lista (•, – eller *) eller på en rad som börjar med "att" (#284).
+_PUNKT = re.compile(r"^[•–*]\s*")
+_ATT_SATS = re.compile(r"^(?:[•–*]|att\s)")
 
 
-def _yrkanden(text: str) -> list[Yrkande]:
+def _meningar_med_person(text: str) -> list[str]:
+    """Delar texten där ett yrkande börjar. Raderna står kvar, åtskilda med radbrytning.
+
+    Ett yrkande börjar där en mening börjar med "Namn (Parti)", alltså efter "." eller ":", och där en rad
+    börjar med personer och ett yrkandeverb, oavsett hur föregående rad slutar (#284). Det gäller inte när
+    föregående rad slutar med en person och "," eller "och", för då fortsätter uppräkningen av personer, och
+    inte när den slutar med ett bindestreck, för då fortsätter ett ord ("Ann-" / "Kristine Elfvendal (S)").
+    Ett namn i genitiv ("Knapp Britta Thyrs (MP) förslag") följs inte av ett verb och börjar inget yrkande.
+    Text före första personen blir en egen del."""
+    starter = {m.start() for m in _NAMN_PARTI_RAD.finditer(text)
+               if m.start() == 0 or text[: m.start()].rstrip().endswith((".", ":"))}
+    radstarter = [0, *(i + 1 for i, c in enumerate(text) if c == "\n")]
+    starter |= {i for i in radstarter
+                if _YRKANDESTART.match(text, i) and not (i and _fortsatter(text[: i - 1]))}
+    granser = sorted(starter | {0, len(text)})
+    return [d for a, b in zip(granser, granser[1:]) if (d := text[a:b].strip())]
+
+
+def _fortsatter(fore: str) -> bool:
+    """Texten före en rad slutar så att raden fortsätter den: med ett avstavat ord eller en uppräkning av personer."""
+    return (fore.endswith("-") and not fore.endswith(" -")) or bool(_PERSONER_FORTSATTER.search(fore))
+
+
+def _att_satser(rader: list[str]) -> tuple[str, list[str]]:
+    """Inledningen och att-satserna. Punkten i listan tas bort, texten står annars som i protokollet,
+    också ett avslutande "samt". Ett "att" mitt på en rad är löptext."""
+    delar: list[list[str]] = [[]]
+    for r in rader:
+        if _ATT_SATS.match(r):
+            delar.append([_PUNKT.sub("", r)])
+        else:
+            delar[-1].append(r)
+    return _lopande(delar[0]), [s for d in delar[1:] if (s := _lopande(d))]
+
+
+def _yrkanden(rader: list[str]) -> list[Yrkande]:
+    """Yrkandena under rubriken Yrkande. Raderna behålls tills yrkandena är delade, eftersom var en rad
+    börjar avgör både var ett yrkande och var en att-sats börjar (#284)."""
+    text = "\n".join(" ".join(r.split()) for r in rader if r.strip())
     ut: list[Yrkande] = []
-    for _, _, s in _meningar_med_person(text) if text else []:
+    for d in _meningar_med_person(text) if text else []:
+        hel = _lopande(d.split("\n"))
         # Personerna före verbet: "Eva-Clara Viklund (M), Olle Löfgren (L) och Glenn Sehlin (SD) ställer sig bakom …"
-        fore = re.split(r"\b(?:yrkar|föreslår|ställer|instämmer|tillstyrker|lämnar|bifaller)\b", s, maxsplit=1)[0]
-        ut.append(Yrkande(text=s, personer=[(m["namn"], m["parti"]) for m in _NAMN_PARTI.finditer(fore)]))
+        fore = re.split(r"\b(?:yrkar|föreslår|ställer|instämmer|tillstyrker|lämnar|bifaller)\b", hel, maxsplit=1)[0]
+        inledning, satser = _att_satser(d.split("\n"))
+        ut.append(Yrkande(text=hel, personer=[(m["namn"], m["parti"]) for m in _NAMN_PARTI.finditer(fore)],
+                          inledning=inledning, att_satser=satser))
     return ut
 
 

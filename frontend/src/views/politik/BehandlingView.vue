@@ -171,8 +171,11 @@ const voteringsrubrik = (v: Votering, antal: number) => (antal > 1 ? `Votering $
       <h2 id="yrk-rubrik">Yrkanden</h2>
       <ul class="yrkanden">
         <li v-for="(y, i) in b.yrkanden" :key="i" data-testid="yrkande">
-          <p class="yrkandetext">{{ y.text }}</p>
-          <p v-if="y.personer.length" class="anteckning">
+          <p v-if="y.inledning" class="yrkandetext" data-testid="inledning">{{ y.inledning }}</p>
+          <ul v-if="y.att_satser.length" class="att-satser" data-testid="att-satser">
+            <li v-for="(a, k) in y.att_satser" :key="k" data-testid="att-sats">{{ a }}</li>
+          </ul>
+          <p v-if="y.personer.length" class="anteckning" data-testid="yrkandets-personer">
             <template v-for="(p, j) in y.personer" :key="p.namn">
               <template v-if="j">, </template>
               <RouterLink v-if="p.ledamot_id" :to="`/politik/ledamoter/${p.ledamot_id}`">{{ p.namn }}</RouterLink>
@@ -437,12 +440,22 @@ const voteringsrubrik = (v: Votering, antal: number) => (antal > 1 ? `Votering $
   margin: 0;
   padding: 0;
 }
-.yrkanden li {
+.yrkanden > li {
   padding: 8px 0;
   border-bottom: 1px solid var(--line);
 }
-.yrkanden li:last-child {
+.yrkanden > li:last-child {
   border-bottom: none;
+}
+/* Att-satserna som en punktlista under inledningen (#284). */
+.att-satser {
+  margin: 4px 0 0;
+  padding-left: 1.5em;
+  max-width: 80ch;
+  list-style: disc;
+}
+.att-satser li + li {
+  margin-top: 4px;
 }
 .yrkandetext,
 .lopande {

@@ -406,8 +406,10 @@ def _lagra_behandling(conn: psycopg.Connection, sammantrade_id: int, ordning: in
     ).fetchone()["id"]
     with conn.cursor() as cur:
         cur.executemany(
-            "INSERT INTO yrkande (behandling_id, ordning, text, personer) VALUES (%s, %s, %s, %s)",
-            [(behandling_id, i, y.text, Jsonb([{"namn": n, "parti": p} for n, p in y.personer]))
+            "INSERT INTO yrkande (behandling_id, ordning, text, personer, inledning, att_satser)"
+            " VALUES (%s, %s, %s, %s, %s, %s)",
+            [(behandling_id, i, y.text, Jsonb([{"namn": n, "parti": p} for n, p in y.personer]), y.inledning,
+              y.att_satser)
              for i, y in enumerate(b.yrkanden)],
         )
         cur.executemany(
@@ -777,7 +779,8 @@ def _partiordning(parti: str | None) -> tuple:
 
 def _yrkanden_och_voteringar(conn: psycopg.Connection, b: dict, pub: Publicerade, datum=None) -> dict:
     yrkanden = conn.execute(
-        "SELECT text, personer FROM yrkande WHERE behandling_id = %s ORDER BY ordning", (b["id"],)).fetchall()
+        "SELECT text, personer, inledning, att_satser FROM yrkande WHERE behandling_id = %s ORDER BY ordning",
+        (b["id"],)).fetchall()
     reservationer = conn.execute(
         "SELECT text, personer, partier FROM reservation WHERE behandling_id = %s ORDER BY ordning", (b["id"],)
     ).fetchall()
@@ -824,7 +827,10 @@ def _yrkanden_och_voteringar(conn: psycopg.Connection, b: dict, pub: Publicerade
             "per_parti": [{"parti": p} | antal for p, antal in sorted(per_parti.items(), key=lambda x: _partiordning(x[0]))],
         })
     return {
-        "yrkanden": [{"text": y["text"], "personer": [med_id(p) for p in y["personer"]]} for y in yrkanden],
+        # Inledningen och att-satserna (#284). Ett yrkande som tolkades före #284 visas som hela texten.
+        "yrkanden": [{"text": y["text"], "inledning": y["text"] if y["inledning"] is None else y["inledning"],
+                      "att_satser": y["att_satser"], "personer": [med_id(p) for p in y["personer"]]}
+                     for y in yrkanden],
         "propositionsordning": b["propositionsordning"],
         "voteringar": ut_voteringar,
         "reservationer": [
