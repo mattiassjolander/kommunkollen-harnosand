@@ -58,6 +58,13 @@ const KALENDERVYER: [string, string, boolean][] = [
 
 const VYER: { namn: string; till: (page: Page) => Promise<void> }[] = [
   { namn: 'Översikt', till: async (page) => void (await page.goto('/')) },
+  {
+    namn: 'Översikt på mobil',
+    till: async (page) => {
+      await page.setViewportSize({ width: 390, height: 844 })
+      await page.goto('/')
+    },
+  },
   { namn: 'Sammanträden', till: async (page) => void (await page.goto('/politik')) },
   {
     namn: 'ett sammanträde',
