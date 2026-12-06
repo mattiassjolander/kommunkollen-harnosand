@@ -1007,7 +1007,6 @@ test('läsaren jämför två förslag med delbar adress (#266)', async ({ page }
 
 // #283: Jämför två förslag har två diagram med en stapel för A och en för B per nämnd, och avsnittet Åtgärder per
 // nämnd med A och B i två kolumner. Granskas med axe i ljust och mörkt läge, brett och på 390 px.
-const WCAG_283 = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 
 test('läsaren jämför två förslag i diagram och ser åtgärderna per nämnd (#283)', async ({ page }) => {
   await page.request.post('/api/auth/logga-ut')
@@ -1059,7 +1058,7 @@ test('läsaren jämför två förslag i diagram och ser åtgärderna per nämnd 
     await page.emulateMedia({ colorScheme: schema })
     for (const bredd of [1280, 390]) {
       await page.setViewportSize({ width: bredd, height: 900 })
-      expect((await new AxeBuilder({ page }).withTags(WCAG_283).analyze()).violations).toEqual([])
+      expect((await new AxeBuilder({ page }).withTags(WCAG).analyze()).violations).toEqual([])
     }
   }
   // På 390 px står kolumnerna under varandra och sidan rullar inte i sidled.
@@ -1077,7 +1076,7 @@ test('läsaren jämför två förslag i diagram och ser åtgärderna per nämnd 
   await expect(
     page.locator('[data-testid="namndatgarder"][data-organ="Samhällsnämnden"] [data-testid="projektkolumn"][data-slag="b"]'),
   ).toContainText('Investeringarna är inte avlästa')
-  expect((await new AxeBuilder({ page }).withTags(WCAG_283).analyze()).violations).toEqual([])
+  expect((await new AxeBuilder({ page }).withTags(WCAG).analyze()).violations).toEqual([])
 
   // Med bara ett valt förslag finns varken diagram eller åtgärdsavsnitt, bara tabellen.
   await page.goto('/politik/budget/2027/jamfor?a=M')
