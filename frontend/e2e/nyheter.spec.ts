@@ -65,19 +65,19 @@ for (const lage of ['light', 'dark'] as const) {
   test.describe(lage === 'light' ? 'ljust läge' : 'mörkt läge', () => {
     test.use({ colorScheme: lage })
 
-    test('översikten: nyheterna ligger före Nyckeltal, direkt under ingressen', async ({ page }) => {
+    test('översikten: nyheterna ligger direkt under ingressen, före katalogen och Nyckeltal', async ({ page }) => {
       await page.goto('/')
       const nyheter = page.getByRole('heading', { name: 'Nyheter från kommunen', level: 2 })
       const nyckeltal = page.getByRole('heading', { name: 'Nyckeltal', level: 2 })
       await expect(nyheter).toBeVisible()
       await expect(nyckeltal).toBeVisible()
       const rubriker = await page.locator('main h1, main h2').allTextContents()
-      expect(rubriker.slice(0, 3)).toEqual(['Översikt', 'Nyheter från kommunen', 'Nyckeltal'])
+      expect(rubriker.slice(0, 4)).toEqual(['Översikt', 'Nyheter från kommunen', 'Hitta i Kommunkollen', 'Nyckeltal'])
       // Full bredd: rutan är lika bred som nyckeltalens sektion.
       const rutan = (await page.getByTestId('oversikt-nyheter').boundingBox())!
       const sektion = (await page.locator('section', { has: nyckeltal }).boundingBox())!
       expect(Math.round(rutan.width)).toBe(Math.round(sektion.width))
-      await expect(page.locator('.ingress').first()).toContainText('Det senaste från kommunen')
+      await expect(page.locator('.ingress').first()).toContainText('Insyn i hur kommunpolitiken i Härnösand bedrivs')
       await granska(page)
     })
 

@@ -28,21 +28,36 @@ const URVAL = [
   'kolada:N03106', // Soliditet
 ]
 
-const GENVAGAR = [
+// Katalogen över plattformens huvudområden (#263), i den beslutade ordningen. Sök finns i sidhuvudet, och
+// Detaljplaner, Sammansättning, Statistik, Topplistor och Avvikelser nås via menyn.
+const KATALOG = [
+  {
+    till: '/politik',
+    namn: 'Sammanträden',
+    text: 'Protokoll, beslut och voteringar från fullmäktige, styrelsen och nämnderna.',
+  },
+  { till: '/politik/kommande', namn: 'Kommande ärenden', text: 'Det som ska behandlas på nästa sammanträde.' },
+  {
+    till: '/politik/kalender',
+    namn: 'Kalender',
+    text: 'Alla sammanträden i fullmäktige, styrelsen och nämnderna, och prenumeration i din egen kalender.',
+  },
+  { till: '/politik/ledamoter', namn: 'Ledamöter', text: 'Förtroendevalda, deras uppdrag och hur de röstat.' },
+  { till: '/politik/budget', namn: 'Budgetförslag', text: 'Partiernas budgetförslag sida vid sida.' },
+  {
+    till: '/politik/styrande-dokument',
+    namn: 'Styrande dokument',
+    text: 'Reglementen, delegationsordningar och policyer.',
+  },
   {
     till: '/ekonomi',
     namn: 'Ekonomi',
-    text: 'Alla ekonomiska nyckeltal över tid, med jämförelse mellan år, mandatperioder och export.',
+    text: 'Nyckeltal över tid, budget och utfall, skatteunderlag och ekonomiska flöden.',
   },
   {
-    till: '/ekonomi/floden',
-    namn: 'Ekonomiska flöden – Sankey',
-    text: 'Hur intäkterna fördelas på verksamhetsområden, och vad varje område kostar.',
-  },
-  {
-    till: '/datakallor',
-    namn: 'Datakällor',
-    text: 'Var uppgifterna kommer ifrån, när de senast hämtades och om något gick fel.',
+    till: '/rankningar',
+    namn: 'Kommunen i jämförelse',
+    text: 'Hur Härnösand står sig mot andra kommuner i rankningar och undersökningar.',
   },
 ]
 
@@ -93,8 +108,8 @@ const medFel = computed(() => (status.value ? status.value.kallor_kontrollerade 
   <header class="vyhuvud">
     <h1>Översikt</h1>
     <p class="ingress">
-      Det senaste från kommunen och en snabb bild av Härnösands kommuns ekonomi: senaste värdet för de viktigaste
-      nyckeltalen och förändringen mot året före, i löpande priser.
+      Insyn i hur kommunpolitiken i Härnösand bedrivs: sammanträden, beslut, budget och ekonomi, hämtat ur kommunens
+      egna och offentliga källor.
     </p>
   </header>
 
@@ -109,61 +124,68 @@ const medFel = computed(() => (status.value ? status.value.kallor_kontrollerade 
     </div>
   </section>
 
+  <nav class="sektion" aria-labelledby="katalog-rubrik" data-testid="katalog">
+    <h2 id="katalog-rubrik">Hitta i Kommunkollen</h2>
+    <ul class="katalog">
+      <li v-for="o in KATALOG" :key="o.till">
+        <RouterLink :to="o.till" class="kort omrade">
+          <span class="omradesnamn">{{ o.namn }} ›</span>
+          <span class="omradestext">{{ o.text }}</span>
+        </RouterLink>
+      </li>
+    </ul>
+  </nav>
+
   <p v-if="laddar">Hämtar uppgifter…</p>
   <p v-else-if="fel" class="kort fel">Kunde inte hämta nyckeltalen: {{ fel }}</p>
 
   <template v-else>
     <section aria-labelledby="nyckeltal-rubrik" class="sektion">
       <h2 id="nyckeltal-rubrik">Nyckeltal</h2>
+      <p class="ingress nyckeltal-ingress">
+        Senaste värdet för de viktigaste nyckeltalen och förändringen mot året före, i löpande priser.
+      </p>
       <div class="statrutnat">
         <Statkort v-for="k in kort" :key="k.nyckeltal.id" :nyckeltal="k.nyckeltal" :lank="k.lank" />
       </div>
+      <RouterLink to="/ekonomi/floden" class="lank floden-lank">Se hur pengarna fördelas i Ekonomiska flöden</RouterLink>
     </section>
 
-    <div class="nedre">
-      <section v-if="status" class="kort statuspanel" aria-labelledby="status-rubrik" data-testid="statuspanel">
-        <h2 id="status-rubrik">Datainsamling</h2>
-        <template v-if="status.senaste_korning">
-          <StatusMarkering
-            :status="status.fullstandigt_uppdaterad ? 'lyckad' : 'delvis_fel'"
-            :text="status.fullstandigt_uppdaterad ? 'Fullständigt uppdaterad' : 'Delvis inaktuell'"
-          />
-          <dl>
-            <dt>Senaste insamling</dt>
-            <dd data-testid="senaste-insamling">{{ datumTid(status.senaste_korning.avslutad) }}</dd>
-            <dt>Senast lyckad</dt>
-            <dd>
-              {{ status.senaste_lyckade_korning ? datumTid(status.senaste_lyckade_korning.avslutad) : 'Ingen än' }}
-            </dd>
-            <dt>Nästa insamling</dt>
-            <dd data-testid="nasta-insamling">
-              {{ status.nasta_korning ? datumTid(status.nasta_korning) : 'Schemat är avstängt' }}
-            </dd>
-            <dt>Datakällor</dt>
-            <dd data-testid="kallstatus">
-              {{ status.kallor_utan_fel }} av {{ status.kallor_kontrollerade }} kontrollerade utan fel{{
-                medFel ? `, ${medFel} med fel` : ''
-              }}
-            </dd>
-          </dl>
-        </template>
-        <template v-else>
-          <StatusMarkering status="aldrig" text="Ingen insamling har körts än" />
-          <dl v-if="status.nasta_korning">
-            <dt>Nästa insamling</dt>
-            <dd data-testid="nasta-insamling">{{ datumTid(status.nasta_korning) }}</dd>
-          </dl>
-        </template>
-        <RouterLink to="/datakallor" class="lank">Status per datakälla</RouterLink>
-      </section>
-
-      <nav class="genvagar" aria-label="Genvägar" data-testid="genvagar">
-        <RouterLink v-for="g in GENVAGAR" :key="g.till" :to="g.till" class="kort genvag">
-          <span class="genvagsnamn">{{ g.namn }} ›</span>
-          <span class="genvagstext">{{ g.text }}</span>
-        </RouterLink>
-      </nav>
-    </div>
+    <section v-if="status" class="kort statuspanel" aria-labelledby="status-rubrik" data-testid="statuspanel">
+      <h2 id="status-rubrik">Datainsamling</h2>
+      <template v-if="status.senaste_korning">
+        <StatusMarkering
+          :status="status.fullstandigt_uppdaterad ? 'lyckad' : 'delvis_fel'"
+          :text="status.fullstandigt_uppdaterad ? 'Fullständigt uppdaterad' : 'Delvis inaktuell'"
+        />
+        <dl>
+          <dt>Senaste insamling</dt>
+          <dd data-testid="senaste-insamling">{{ datumTid(status.senaste_korning.avslutad) }}</dd>
+          <dt>Senast lyckad</dt>
+          <dd>
+            {{ status.senaste_lyckade_korning ? datumTid(status.senaste_lyckade_korning.avslutad) : 'Ingen än' }}
+          </dd>
+          <dt>Nästa insamling</dt>
+          <dd data-testid="nasta-insamling">
+            {{ status.nasta_korning ? datumTid(status.nasta_korning) : 'Schemat är avstängt' }}
+          </dd>
+          <dt>Datakällor</dt>
+          <dd data-testid="kallstatus">
+            {{ status.kallor_utan_fel }} av {{ status.kallor_kontrollerade }} kontrollerade utan fel{{
+              medFel ? `, ${medFel} med fel` : ''
+            }}
+          </dd>
+        </dl>
+      </template>
+      <template v-else>
+        <StatusMarkering status="aldrig" text="Ingen insamling har körts än" />
+        <dl v-if="status.nasta_korning">
+          <dt>Nästa insamling</dt>
+          <dd data-testid="nasta-insamling">{{ datumTid(status.nasta_korning) }}</dd>
+        </dl>
+      </template>
+      <RouterLink to="/datakallor" class="lank">Status per datakälla</RouterLink>
+    </section>
   </template>
 </template>
 
@@ -222,16 +244,12 @@ const medFel = computed(() => (status.value ? status.value.kallor_kontrollerade 
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 16px;
 }
-.nedre {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
-  gap: 16px;
-  align-items: start;
+.nyckeltal-ingress {
+  margin-bottom: 16px;
 }
-@media (max-width: 1300px) {
-  .nedre {
-    grid-template-columns: 1fr;
-  }
+.floden-lank {
+  display: inline-block;
+  margin-top: 16px;
 }
 .kort {
   background: var(--surface);
@@ -259,36 +277,50 @@ const medFel = computed(() => (status.value ? status.value.kallor_kontrollerade 
   display: inline-block;
   margin-top: 12px;
 }
-.genvagar {
+/* Katalogen (#263): 4×2 på dator, två kolumner på mellanbredd och en på smal skärm. Hela kortet är klickytan. */
+.katalog {
+  list-style: none;
+  margin: 0;
+  padding: 0;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
 }
-@media (max-width: 800px) {
-  .genvagar {
+@media (max-width: 1200px) {
+  .katalog {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 600px) {
+  .katalog {
     grid-template-columns: 1fr;
   }
 }
-.genvag {
+.katalog li {
+  display: flex;
+}
+.omrade {
+  flex: 1;
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-height: 44px;
   text-decoration: none;
   color: var(--ink);
 }
-.genvag:hover {
+.omrade:hover {
   border-color: var(--accent);
   background: var(--accent-wash);
 }
-.genvag:focus-visible {
+.omrade:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-.genvagsnamn {
+.omradesnamn {
   font-weight: 600;
   color: var(--accent);
 }
-.genvagstext {
+.omradestext {
   font-size: 13px;
   color: var(--ink-secondary);
 }
