@@ -27,6 +27,23 @@ test('översikten renderar stat-kort med värde, förändring och källa', async
   await expect(soliditet.getByTestId('kallrad')).toContainText('Kolada (N03106)')
 })
 
+// Nyheterna först och för sig (#276): ordningen på översikten, och ett fel i nyheterna döljer inte nyckeltalen.
+test('översikten visar nyheterna före nyckeltalen och datainsamlingen', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByTestId('statkort')).toHaveCount(8)
+  await expect(page.getByTestId('oversikt-nyheter').getByTestId('nyhet')).toHaveCount(5)
+  const rubriker = await page.locator('main h1, main h2').allTextContents()
+  expect(rubriker).toEqual(['Översikt', 'Nyheter från kommunen', 'Nyckeltal', 'Datainsamling'])
+})
+
+test('översikten visar nyckeltalen när nyheterna inte går att hämta', async ({ page }) => {
+  await page.route('**/api/nyheter?*', (route) => route.fulfill({ status: 500, body: 'Internt fel' }))
+  await page.goto('/')
+  await expect(page.getByTestId('oversikt-nyheter')).toContainText('Kunde inte hämta nyheterna.')
+  await expect(page.getByTestId('statkort')).toHaveCount(8)
+  await expect(page.getByTestId('statuspanel')).toBeVisible()
+})
+
 test('översikten visar datainsamlingens status: senaste och nästa uppdatering och källstatus', async ({ page }) => {
   await page.goto('/')
   const status = page.getByTestId('statuspanel')
