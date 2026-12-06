@@ -533,7 +533,7 @@ def create_app(
         with db.connect(database_url) as conn:
             resultat = protokoll.las_sammantrade(conn, sammantrade_id)
             if resultat is not None:
-                # Publicerade länkar till tidningsartiklar om hela sammanträdet (#238).
+                # Sammanträdets alla publicerade länkar till tidningsartiklar (#238, #273), en gång per adress.
                 resultat["artikellankar"] = artikellankar.for_sammantrade(conn, sammantrade_id)
             till = protokoll.omdirigering(conn, sammantrade_id) if resultat is None else None
         if till is not None:

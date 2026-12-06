@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, inject, ref, watch, type Ref } from 'vue'
+import { computed, inject, nextTick, ref, watch, type Ref } from 'vue'
 import Artikellankar from '../../components/Artikellankar.vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   EjInloggad,
   hamtaSammantrade,
   Saknas,
+  TIDNINGSARTIKLAR,
   type Jag,
   type Markningsid,
   type Person,
@@ -28,6 +29,7 @@ import Avvikelsetext from '../../components/Avvikelsetext.vue'
 import Markningar from '../../components/Markningar.vue'
 import Markningsfilter from '../../components/Markningsfilter.vue'
 import Protokollsammanstallning from '../../components/Protokollsammanstallning.vue'
+import Tidningsartikelchip from '../../components/Tidningsartikelchip.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -50,6 +52,9 @@ async function ladda() {
     if (s.value.id !== Number(route.params.id)) {
       router.replace({ path: `/politik/sammantraden/${s.value.id}`, query: route.query, hash: route.hash })
     }
+    // Chippet i sammanträdeslistan leder till #tidningsartiklar (#273). Sidan finns först när sammanträdet är hämtat.
+    laddar.value = false
+    if (route.hash) await nextTick(() => document.getElementById(route.hash.slice(1))?.scrollIntoView())
   } catch (e) {
     if (e instanceof EjInloggad) return utloggad()
     fel.value = e instanceof Saknas ? 'Sammanträdet finns inte.' : e instanceof Error ? e.message : String(e)
@@ -89,8 +94,8 @@ function anteckning(p: Person): string {
   if (p.jav.length) delar.push(`Jäv ${paragraftext(p.jav)}`)
   return delar.join(' · ')
 }
-// Filtret på märkning (#162) speglas i URL:en.
-const markning = computed<Markningsid | ''>({
+// Filtret på märkning (#162) speglas i URL:en. Det har också valet Har tidningsartiklar (#273), som inte är en märkning.
+const markning = computed<Markningsid | typeof TIDNINGSARTIKLAR | ''>({
   get: () => (typeof route.query.markning === 'string' ? (route.query.markning as Markningsid) : ''),
   set: (v) => router.replace({ query: { ...route.query, markning: v || undefined, visa: undefined }, hash: route.hash }),
 })
@@ -99,6 +104,7 @@ const markningsantal = computed(() => {
   for (const b of s.value?.behandlingar ?? []) for (const m of b.markningar) antal[m.id] = (antal[m.id] ?? 0) + 1
   return antal
 })
+const tidningsartikelantal = computed(() => s.value?.behandlingar.filter((b) => b.tidningsartiklar).length ?? 0)
 // Ett tal i sammanställningen (#195) visar bara sina paragrafer, och valet speglas i URL:en (visa=).
 const VISA: Record<Sammanstallningsfilter, string> = {
   arenden: 'ärenden',
@@ -130,7 +136,8 @@ const visade = computed(
   () =>
     s.value?.behandlingar.filter(
       (b) =>
-        (!markning.value || b.markningar.some((m) => m.id === markning.value)) &&
+        (!markning.value ||
+          (markning.value === TIDNINGSARTIKLAR ? !!b.tidningsartiklar : b.markningar.some((m) => m.id === markning.value))) &&
         (!visadeParagrafer.value || visadeParagrafer.value.has(b.paragraf)),
     ) ?? [],
 )
@@ -213,7 +220,7 @@ const delegation = computed(
       <h2 id="beh-rubrik">Behandlingar</h2>
       <p v-if="!s.behandlingar.length" class="ingress">Inga behandlingar kunde läsas ur protokollet.</p>
       <div v-else class="filterrad">
-        <Markningsfilter v-model="markning" :antal="markningsantal" />
+        <Markningsfilter v-model="markning" :antal="markningsantal" :tidningsartiklar="tidningsartikelantal" />
         <p v-if="markning || visa" class="antal-visade" data-testid="antal-visade">
           {{ visade.length }} av {{ s.behandlingar.length }} behandlingar<template v-if="visa">: {{ VISA[visa] }}</template>
           <button v-if="visa" type="button" class="visa-alla" data-testid="visa-alla" @click="visa = ''">Visa alla</button>
@@ -232,6 +239,12 @@ const delegation = computed(
           <span v-if="b.diarienummer.length" class="dnr">{{ b.diarienummer.join(', ') }}</span>
           <Kallelsemarkering v-if="b.diarienummer_kallelse" :kalla="b.diarienummer_kallelse" />
           <Markningar :markningar="b.markningar" class="chips" />
+          <Tidningsartikelchip
+            v-if="b.tidningsartiklar"
+            :antal="b.tidningsartiklar"
+            :till="`/politik/sammantraden/${s.id}/paragraf/${b.paragraf}#tidningsartiklar`"
+            class="artikelchip"
+          />
           <span v-if="delegation.has(b.paragraf)" class="etikett" data-testid="pa-delegation">
             Beslut av {{ delegation.get(b.paragraf) }} på delegation
           </span>
@@ -344,6 +357,10 @@ const delegation = computed(
 }
 .chips {
   margin-left: 8px;
+}
+.artikelchip {
+  margin-left: 8px;
+  vertical-align: 1px;
 }
 .visa-alla {
   margin-left: 8px;

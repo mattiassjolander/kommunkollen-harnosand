@@ -243,6 +243,16 @@ Märkningar (#162) är regelbaserade uppgifter om en behandling eller ett ärend
 - På ett ärende har en märkning som finns vid flera behandlingar antalet, "Votering (2)".
 - Filtret *Märkning* ligger i filterraden ovanför listan och speglas i URL:en (`markning=`). Det har samma etikett, kontroll och höjd som de andra filtren i raden. I Sök står hjälptexten "Välj en märkning och lämna sökrutan tom för att se alla." under filterraden så länge sökrutan är tom.
 
+### Tidningsartiklar
+
+Tidningsartiklarna (#273) kopplas för hand av redaktionen och följer granskningsflödet. De är inte en märkning ur protokollet och visas inte som en sådan (`Tidningsartikelchip.vue`).
+
+- **Chippet** har en tidningsikon i linjestil (12 px), som är dold för skärmläsare, och texten "1 tidningsartikel" eller "3 tidningsartiklar". Det har samma storlek som märkningarnas chips (11 px text, hörnradie 4 px, 18 px högt). Kantlinjen och texten står i `--accent` och chippet har ingen fyllnad, så att det inte förväxlas med de fyllda märkningarna eller konturchipsen i `--line-strong`. Accenten har minst 4,9:1 mot ytorna i båda lägena. Vid hover blir texten understruken, och fokus har den vanliga fokusringen.
+- **Antalet** är sammanträdets publicerade artiklar, både de som gäller hela sammanträdet och de som gäller en paragraf. En artikel räknas en gång per adress, även om den är kopplad på flera ställen.
+- **I sammanträdeslistan** på `/politik` står chippet i kolumnen Sammanställning efter märkningarna, också när protokollet inte kunde tolkas. Det länkar till avsnittet Tidningsartiklar på sammanträdet (`#tidningsartiklar`).
+- **På sammanträdet** visar avsnittet Tidningsartiklar alla artiklar, en per adress, så att listan stämmer med chippet. En artikel som gäller en paragraf har raden "Om § 121 Budget 2027" med en länk till behandlingen. Varje behandling i listan har ett eget chip med sitt antal, som länkar till behandlingens avsnitt Tidningsartiklar.
+- **Filtret.** Märkningsfiltret på `/politik` och på sammanträdet har valet *Har tidningsartiklar* med antalet, i en egen grupp *Tillagt av redaktionen* under märkningarna. Det speglas i URL:en som de andra (`markning=tidningsartiklar`), och visas bara när något har artiklar.
+
 ## Begreppsförklaringar
 
 Svåra ord i ekonomi, politik och planering förklaras på klarspråk utan att läsaren lämnar sidan (#236).
