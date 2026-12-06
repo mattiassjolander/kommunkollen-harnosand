@@ -102,8 +102,11 @@ function klick(e: MouseEvent) {
   margin: 0;
   padding-left: 20px;
 }
-.innehall li + li {
-  margin-top: 4px;
+/* Målstorlek (#264): länkarna i innehållsförteckningen är 24 px höga. */
+.innehall a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
 }
 .kort {
   grid-column: 1;

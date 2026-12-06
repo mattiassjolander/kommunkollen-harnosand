@@ -1,4 +1,5 @@
 import AxeBuilder from '@axe-core/playwright'
+import { WCAG } from './wcag'
 import { expect, test, type Page } from '@playwright/test'
 import { API_PORT } from '../playwright.config'
 import { BEGREPP, delaText, iBokstavsordning } from '../src/begrepp'
@@ -119,7 +120,6 @@ test.describe('begrepp.ts', () => {
 // Söm 2: i webbläsaren.
 
 const api = `http://127.0.0.1:${API_PORT}`
-const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']
 
 test.describe('i webbläsaren', () => {
   test.beforeAll(async ({ request }) => {

@@ -405,7 +405,12 @@ const voteringsrubrik = (v: Votering, antal: number) => (antal > 1 ? `Votering $
 }
 .personer li {
   break-inside: avoid;
-  padding: 2px 0;
+}
+/* Målstorlek (#264): namnen står tätt i spalter, så länken är 24 px hög. */
+.personer li > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
 }
 .anteckning {
   display: block;

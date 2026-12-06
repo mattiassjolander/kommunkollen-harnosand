@@ -238,6 +238,12 @@ watch(() => props.valt, visaValt)
   gap: 4px;
   font-size: 13px;
 }
+/* Målstorlek (#264): länkarna står under varandra och är 24 px höga. */
+.lankar a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+}
 .handelse.installt .datum,
 .handelse.installt .tid,
 .handelse.installt strong {

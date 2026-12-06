@@ -77,6 +77,14 @@ onMounted(async () => {
   font-size: 14px;
   font-weight: 600;
 }
+/* Målstorlek (#264): bokstäverna är minst 24 × 24 px. */
+.bokstaver a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
+}
 .kort {
   background: var(--surface);
   border: 1px solid var(--line);

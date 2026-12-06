@@ -283,8 +283,11 @@ const mb = (byte: number) => `${(byte / 1_000_000).toLocaleString('sv-SE', { max
   padding-left: 20px;
   font-size: 13px;
 }
-.lista li {
-  padding: 2px 0;
+/* Målstorlek (#264): handlingarna står tätt, så länkarna är 24 px höga. */
+.lista a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
 }
 .lista .not {
   margin: 0;

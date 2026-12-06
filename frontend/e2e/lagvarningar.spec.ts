@@ -1,4 +1,5 @@
 import AxeBuilder from '@axe-core/playwright'
+import { WCAG } from './wcag'
 import { expect, test, type Page } from '@playwright/test'
 import { API_PORT } from '../playwright.config'
 
@@ -7,7 +8,6 @@ import { API_PORT } from '../playwright.config'
 // API:t.
 
 const api = `http://127.0.0.1:${API_PORT}`
-const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']
 // KF 2025-02-24: närvarolistan anger "Tom stol § 12" för de flesta ledamöterna, så att 13 av 43 är beslutande.
 const TEXT = 'Närvarolistan anger 13 beslutande vid § 12.'
 

@@ -1,4 +1,5 @@
 import AxeBuilder from '@axe-core/playwright'
+import { WCAG } from './wcag'
 import { expect, test, type Page } from '@playwright/test'
 import { API_PORT } from '../playwright.config'
 import { TEMANAMN } from '../src/hogtider'
@@ -6,11 +7,10 @@ import { REDAKTIONSUPPGIFTER } from '../src/redaktionsuppgifter'
 import { visarEpost } from './redaktionsuppgifter'
 
 // Automatiska tillgänglighetskontroller med axe (#199). Huvudvyerna kontrolleras i ljust och mörkt läge mot
-// WCAG 2.1 nivå A och AA. Ett fel stoppar bygget. Kända brister som inte går att rätta här står i UNDANTAG med
+// WCAG 2.2 nivå AA (wcag.ts). Ett fel stoppar bygget. Kända brister som inte går att rätta här står i UNDANTAG med
 // en motivering och redovisas på sidan Tillgänglighet.
 
 const api = `http://127.0.0.1:${API_PORT}`
-const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']
 
 /** Element som axe hoppar över, med motivering. Varje undantag ska också stå bland de kända bristerna. */
 const UNDANTAG: { valjare: string; motivering: string }[] = []
@@ -130,6 +130,29 @@ for (const lage of ['light', 'dark'] as const) {
         await laseDatum(page)
         await page.goto(`/?tema=${tema}`)
         await granska(page, `Översikt med temat ${tema}`)
+      })
+    }
+  })
+}
+
+// Målstorlek i mobilbredd (#264): på en smal skärm står paragraflänkar, chips och knappar tätast, och regeln
+// target-size (WCAG 2.5.8, minst 24 × 24 px eller 24 px avstånd) ska inte hitta något.
+const MOBILVYER = ['Översikt', 'Sammanträden', 'ett sammanträde', 'en paragraf']
+  .map((namn) => VYER.find((v) => v.namn === namn)!)
+  .concat([
+    { namn: 'Kalender, månad', till: async (page) => void (await page.goto('/politik/kalender?vy=manad&datum=2026-11-23')) },
+    { namn: 'Kalender, lista', till: async (page) => void (await page.goto('/politik/kalender?vy=lista')) },
+    { namn: 'Nyheter', till: async (page) => void (await page.goto('/politik/nyheter')) },
+  ])
+
+for (const lage of ['light', 'dark'] as const) {
+  test.describe(`390 px bredd, ${lage === 'light' ? 'ljust' : 'mörkt'} läge`, () => {
+    test.use({ colorScheme: lage, viewport: { width: 390, height: 844 } })
+    for (const vy of MOBILVYER) {
+      test(`axe: ${vy.namn}`, async ({ page }) => {
+        await laseDatum(page)
+        await vy.till(page)
+        await granska(page, `${vy.namn} i 390 px bredd`)
       })
     }
   })

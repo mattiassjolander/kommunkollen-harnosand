@@ -1,11 +1,11 @@
 import AxeBuilder from '@axe-core/playwright'
+import { WCAG } from './wcag'
 import { expect, test, type Page } from '@playwright/test'
 
 // Redaktionen (#270): utgivaren lägger till, ändrar och tar bort konton. Ändringarna gäller direkt, syns i historiken
 // utan e-postadress och går direkt till jävsdeklarationen på Om-sidan. Senast aktiv visas på Redaktionen och
 // Inloggningar. axe kontrollerar de tre sidorna i ljust och mörkt läge.
 
-const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']
 const TESTUTGIVARE = 'test-utgivare@kommunkollen.test'
 // Databasen för e2e kan finnas kvar mellan körningar. Unika adresser och namn gör testerna oberoende av det.
 const n = Date.now().toString(36)

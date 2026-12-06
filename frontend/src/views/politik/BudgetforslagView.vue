@@ -736,6 +736,13 @@ const TABELLER: { nyckel: Plantabell; rubrik: string }[] = [
 .forslag > a {
   display: block;
 }
+/* Målstorlek (#264): länkarna i förslagets huvud är 24 px höga. */
+.forslag > a {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 24px;
+}
 .partier {
   display: flex !important;
   gap: 8px;

@@ -384,7 +384,11 @@ const delegation = computed(
 }
 .paragraf {
   display: inline-flex;
+  align-items: baseline;
   gap: 12px;
+  /* Målstorlek (#264): minst 24 px hög, eftersom märkningarna står tätt intill. */
+  min-height: 24px;
+  padding-block: 2px;
   font-weight: 600;
   color: var(--ink);
   text-decoration: none;

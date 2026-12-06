@@ -218,9 +218,10 @@ button.dagrubrik:hover {
   cursor: pointer;
 }
 .chip {
-  display: block;
+  display: flex;
+  align-items: center;
   width: 100%;
-  padding: 1px 4px;
+  padding-inline: 4px;
   margin-bottom: 2px;
   white-space: nowrap;
 }

@@ -1,10 +1,10 @@
 import AxeBuilder from '@axe-core/playwright'
+import { WCAG } from './wcag'
 import { expect, test, type Page } from '@playwright/test'
 
 // Sidhuvudet (#251): sökrutan till vänster med snabbtangenten /, en kort statusrad med panel, temaknappen som
 // ikon, högtidsraden på en egen rad och en gemensam behållare för sidhuvudet, innehållet och sidfoten.
 
-const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']
 
 /** En dag utan högtidstema, så att högtidsraden inte visas av en slump. */
 async function oppna(page: Page, sokvag = '/', iso = '2026-11-20T12:00:00+01:00') {

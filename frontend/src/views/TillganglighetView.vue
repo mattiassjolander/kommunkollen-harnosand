@@ -31,7 +31,8 @@ const epostIfylld = computed(() => !arPlatshallare(u.epost))
   <section class="kort" aria-labelledby="tg-hur">
     <h2 id="tg-hur">Hur tillgänglig är webbplatsen?</h2>
     <p>
-      Målet är att webbplatsen uppfyller standarden WCAG 2.1 på nivå AA. Vi bedömer att den är delvis förenlig med
+      Målet är att webbplatsen uppfyller standarden WCAG 2.1 på nivå AA, som lagen om tillgänglighet till digital
+      offentlig service och den europeiska standarden EN 301 549 hänvisar till. Vi bedömer att den är delvis förenlig med
       standarden. De automatiska kontrollerna hittar inga fel på de sidor som kontrolleras, men webbplatsen har inte
       testats med skärmläsare, och några brister är kända. De står nedan.
     </p>
@@ -80,12 +81,14 @@ const epostIfylld = computed(() => !arPlatshallare(u.epost))
     <h2 id="tg-test">Hur vi testat webbplatsen</h2>
     <ul>
       <li>
-        <strong>Automatiskt med axe.</strong> Verktyget axe kontrollerar huvudvyerna mot WCAG 2.1 nivå A och AA, i
-        både ljust och mörkt läge. Kontrollerna körs vid varje ändring av webbplatsen, och en ändring som ger ett fel
+        <strong>Automatiskt med axe.</strong> Verktyget axe kontrollerar huvudvyerna mot WCAG 2.2 nivå AA, i både
+        ljust och mörkt läge. Det är ett högre mål än WCAG 2.1 och tar bland annat med målstorleken: knappar, chips och
+        andra klickbara mål är minst 24 × 24 pixlar eller har lika stort avstånd till nästa mål. Kontrollerna körs vid varje ändring av webbplatsen, och en ändring som ger ett fel
         kan inte publiceras. Huvudvyerna är Översikt, Sammanträden, ett sammanträde, en paragraf, Sök, Ledamöter,
         Ekonomi, Kalender och sidorna under Om Kommunkollen, och dessutom Kommande ärenden, Statistik,
         Skatteunderlagsprognos och Ekonomiska flöden. Översikt kontrolleras också med vart och ett av högtidstemana,
-        och Kalender i alla sina vyer och med detaljpanelen öppen, på dator och mobil.
+        och Kalender i alla sina vyer och med detaljpanelen öppen, på dator och mobil. Målstorleken kontrolleras också i
+        mobilbredd (390 pixlar) på Översikt, Sammanträden, ett sammanträde, en paragraf, Kalender och Nyheter.
       </li>
       <li>
         <strong>Manuellt med tangentbord.</strong> Vi har gått igenom sidorna med bara tangentbordet och kontrollerat
