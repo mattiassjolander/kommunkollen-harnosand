@@ -119,7 +119,7 @@ def test_insamlingen_lagrar_nyheterna_utan_dubbletter(database_url, google):
     assert [n["publicerad"] for n in nyheter] == sorted((n["publicerad"] for n in nyheter), reverse=True)
     assert nyheter[0] == {
         "id": nyheter[0]["id"], "titel": "Test av Sveriges nya varningssystem SE-Alert",
-        "publicerad": "2026-12-01T09:08:23+00:00", "url": SE_ALERT, "beskrivning": nyheter[0]["beskrivning"]}
+        "publicerad": "2026-12-01T09:08:23+00:00", "andrad": None, "url": SE_ALERT, "beskrivning": nyheter[0]["beskrivning"]}
     assert svar["kalla"]["url"] == "https://harnosand.se/kommun--styrning/nyheter-fran-kommun--styrning.html"
     assert svar["kalla"]["kontrollerad"]
 
@@ -145,7 +145,12 @@ def test_en_andrad_nyhet_uppdateras_och_en_som_forsvinner_ur_flodet_finns_kvar(d
 
     nyheter = api.get("/api/nyheter").json()
     assert nyheter["totalt"] == 8
-    assert nyheter["nyheter"][0]["titel"] == "Uppdaterat: Test av SE-Alert"
+    forsta = nyheter["nyheter"][0]
+    assert forsta["titel"] == "Uppdaterat: Test av SE-Alert"
+    # API:t säger när kommunen ändrade nyheten (#271). De oförändrade har inget datum.
+    assert forsta["andrad"] is not None
+    assert datetime.fromisoformat(forsta["andrad"]) > datetime.fromisoformat(forsta["publicerad"])
+    assert all(n["andrad"] is None for n in nyheter["nyheter"][1:])
 
 
 def test_trasiga_poster_ger_delvis_fel_och_ett_trasigt_flode_misslyckas(database_url, google):

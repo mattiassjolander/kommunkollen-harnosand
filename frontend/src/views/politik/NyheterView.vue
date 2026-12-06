@@ -1,14 +1,20 @@
 <script setup lang="ts">
 // Nyheter från kommunen (#238): kommunens RSS-flöde Kommun & styrning, nyast först. Plattformen sparar titel, datum,
-// kommunens korta beskrivning och länk. Hela artikeln och bilderna finns hos kommunen.
-import { inject, onMounted, ref } from 'vue'
+// kommunens korta beskrivning och länk. Hela artikeln och bilderna finns hos kommunen. Listan har en rubrik per
+// månad och visar de 20 senaste, och "Visa 20 till" visar fler (#271, som Tidigare i kalendern).
+import { computed, inject, onMounted, ref } from 'vue'
 import { EjInloggad, hamtaNyheter, type Nyhetslista } from '../../api'
+import Nyhetslistan from '../../components/Nyhetslista.vue'
 import { datum } from '../../format'
 
 const utloggad = inject<() => void>('utloggad', () => {})
 const data = ref<Nyhetslista | null>(null)
 const laddar = ref(true)
 const fel = ref<string | null>(null)
+const BLOCK = 20
+const antal = ref(BLOCK)
+const visade = computed(() => data.value?.nyheter.slice(0, antal.value) ?? [])
+const kvar = computed(() => (data.value?.nyheter.length ?? 0) - antal.value)
 
 onMounted(async () => {
   try {
@@ -36,15 +42,10 @@ onMounted(async () => {
   <p v-else-if="!data?.nyheter.length" class="ingress">Inga nyheter har hämtats än.</p>
   <section v-else class="kort" aria-labelledby="nyhet-rubrik">
     <h2 id="nyhet-rubrik">{{ data.totalt === 1 ? '1 nyhet' : `${data.totalt} nyheter` }}</h2>
-    <ol class="nyheter" data-testid="nyheter">
-      <li v-for="n in data.nyheter" :key="n.id" data-testid="nyhet">
-        <h3>
-          <a :href="n.url" target="_blank" rel="noopener">{{ n.titel }}</a>
-        </h3>
-        <p class="datum"><time :datetime="n.publicerad">{{ datum(n.publicerad) }}</time></p>
-        <p v-if="n.beskrivning" class="beskrivning">{{ n.beskrivning }}</p>
-      </li>
-    </ol>
+    <Nyhetslistan :nyheter="visade" grupperad :niva="4" />
+    <button v-if="kvar > 0" type="button" class="knapp fler" data-testid="visa-fler" @click="antal += BLOCK">
+      Visa {{ Math.min(BLOCK, kvar) }} till
+    </button>
     <p class="kallrad" data-testid="kallrad">
       Källa: <a :href="data.kalla.url" target="_blank" rel="noopener">harnosand.se, {{ data.kalla.titel }}</a> ·
       Kontrollerad {{ datum(data.kalla.kontrollerad) }}
@@ -69,30 +70,20 @@ onMounted(async () => {
   margin-bottom: 24px;
 }
 .kort h2 {
-  margin-bottom: 12px;
+  margin-bottom: 16px;
 }
-.nyheter {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+.knapp {
+  font: inherit;
+  font-size: 13px;
+  padding: 6px 14px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
 }
-.nyheter li {
-  padding: 12px 0;
-  border-bottom: 1px solid var(--line);
-  max-width: 80ch;
-}
-.nyheter h3 {
-  margin: 0;
-  font-size: 15px;
-}
-.datum {
-  margin: 2px 0 0;
-  font-size: 12px;
-  color: var(--ink-muted);
-}
-.beskrivning {
-  margin: 6px 0 0;
-  color: var(--ink-secondary);
+.fler {
+  margin-top: 12px;
 }
 .kallrad {
   margin: 12px 0 0;

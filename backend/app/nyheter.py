@@ -47,13 +47,15 @@ def _kalla(conn: psycopg.Connection) -> dict:
 
 
 def lista(conn: psycopg.Connection, antal: int | None = None) -> dict:
-    """Nyheterna, nyast först. `antal` begränsar till de senaste."""
+    """Nyheterna, nyast först. `antal` begränsar till de senaste. `andrad` är när kommunen senast ändrade nyheten
+    efter publiceringen (#271), annars None."""
     rader = conn.execute(
-        "SELECT id, titel, publicerad, beskrivning, url FROM nyhet ORDER BY publicerad DESC, id DESC LIMIT %s",
+        "SELECT id, titel, publicerad, andrad, beskrivning, url FROM nyhet ORDER BY publicerad DESC, id DESC LIMIT %s",
         (antal,)).fetchall()
     totalt = conn.execute("SELECT count(*) AS n FROM nyhet").fetchone()["n"]
     return {
         "nyheter": [{"id": r["id"], "titel": r["titel"], "publicerad": r["publicerad"].isoformat(),
+                     "andrad": r["andrad"].isoformat() if r["andrad"] else None,
                      "beskrivning": r["beskrivning"], "url": r["url"]} for r in rader],
         "totalt": totalt,
         "kalla": _kalla(conn),
