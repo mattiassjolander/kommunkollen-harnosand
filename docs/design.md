@@ -301,6 +301,18 @@ Kalendern (`/politik/kalender`, `KalenderView.vue`, #68, #269) visar när de fem
 - **Mobil** (under 640 px): månaden har en färgad prick per sammanträde i stället för chips (ofylld ring för inställda), och hela dagen är en knapp. Ett tryck visar dagens sammanträden som kort under rutnätet.
 - **URL:en** är `?vy=manad|vecka|dag|lista&datum=ÅÅÅÅ-MM-DD&organ=…&flik=kommande|tidigare&sammantrade=id`. Utan datum visas dagens datum, eller sammanträdets datum när `sammantrade` är angivet. Gamla adresser med `vy=manad&manad=ÅÅÅÅ-MM` skrivs om till `datum=ÅÅÅÅ-MM-01`.
 
+## Nyhetslistan
+
+Nyheter från kommunen (#238, #271) visas med samma komponent på sidan `/politik/nyheter` och på översikten (`Nyhetslista.vue`).
+
+- **Datumblocket** står till vänster om varje nyhet och ger listan en jämn vänsterkant: dagen (18 px, 600) över den förkortade månaden ("dec", 12 px `--ink-secondary`), i en ruta på 44 × 48 px med `--page` som bakgrund, hårlinjekant och `--radius`. Det är ett `<time datetime>`. Dagen och månaden är dolda för skärmläsare, som i stället läser hela datumet, "3 december 2026".
+- **Rubriken** (15 px) är alltid länken till nyheten hos kommunen och öppnas i ny flik.
+- **Uppdaterad** står bredvid rubriken när kommunen har ändrat nyheten efter publiceringen (`andrad`). Det är ett konturchip som märkningarna (11 px, `--line-strong`, texten i `--ink`), med ändringsdatumet i `title` och i text för skärmläsare.
+- **Beskrivningen** står i `--ink-secondary` och avkortas efter 280 tecken, vid ett ordslut och med "…". Hela texten sparas. Bara när texten är avkortad står länken *Läs mer på harnosand.se* (13 px, ny flik) under, med nyhetens rubrik som dold text för skärmläsare.
+- **Nyhetssidan** har antalet totalt som rubrik (H2), en rubrik per månad (H3, "December 2026", 14 px `--ink-secondary`) och nyheternas rubriker som H4. Den visar de 20 senaste, och knappen *Visa 20 till* visar fler, som Tidigare i kalendern. Källraden står sist.
+- **Översikten** har de fem senaste, utan månadsrubriker, med nyheternas rubriker som H3 och gränsen 140 tecken. Gränsen är en parameter till komponenten.
+- **Inga bilder.** Bilderna i kommunens nyheter tillhör kommunen, fotografer eller bildbyråer och visas inte. Att länka till dem vore dessutom en extern resurs.
+
 ## Ton i text
 
 - Saklig och beskrivande. Skriv vad datan visar, inte vad läsaren ska tycka.

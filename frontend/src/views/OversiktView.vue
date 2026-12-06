@@ -10,7 +10,8 @@ import {
   type Nyckeltalsgrupp,
   varianter,
 } from '../api'
-import { datum, datumTid } from '../format'
+import { datumTid } from '../format'
+import Nyhetslistan from '../components/Nyhetslista.vue'
 import Statkort from '../components/Statkort.vue'
 import StatusMarkering from '../components/StatusMarkering.vue'
 
@@ -103,13 +104,8 @@ const medFel = computed(() => (status.value ? status.value.kallor_kontrollerade 
     <p v-else-if="!nyheter">Hämtar nyheter…</p>
     <p v-else-if="!nyheter.nyheter.length" class="ingress">Inga nyheter har hämtats än.</p>
     <div v-else class="kort">
-      <ul class="nyheter">
-        <li v-for="n in nyheter.nyheter" :key="n.id" data-testid="nyhet">
-          <a :href="n.url" target="_blank" rel="noopener">{{ n.titel }}</a>
-          <time :datetime="n.publicerad">{{ datum(n.publicerad) }}</time>
-        </li>
-      </ul>
-      <RouterLink to="/politik/nyheter" class="lank">Alla nyheter från kommunen</RouterLink>
+      <Nyhetslistan :nyheter="nyheter.nyheter" :grans="140" />
+      <RouterLink to="/politik/nyheter" class="lank nyheter-lank">Alla nyheter från kommunen</RouterLink>
     </div>
   </section>
 
@@ -259,22 +255,9 @@ const medFel = computed(() => (status.value ? status.value.kallor_kontrollerade 
 .lank {
   font-size: 13px;
 }
-.nyheter {
-  list-style: none;
-  margin: 0 0 12px;
-  padding: 0;
-}
-.nyheter li {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 6px 0;
-  border-bottom: 1px solid var(--line);
-}
-.nyheter time {
-  flex: none;
-  font-size: 12px;
-  color: var(--ink-muted);
+.nyheter-lank {
+  display: inline-block;
+  margin-top: 12px;
 }
 .genvagar {
   display: grid;

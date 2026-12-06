@@ -3215,6 +3215,8 @@ export interface Nyhet {
   titel: string
   /** pubDate i flödet. */
   publicerad: string
+  /** När kommunen senast ändrade nyheten efter publiceringen (#271), annars null. */
+  andrad: string | null
   /** Kommunens korta beskrivning, utan HTML. */
   beskrivning: string | null
   url: string

@@ -31,8 +31,12 @@ test('översikten visar de fem senaste nyheterna och nyhetssidan alla, nyast fö
   await expect(oversikt.getByTestId('nyhet')).toHaveCount(5)
   const forsta = oversikt.getByTestId('nyhet').first()
   await expect(forsta).toContainText('Test av Sveriges nya varningssystem SE-Alert')
-  await expect(forsta).toContainText('1 dec 2026')
-  await expect(forsta.getByRole('link')).toHaveAttribute(
+  // Datumblocket (#271): "1" och "dec" syns, hela datumet läses upp.
+  const block = forsta.getByTestId('datumblock')
+  await expect(block).toHaveAttribute('datetime', '2026-12-01T09:08:23+00:00')
+  await expect(block.locator('[aria-hidden="true"]')).toHaveText(['1', 'dec'])
+  await expect(block).toContainText('1 december 2026')
+  await expect(forsta.getByRole('heading').getByRole('link')).toHaveAttribute(
     'href',
     /^https:\/\/harnosand\.se\/kommun--styrning\/nyheter-fran-kommun--styrning\/.*se-alert\.html$/,
   )
@@ -45,6 +49,8 @@ test('översikten visar de fem senaste nyheterna och nyhetssidan alla, nyast fö
   const nyheter = page.getByTestId('nyhet')
   await expect(nyheter).toHaveCount(8)
   await expect(nyheter.first()).toContainText('Den 7 december klockan 15.00 skickas ett testmeddelande ut')
+  await expect(page.getByTestId('manadsrubrik')).toHaveText(['December 2026', 'November 2026'])
+  await expect(page.getByTestId('visa-fler')).toHaveCount(0)
   await expect(nyheter.last()).toContainText('Granskning av näringslivsverksamheten')
   const datum = await nyheter.locator('time').evaluateAll((t) => t.map((e) => e.getAttribute('datetime') ?? ''))
   expect(datum).toEqual([...datum].sort().reverse())
@@ -86,6 +92,117 @@ for (const lage of ['light', 'dark'] as const) {
       await granska(page)
     })
   })
+}
+
+// Nyhetslistan (#271): datumblock, avkortning, Uppdaterad, månadsrubriker och "Visa 20 till". Det inspelade flödet har
+// bara åtta nyheter, så här ger API:t 45 påhittade nyheter med fyra dagars mellanrum från 3 december 2026. Den första
+// har en lång beskrivning och är ändrad, den andra har en kort.
+const ORD = 'Kommunfullmäktige beslutade om budgeten för nästa år efter en lång debatt om skolan och omsorgen'
+const LANG = Array.from({ length: 6 }, () => ORD).join('. ') // cirka 570 tecken
+const KORT = 'Biblioteket har nya öppettider under helgerna.'
+const PAHITTADE = Array.from({ length: 45 }, (_, i) => ({
+  id: 9000 + i,
+  titel: `Påhittad nyhet ${i + 1}`,
+  publicerad: new Date(Date.UTC(2026, 11, 3 - 4 * i, 11)).toISOString().replace('.000Z', '+00:00'),
+  andrad: i === 0 ? '2026-12-04T08:30:00+00:00' : null,
+  beskrivning: i === 0 ? LANG : i === 1 ? KORT : `Beskrivning av nyhet ${i + 1}.`,
+  url: `https://harnosand.se/kommun--styrning/nyheter-fran-kommun--styrning/nyhet-${i + 1}.html`,
+}))
+
+async function pahittade(page: Page) {
+  await page.route('**/api/nyheter*', (route) => {
+    const antal = Number(new URL(route.request().url()).searchParams.get('antal')) || undefined
+    return route.fulfill({
+      json: {
+        nyheter: PAHITTADE.slice(0, antal),
+        totalt: PAHITTADE.length,
+        kalla: { titel: 'Nyheter från Kommun & styrning', url: 'https://harnosand.se/', kontrollerad: '2026-12-05T03:00:00+00:00' },
+      },
+    })
+  })
+}
+
+for (const lage of ['light', 'dark'] as const) {
+  for (const enhet of ['dator', 'mobil'] as const) {
+    test.describe(`nyhetslistan, ${lage === 'light' ? 'ljust' : 'mörkt'} läge på ${enhet}`, () => {
+      test.use({ colorScheme: lage, ...(enhet === 'mobil' ? { viewport: { width: 375, height: 812 } } : {}) })
+
+      test('nyhetssidan: avkortning, Uppdaterad, månadsrubriker och Visa 20 till', async ({ page }) => {
+        await pahittade(page)
+        await page.goto('/politik/nyheter')
+        await expect(page.getByRole('heading', { name: '45 nyheter', level: 2 })).toBeVisible()
+        const nyheter = page.getByTestId('nyhet')
+        await expect(nyheter).toHaveCount(20)
+
+        // Lång text: avkortad vid ett ordslut med "…" och länken Läs mer.
+        const lang = nyheter.nth(0)
+        const text = (await lang.getByTestId('beskrivning').textContent())!.trim()
+        expect(text.endsWith('…')).toBe(true)
+        expect(text.length).toBeLessThanOrEqual(281)
+        expect(LANG.startsWith(text.slice(0, -1))).toBe(true)
+        expect(LANG[text.length - 1]).toMatch(/[\s.]/) // ordslut
+        const lasMer = lang.getByTestId('las-mer')
+        await expect(lasMer).toHaveText(/^\s*Läs mer på harnosand\.se/)
+        await expect(lasMer).toHaveAttribute('href', PAHITTADE[0].url)
+        await expect(lasMer).toHaveAttribute('target', '_blank')
+        await expect(lang.getByRole('heading', { name: 'Påhittad nyhet 1', level: 4 }).getByRole('link'))
+          .toHaveAttribute('href', PAHITTADE[0].url)
+
+        // Kort text: oförändrad, utan "…" och utan Läs mer.
+        const kort = nyheter.nth(1)
+        await expect(kort.getByTestId('beskrivning')).toHaveText(KORT)
+        await expect(kort.getByTestId('las-mer')).toHaveCount(0)
+        await expect(page.getByTestId('las-mer')).toHaveCount(1)
+
+        // Uppdaterad bredvid rubriken, med ändringsdatumet i title och för skärmläsare.
+        const uppdaterad = page.getByTestId('uppdaterad')
+        await expect(uppdaterad).toHaveCount(1)
+        await expect(lang.getByTestId('uppdaterad')).toHaveAttribute('title', 'Uppdaterad 4 december 2026')
+        await expect(lang.getByTestId('uppdaterad')).toContainText('4 december 2026')
+
+        // Datumblocket står till vänster om texten.
+        const block = (await lang.getByTestId('datumblock').boundingBox())!
+        const rubrik = (await lang.getByRole('heading').boundingBox())!
+        expect(block.x + block.width).toBeLessThanOrEqual(rubrik.x)
+        await expect(lang.getByTestId('datumblock')).toContainText('3 december 2026')
+
+        // En rubrik per månad, och Visa 20 till.
+        await expect(page.getByTestId('manadsrubrik')).toHaveText(
+          ['December 2026', 'November 2026', 'Oktober 2026', 'September 2026'])
+        await granska(page)
+        const fler = page.getByTestId('visa-fler')
+        await expect(fler).toHaveText('Visa 20 till')
+        await fler.click()
+        await expect(nyheter).toHaveCount(40)
+        await expect(page.getByTestId('manadsrubrik')).toContainText(['Juli 2026', 'Juni 2026'])
+        await expect(fler).toHaveText('Visa 5 till')
+        await fler.click()
+        await expect(nyheter).toHaveCount(45)
+        await expect(fler).toHaveCount(0)
+        await expect(nyheter.last()).toContainText('Påhittad nyhet 45')
+        await expect(page.getByTestId('kallrad')).toBeVisible()
+        await granska(page)
+      })
+
+      test('översikten: samma lista med gränsen 140 tecken', async ({ page }) => {
+        await pahittade(page)
+        await page.goto('/')
+        const ruta = page.getByTestId('oversikt-nyheter')
+        await expect(ruta.getByTestId('nyhet')).toHaveCount(5)
+        await expect(ruta.getByTestId('manadsrubrik')).toHaveCount(0)
+        const lang = ruta.getByTestId('nyhet').first()
+        const text = (await lang.getByTestId('beskrivning').textContent())!.trim()
+        expect(text.endsWith('…')).toBe(true)
+        expect(text.length).toBeLessThanOrEqual(141)
+        await expect(lang.getByTestId('las-mer')).toBeVisible()
+        await expect(lang.getByTestId('uppdaterad')).toBeVisible()
+        await expect(lang.getByRole('heading', { name: 'Påhittad nyhet 1', level: 3 })).toBeVisible()
+        await expect(ruta.getByTestId('nyhet').nth(1).getByTestId('las-mer')).toHaveCount(0)
+        await expect(ruta.getByTestId('datumblock')).toHaveCount(5)
+        await granska(page)
+      })
+    })
+  }
 }
 
 test('en länk till en tidningsartikel från utkast till publicerad, sedd som läsare', async ({ page, request }) => {
