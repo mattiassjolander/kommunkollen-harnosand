@@ -156,7 +156,10 @@ Behandlingar som hör till själva sammanträdet, till exempel val av justerare 
 En behandling som samlar många ärenden eller återkommer vid varje sammanträde, till exempel delegationsbeslut, meddelanden eller val av justerare. Den kopplas inte till något ärende.
 
 **Yrkande**:
-Ett förslag till beslut som en ledamot eller ett parti lägger fram vid en behandling.
+Ett förslag till beslut som en ledamot eller ett parti lägger fram vid en behandling. Det består av en inledning ("Jonas Bergström (S) yrkar") och ibland en eller flera att-satser.
+
+**Att-sats**:
+En del av ett yrkande eller beslut som börjar med "att" och säger en sak som ska beslutas, till exempel "att anta 10-årig investeringsplan 2026-2035". I protokollet står den som en punkt i en lista eller på en egen rad.
 
 **Votering**:
 En omröstning vid en behandling, där varje ledamots röst (ja, nej, avstår) är dokumenterad i protokollet. En behandling kan ha flera voteringar, till exempel först om kontraproposition och sedan en huvudvotering.

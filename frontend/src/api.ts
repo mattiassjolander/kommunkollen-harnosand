@@ -1035,7 +1035,8 @@ export interface Behandling extends Behandlingsrad {
   sittning: Sittningsref | null
   foregaende: number | null
   nasta: number | null
-  yrkanden: { text: string; personer: Namngiven[] }[]
+  /** Yrkandet med inledningen och att-satserna (#284). Utan att-satser är inledningen hela texten. */
+  yrkanden: { text: string; inledning: string; att_satser: string[]; personer: Namngiven[] }[]
   propositionsordning: string | null
   voteringar: Votering[]
   reservationer: { text: string; personer: Namngiven[]; partier: string[] }[]

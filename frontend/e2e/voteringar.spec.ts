@@ -1,4 +1,6 @@
-import { expect, test } from '@playwright/test'
+import AxeBuilder from '@axe-core/playwright'
+import { expect, test, type Page } from '@playwright/test'
+import { WCAG } from './wcag'
 import { API_PORT } from '../playwright.config'
 
 const api = `http://127.0.0.1:${API_PORT}`
@@ -66,3 +68,39 @@ test('avstår enligt voteringslistan, med ankare till voteringen', async ({ page
   await v.getByTestId('per-ledamot').locator('summary').click()
   await expect(v.getByTestId('rost').filter({ hasText: 'Eva-Clara Viklund' })).toContainText('Avstår')
 })
+
+async function granska(page: Page) {
+  await page.waitForLoadState('networkidle')
+  const { violations } = await new AxeBuilder({ page }).withTags(WCAG).analyze()
+  expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([])
+}
+
+// Att-satserna i ett yrkande som en punktlista under inledningen, med personerna under (#284).
+for (const lage of ['light', 'dark'] as const) {
+  for (const bredd of [1280, 390]) {
+    test(`yrkandets att-satser som lista, ${lage === 'light' ? 'ljust' : 'mörkt'} läge, ${bredd} px`, async ({ page, request }) => {
+      await page.emulateMedia({ colorScheme: lage })
+      await page.setViewportSize({ width: bredd, height: 900 })
+      const lista: { id: number; datum: string }[] = await (await request.get(`${api}/api/sammantraden?organ=KF`)).json()
+      const s = lista.find((x) => x.datum === '2025-03-24')!
+      await page.goto(`/politik/sammantraden/${s.id}/paragraf/22`)
+      await expect(page).toHaveURL(/\/paragraf\/22$/)
+
+      const y = page.getByTestId('yrkande').filter({ hasText: 'Andreas Sjölander (S) yrkar' })
+      await expect(y.getByTestId('inledning')).toHaveText(
+        'Andreas Sjölander (S) yrkar bifall till kommunstyrelsens förslag och yrkar på en tilläggsattsats som lyder;',
+      )
+      const satser = y.getByTestId('att-satser')
+      await expect(satser.getByRole('listitem')).toHaveCount(1)
+      await expect(satser.getByRole('listitem')).toHaveText('att taxan börjar gäller från och med 1 april 2025.')
+      await expect(y.getByTestId('yrkandets-personer')).toContainText('Andreas Sjölander')
+      // Ett yrkande utan att-satser har bara inledningen.
+      const utan = page.getByTestId('yrkande').filter({ hasText: 'Helena Elfvendal (MP) yrkar' })
+      await expect(utan.getByTestId('inledning')).toBeVisible()
+      await expect(utan.getByTestId('att-satser')).toHaveCount(0)
+      // Ingen vågrät rullning på mobil.
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+      await granska(page)
+    })
+  }
+}

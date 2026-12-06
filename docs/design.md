@@ -264,6 +264,16 @@ Tidningsartiklarna (#273) kopplas för hand av redaktionen och följer gransknin
 - **På sammanträdet** visar avsnittet Tidningsartiklar alla artiklar, en per adress, så att listan stämmer med chippet. En artikel som gäller en paragraf har raden "Om § 121 Budget 2027" med en länk till behandlingen. Varje behandling i listan har ett eget chip med sitt antal, som länkar till behandlingens avsnitt Tidningsartiklar.
 - **Filtret.** Märkningsfiltret på `/politik` och på sammanträdet har valet *Har tidningsartiklar* med antalet, i en egen grupp *Tillagt av redaktionen* under märkningarna. Det speglas i URL:en som de andra (`markning=tidningsartiklar`), och visas bara när något har artiklar.
 
+## Yrkanden och att-satser
+
+Yrkandena (#284) visas på paragrafsidan under rubriken Yrkanden, ett block per yrkande i den ordning de står i protokollet. Blocken skiljs åt med en linje i `--line`.
+
+- **Inledningen** står först som löptext, till exempel "Jonas Bergström (S) yrkar". Ett yrkande utan att-satser har bara inledningen, som då är hela texten.
+- **Att-satserna** står som en punktlista (`ul`) under inledningen, en punkt per att-sats, med texten som i protokollet. Också ett avslutande "samt" står kvar. Punkten i protokollets lista (•, – eller *) visas inte, eftersom listan har egna punkter. Ett "att" mitt i en mening ("lägga till att-satsen att under 2027 …") är löptext och ingen punkt i listan.
+- **Personerna** står under, i 13 px `--ink-muted`, med länk till ledamotens sida och partiets förkortning som text, som i dag. Inga partifärger.
+- Beslutet och förslaget till beslut visas med en rad per att-sats (`white-space: pre-line`) på paragrafsidan, sammanträdet och ärendet, och propositionsordningen som löptext. De ändras inte.
+- Sammanträdet och ärendet visar inte yrkandena, bara beslutet. Där läsaren ser ett yrkande ser det likadant ut.
+
 ## Begreppsförklaringar
 
 Svåra ord i ekonomi, politik och planering förklaras på klarspråk utan att läsaren lämnar sidan (#236).

@@ -12,7 +12,7 @@ där ingen godkänner sitt eget arbete. Läsaren ser "Granskad av redaktionen Å
   tolkningen ändrats. Fingeravtrycket täcker allt som tolkningen sparar om protokollet: sammanträdets datum,
   tider, plats och tolkningsstatus, sittningarna, närvarolistan och behandlingarna med yrkanden, reservationer,
   hänvisningar, voteringar och röster. Avvikelserna och tidpunkten för tolkningen är inga uppgifter och ingår
-  inte. Rättelserna ligger bredvid tolkningen (rattelser.py) och ingår inte heller.
+  inte, och inte heller yrkandenas uppdelning i inledning och att-satser (#284), som bara delar texten. Rättelserna ligger bredvid tolkningen (rattelser.py) och ingår inte heller.
 
 Varje granskning är en rad i `protokollgranskning`, och raderna är loggen.
 """
@@ -50,10 +50,13 @@ _DELAR = {
                   "WHERE sammantrade_id = %(s)s ORDER BY ordning",
     **{
         tabell: f"""
-            SELECT jsonb_build_object('behandling', b.ordning) || (to_jsonb(x) - 'id' - 'behandling_id') AS rad
+            SELECT jsonb_build_object('behandling', b.ordning) || (to_jsonb(x) - 'id' - 'behandling_id'{utom}) AS rad
             FROM {tabell} x JOIN behandling b ON b.id = x.behandling_id
             WHERE b.sammantrade_id = %(s)s ORDER BY b.ordning, x.ordning"""
-        for tabell in ("yrkande", "reservation", "hanvisning", "votering")
+        for tabell, utom in (
+            # Inledningen och att-satserna är yrkandets text uppdelad (#284). De är ingen egen uppgift och ingår inte,
+            # så att en granskning inte upphör när ett yrkande bara delas upp.
+            ("yrkande", " - 'inledning' - 'att_satser'"), ("reservation", ""), ("hanvisning", ""), ("votering", ""))
     },
     "rost": """
         SELECT jsonb_build_object('behandling', b.ordning, 'votering', v.ordning) || (to_jsonb(x) - 'id' - 'votering_id')

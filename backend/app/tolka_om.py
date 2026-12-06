@@ -7,6 +7,10 @@ Inget hämtas från kommunen. Kräver DATABASE_URL.
 Med --prov görs omtolkningen i en transaktion som rullas tillbaka. Kommandot skriver ut vad som skulle
 ändras i ledamotsregistret (#165): namn som tas bort, slås ihop automatiskt eller blir förslag. Inget sparas,
 och databasen migreras inte, så schemat måste redan vara aktuellt.
+
+Provkörningen skriver också ut vilka paragrafer som får nya eller ändrade yrkanden (#284): antalet och några
+exempel med yrkandena före och efter, och hur många yrkanden som får att-satser. --exempel anger hur många
+paragrafer som visas.
 """
 
 from __future__ import annotations
@@ -23,21 +27,26 @@ from .protokoll import tolka_om
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(prog="python -m app.tolka_om", description=__doc__.splitlines()[0])
     p.add_argument("--prov", action="store_true", help="visa vad omtolkningen skulle ändra, utan att spara något")
+    p.add_argument("--exempel", type=int, default=10, help="antal paragrafer med ändrade yrkanden som visas (--prov)")
     a = p.parse_args(argv)
     url = os.environ["DATABASE_URL"]
     if not a.prov:
         db.migrate(url)
     with db.connect(url) as conn:
         fore = _namn(conn)
+        yrkanden_fore = _yrkanden(conn) if a.prov else {}
         antal = tolka_om(conn, datetime.now(timezone.utc))
         plan = namnvarianter.underhall(conn)
         nya = sorted(_namn(conn) - fore)
         if a.prov:
+            yrkanden_efter = _yrkanden(conn)
             conn.rollback()
             print(f"Provkörning: {antal['sammantraden']} sammanträden skulle tolkas om. Inget sparades.")
             print(f"{antal['nu_tolkade']} skulle kunna tolkas, {antal['nu_ej_tolkade']} skulle inte längre kunna tolkas.")
             print(f"{antal['sammanslagna']} sammanträden skulle slås ihop med ett annat (#229).")
             _skriv(plan, nya)
+            for rad in _yrkandeandringar(yrkanden_fore, yrkanden_efter, a.exempel):
+                print(rad)
             return
         kallelsepunkter.komplettera(conn)
         arenden = koppla(conn)
@@ -60,6 +69,48 @@ def main(argv: list[str] | None = None) -> None:
 
 def _namn(conn) -> set[str]:
     return {r["namn"] for r in conn.execute("SELECT namn FROM ledamot")}
+
+
+# Yrkandena per paragraf (#284): (organ, sammanträdets nyckel, paragraf) → [(text, personer, antal att-satser)].
+_Yrkanden = dict[tuple[str, str, int], list[tuple[str, tuple[str, ...], int]]]
+
+
+def _yrkanden(conn) -> _Yrkanden:
+    ut: _Yrkanden = {}
+    for r in conn.execute(
+        """
+        SELECT s.organ, s.nyckel, b.paragraf, y.text, y.personer, cardinality(y.att_satser) AS satser
+        FROM yrkande y JOIN behandling b ON b.id = y.behandling_id JOIN sammantrade s ON s.id = b.sammantrade_id
+        ORDER BY s.organ, s.nyckel, b.paragraf, b.ordning, y.ordning
+        """
+    ):
+        personer = tuple(f"{p['namn']} ({p['parti'] or '?'})" for p in r["personer"])
+        ut.setdefault((r["organ"], r["nyckel"], r["paragraf"]), []).append((r["text"], personer, r["satser"]))
+    return ut
+
+
+def _yrkandeandringar(fore: _Yrkanden, efter: _Yrkanden, exempel: int) -> list[str]:
+    """Paragraferna vars yrkanden får en annan text eller andra personer, med några exempel."""
+    def utan_satser(y: list) -> list:
+        return [(text, personer) for text, personer, _ in y]
+
+    nya = sorted(k for k in efter.keys() - fore.keys())
+    borta = sorted(k for k in fore.keys() - efter.keys())
+    andrade = sorted(k for k in fore.keys() & efter.keys() if utan_satser(fore[k]) != utan_satser(efter[k]))
+    med_satser = sum(1 for y in efter.values() for _, _, n in y if n)
+    ut = [
+        f"Yrkanden: {len(andrade)} paragrafer får ändrade yrkanden, {len(nya)} får yrkanden och "
+        f"{len(borta)} förlorar sina yrkanden (#284).",
+        f"{med_satser} av {sum(len(y) for y in efter.values())} yrkanden skulle ha att-satser.",
+    ]
+    for k in [*andrade, *nya, *borta][:exempel]:
+        organ, nyckel, paragraf = k
+        ut.append(f"  {organ} {nyckel} § {paragraf}: {len(fore.get(k, []))} yrkanden före, {len(efter.get(k, []))} efter")
+        for rubrik, lista in (("före", fore.get(k, [])), ("efter", efter.get(k, []))):
+            for text, personer, _ in lista:
+                kort = text if len(text) <= 100 else f"{text[:99]}…"
+                ut.append(f"    {rubrik}: [{', '.join(personer)}] {kort}")
+    return ut
 
 
 def _skriv(plan: dict, nya: list[str]) -> None:
