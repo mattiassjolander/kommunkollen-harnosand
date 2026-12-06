@@ -301,6 +301,18 @@ Kalendern (`/politik/kalender`, `KalenderView.vue`, #68, #269) visar när de fem
 - **Mobil** (under 640 px): månaden har en färgad prick per sammanträde i stället för chips (ofylld ring för inställda), och hela dagen är en knapp. Ett tryck visar dagens sammanträden som kort under rutnätet.
 - **URL:en** är `?vy=manad|vecka|dag|lista&datum=ÅÅÅÅ-MM-DD&organ=…&flik=kommande|tidigare&sammantrade=id`. Utan datum visas dagens datum, eller sammanträdets datum när `sammantrade` är angivet. Gamla adresser med `vy=manad&manad=ÅÅÅÅ-MM` skrivs om till `datum=ÅÅÅÅ-MM-01`.
 
+## Översikt
+
+Startsidan (`/`, `OversiktView.vue`) är en översikt över hela plattformen, inte bara ekonomin (#263).
+
+- **Ordningen** är bilden ur platsvarumärket, rubriken och ingressen, *Nyheter från kommunen* (#276), *Hitta i Kommunkollen*, *Nyckeltal* och *Datainsamling*.
+- **Ingressen** beskriver plattformen: "Insyn i hur kommunpolitiken i Härnösand bedrivs: sammanträden, beslut, budget och ekonomi, hämtat ur kommunens egna och offentliga källor."
+- **Hitta i Kommunkollen** är en `nav` med rubriken som H2 och en lista med åtta kort i den här ordningen: Sammanträden, Kommande ärenden, Kalender, Ledamöter, Budgetförslag, Styrande dokument, Ekonomi och Kommunen i jämförelse. Sök ingår inte, eftersom sökrutan står i sidhuvudet. Detaljplaner, Sammansättning, Statistik, Topplistor och Avvikelser nås via menyn.
+- **Korten** har namnet i `--accent` (600) följt av ›, och en rad text (13 px, `--ink-secondary`) under. Inga ikoner, inga färger utöver accenten och inga siffror. Hela kortet är länken och klickytan, minst 44 px hög. Vid hovring får kortet kanten `--accent` och bakgrunden `--accent-wash`.
+- **Rutnätet** är 4 × 2 på dator, två kolumner under 1200 px och en kolumn under 600 px.
+- **Nyckeltalen** har en egen ingress: "Senaste värdet för de viktigaste nyckeltalen och förändringen mot året före, i löpande priser." Under korten står länken *Se hur pengarna fördelas i Ekonomiska flöden*.
+- **Datainsamling** är en panel med länken *Status per datakälla*. Det finns ingen separat genvägsrad: Ekonomi är ett kort i katalogen, Ekonomiska flöden en länk under nyckeltalen och Datakällor länken i panelen.
+
 ## Nyhetslistan
 
 Nyheter från kommunen (#238, #271) visas med samma komponent på sidan `/politik/nyheter` och på översikten (`Nyhetslista.vue`).
