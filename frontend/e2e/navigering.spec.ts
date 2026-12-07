@@ -71,6 +71,7 @@ test('menyn har grupper med pilar som fäller ut utan att byta sida (#160)', asy
     'Detaljplaner',
     'Statistik',
     'Topplistor',
+    'Voteringar',
     'Avvikelser',
   ])
   for (const rubrik of ['Sammanträden', 'Förtroendevalda', 'Dokument', 'Uppföljning']) {

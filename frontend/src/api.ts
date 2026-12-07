@@ -3307,3 +3307,58 @@ export const aterkallaArtikellank = (id: number, motivering: string) =>
   skrivArtikellank(`/api/artikellankar/${id}/aterkallelse`, 'POST', { motivering }) as Promise<Artikellanksrad>
 export const kasseraArtikellank = (id: number, motivering: string) =>
   skrivArtikellank(`/api/artikellankar/${id}/kassering`, 'POST', { motivering }) as Promise<Artikellanksrad>
+
+// Voteringar: hur partierna röstade, sida vid sida (#295)
+
+/** Partiets röst: null när ingen av partiets ledamöter var närvarande. text är "Ja", "Delat 3–1–0" eller "–". */
+export interface Partirost {
+  rost: 'ja' | 'nej' | 'avstar' | 'delat' | null
+  ja: number
+  nej: number
+  avstar: number
+  text: string
+}
+
+export interface Voteringsrad {
+  sammantrade: Kortsammantrade
+  paragraf: number
+  rubrik: string
+  /** Voteringens nummer i behandlingen, från 1. */
+  votering: number
+  ja_forslag: string | null
+  nej_forslag: string | null
+  vinnare: 'ja' | 'nej' | null
+  /** Per parti, i samma ordning som Voteringsoversikt.partier. Saknas för voteringar utan röstlista. */
+  partier?: Record<string, Partirost>
+}
+
+export interface Voteringsoversikt {
+  urval: { ar: number | null; period: number | null; namn: string; fran: string; till: string; organ: Organ }
+  val: { ar: number[]; perioder: { valar: number; namn: string }[]; organ: Organ[] }
+  /** Partierna som röstade i urvalet, i bokstavsordning. */
+  partier: string[]
+  /** Nyast först. */
+  voteringar: Voteringsrad[]
+  /** En rad per parti. andel är null när paret saknar jämförbara voteringar, och på diagonalen. */
+  roster_lika: {
+    parti: string
+    mot: { parti: string; lika: number | null; jamforbara: number | null; andel: number | null }[]
+  }[]
+  underlag: {
+    voteringar: number
+    med_roster: number
+    utan_roster: Voteringsrad[]
+    roster_utan_parti: number
+    roster_partilosa: number
+    delat: { parti: string; voteringar: number }[]
+  }
+}
+
+/** ar är ett år, eller "mandatperiod" med periodens valår. Utan ar väljs den pågående mandatperioden. */
+export function hamtaVoteringsoversikt(ar?: string, period?: string, organ?: string): Promise<Voteringsoversikt> {
+  const p = new URLSearchParams()
+  if (ar) p.set('ar', ar)
+  if (period) p.set('period', period)
+  if (organ) p.set('organ', organ)
+  return hamta<Voteringsoversikt>(`/api/voteringar?${p}`)
+}
