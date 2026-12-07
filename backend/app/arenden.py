@@ -37,6 +37,7 @@ from datetime import date, datetime, timezone
 import psycopg
 
 from . import behandlingar
+from .protokolltolkning import beslutets_delar
 from .sources.harnosand import NIVA, organ_ref
 STAENDE_GRANS = 6
 LIKHETSGRANS = 0.5
@@ -396,7 +397,9 @@ def las_arende(conn: psycopg.Connection, arende_id: int) -> dict | None:
         "markningar": markningar.for_arende(rader),
         "slutligt_beslut": {"sammantrade_id": slutligt["sammantrade"]["id"], "paragraf": slutligt["paragraf"],
                             "organ": slutligt["sammantrade"]["organ"], "datum": slutligt["sammantrade"]["datum"],
-                            "beslut": slutligt["beslut"]} if slutligt else None,
+                            "beslut": slutligt["beslut"]}
+        # Inledningen och att-satserna ur det (ev. rättade) beslutet (#296).
+        | beslutets_delar(slutligt["beslut"]) if slutligt else None,
     }
 
 
