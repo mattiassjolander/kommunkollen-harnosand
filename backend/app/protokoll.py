@@ -752,7 +752,8 @@ def las_behandling(conn: psycopg.Connection, sammantrade_id: int, paragraf: int)
                                  [_person(n, personer) for n in beslutande_vid(narvaro, paragraf)]),
         "jav": _med_parti(conn, sammantrade_id, rad["datum"], pub, gal,
                           [_person(n, personer) for n in narvaro if paragraf in n.jav]),
-        "arende": arenden.arende_for(conn, sammantrade_id, paragraf),
+        # Ärendet med vägen som en kort tidslinje (#294).
+        "arende": arenden.arendets_vag(conn, sammantrade_id, paragraf),
         # Sittningen paragrafen hör till, när protokollet har flera (#85).
         "sittning": next(({"nummer": i + 1} | x for i, x in enumerate(_las_sittningar(conn, sammantrade_id))
                           if paragraf in x["paragrafer"]), None),
