@@ -55,7 +55,12 @@ def test_ett_arende_fran_ks_till_kf_ar_ett_arende_med_behandlingarna_i_ordning(a
 
     # Behandlingen visar sitt ärende, och KS-behandlingen hör till samma ärende.
     ks = api.get(f"/api/sammantraden/{sammantrade_id(api, 'KS', '2026-02-24')}/behandlingar/31").json()
-    assert ks["arende"] == {"id": a["id"], "antal_behandlingar": 2}
+    assert (ks["arende"]["id"], ks["arende"]["antal_behandlingar"]) == (a["id"], 2)
+    # Vägen på paragrafsidan (#294): KS föreslår KF, och KF:s beslut är slutligt.
+    assert [(s["sammantrade"]["organ"]["id"], s["paragraf"], s["utfall"]["typ"], s["aktuell"])
+            for s in ks["arende"]["vag"]] == [("KS", 31, "forslag", True), ("KF", 38, "beslut", False)]
+    slutligt = ks["arende"]["slutligt_beslut"]
+    assert (slutligt["organ"]["id"], slutligt["paragraf"]) == ("KF", 38)
 
 
 def test_diarienummer_kopplar_men_inte_samlingspunkter(api):

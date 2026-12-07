@@ -264,6 +264,17 @@ Tidningsartiklarna (#273) kopplas för hand av redaktionen och följer gransknin
 - **På sammanträdet** visar avsnittet Tidningsartiklar alla artiklar, en per adress, så att listan stämmer med chippet. En artikel som gäller en paragraf har raden "Om § 121 Budget 2027" med en länk till behandlingen. Varje behandling i listan har ett eget chip med sitt antal, som länkar till behandlingens avsnitt Tidningsartiklar.
 - **Filtret.** Märkningsfiltret på `/politik` och på sammanträdet har valet *Har tidningsartiklar* med antalet, i en egen grupp *Tillagt av redaktionen* under märkningarna. Det speglas i URL:en som de andra (`markning=tidningsartiklar`), och visas bara när något har artiklar.
 
+## Ärendets väg på paragrafsidan
+
+Ärende-rutan på paragrafsidan (#294) visar ärendets behandlingar som en kort tidslinje: en lodrät linje i `--line` med en punkt per behandling, som på ärendesidan. Stegen, utfallen och avkortningen kommer från backend (`arenden.arendets_vag`) med samma regler och samma kopplingar (automatiska och bekräftade) som ärendesidan.
+
+- **Varje steg** är en länk till paragrafen, "Kommunstyrelsen, 24 feb 2026 § 31", följd av utfallet i `--ink-secondary`: "Förslag till kommunfullmäktige", "Återremitterad", "Bordlagd" eller "Beslut". Punkten är tom (`--surface` med kant i `--accent`).
+- **Den här behandlingen** har en fylld punkt i `--accent`, länken i 600 med `aria-current="page"` och texten "Den här behandlingen" i 12 px `--ink-muted`, så att färgen inte bär markeringen ensam.
+- **Långa ärenden.** Högst 6 behandlingar visas alla. Fler än så visar den första, de två före och de två efter den aktuella och den sista. Luckorna blir "… N behandlingar till", som länkar till ärendesidan.
+- **Under tidslinjen** står "Slutligt beslut: Kommunfullmäktige 23 mars 2026 § 38" med länk, eller "Inget slutligt beslut i protokollen än", och sist länken "Ärendets väg ›".
+- Ett ärende med en enda behandling har ingen tidslinje, bara "Ingen annan behandling är kopplad till ärendet än."
+- Länkarna i tidslinjen är minst 24 px höga (#264).
+
 ## Yrkanden och att-satser
 
 Yrkandena (#284) visas på paragrafsidan under rubriken Yrkanden, ett block per yrkande i den ordning de står i protokollet. Blocken skiljs åt med en linje i `--line`.
