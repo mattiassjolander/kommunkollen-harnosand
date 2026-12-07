@@ -187,3 +187,90 @@ def test_otolkat_protokoll_har_ingen_sammanstallning(api, database_url):  # noqa
     # Ett planerat sammanträde utan protokoll får ingen sammanställning.
     assert protokollsammanstallning.for_sammantraden(None, [{"id": 1, "dokument_id": None, "tolkning": None}]) == {
         1: None}
+
+
+# I korthet (#293)
+
+def _m(id_: str, text: str | None = None, **extra) -> dict:
+    return {"id": id_, "text": text or id_} | extra
+
+
+def test_i_korthet_tar_med_oenighet_aterremiss_och_bordlaggning_men_inte_motion_och_jav():
+    s = sammanstall([
+        beh(1, "Val av justerare", "Kommunfullmäktige utser justerare.", "formalia"),
+        beh(2, "Budget", "Kommunfullmäktige beslutar att anta budgeten.", "beslut",
+            [_m("votering", "Votering 26–24"), _m("reservation", "Reservation V, MP", partier=["MP", "V"]),
+             _m("oenighet", "Oenighet")]),
+        beh(3, "Motion om fler bänkar", "Motionen överlämnas till kommunstyrelsen för beredning.", "motion",
+            [_m("motion", "Motion")]),
+        beh(4, "Detaljplan", "Kommunfullmäktige beslutar att återremittera ärendet.", "beslut",
+            [_m("aterremitterad", "Återremitterad")]),
+        beh(5, "Lokaler", "Kommunfullmäktige beslutar att anta avtalet.", "beslut", [_m("jav", "Jäv")]),
+        beh(6, "Taxa", "Kommunfullmäktige beslutar att bordlägga ärendet.", "beslut", [_m("bordlagd", "Bordlagd")]),
+        beh(7, "Medborgarförslag om parken", "Förslaget överlämnas.", "medborgarforslag",
+            [_m("medborgarforslag", "Medborgarförslag")]),
+    ])
+    k = s["i_korthet"]
+    assert k["antal"] == 3
+    assert [r["paragraf"] for r in k["rader"]] == s["filter"]["i_korthet"] == [2, 4, 6]
+    budget, detaljplan, taxa = k["rader"]
+    assert budget == {"paragraf": 2, "rubrik": "Budget", "oenighet": True,
+                      "voteringar": [{"text": "Votering 26–24", "vann": None}],
+                      "reservation": {"text": "Reservation V, MP", "partier": ["MP", "V"]}, "yrkanden_fran": [],
+                      "aterremitterad": False, "bordlagd": False}
+    assert (detaljplan["aterremitterad"], detaljplan["bordlagd"], detaljplan["oenighet"]) == (True, False, False)
+    assert (taxa["aterremitterad"], taxa["bordlagd"]) == (False, True)
+    # Ingen beslutstext på raden.
+    assert all("beslut" not in r for r in k["rader"])
+
+
+def test_i_korthet_voteringens_resultat_vinnande_forslag_och_partierna_bakom_yrkandena():
+    b = beh(2, "Budget", "Kommunfullmäktige beslutar att anta budgeten.", "beslut",
+            [_m("votering"), _m("oenighet", "Oenighet")])
+    b["voteringsresultat"] = [
+        {"ordning": 1, "ja": 8, "nej": 5, "ja_forslag": "kommunstyrelsens förslag", "nej_forslag": "Annas yrkande",
+         "vinnare": "ja"},
+        {"ordning": 2, "ja": None, "nej": None, "ja_forslag": "a", "nej_forslag": "b", "vinnare": None},
+    ]
+    b["yrkanden"] = [
+        {"text": "Anna Andersson (SD) yrkar avslag på förslaget.", "personer": [{"namn": "Anna Andersson", "parti": "SD"}]},
+        {"text": "Bo Berg (S) och Cia Ek (-) yrkar bifall till förslaget.",
+         "personer": [{"namn": "Bo Berg", "parti": "S"}, {"namn": "Cia Ek", "parti": "-"}]},
+        {"text": "Dan Dahl (S) yrkar bifall.", "personer": [{"namn": "Dan Dahl", "parti": "S"}, {"namn": "Okänd"}]},
+    ]
+    [rad] = sammanstall([b])["i_korthet"]["rader"]
+    assert rad["voteringar"] == [{"text": "Votering 8–5", "vann": "kommunstyrelsens förslag"},
+                                 {"text": "Votering", "vann": None}]
+    # Alfabetiskt efter förkortning, partilös sist.
+    assert rad["yrkanden_fran"] == ["S", "SD", "-"]
+    # Yrkanden som inte går isär ger inga partier.
+    b["yrkanden"] = [{"text": "Bo Berg (S) yrkar bifall till förslaget.", "personer": [{"namn": "Bo Berg", "parti": "S"}]}]
+    assert sammanstall([b])["i_korthet"]["rader"][0]["yrkanden_fran"] == []
+
+
+def test_i_korthet_stannar_vid_8_rader_och_filtret_har_hela_urvalet():
+    bs = [beh(p, f"Ärende {p}", "Kommunfullmäktige beslutar att återremittera ärendet.", "beslut",
+              [_m("aterremitterad")]) for p in range(1, 12)]
+    bs.insert(3, beh(100, "Utan märkning", "Kommunfullmäktige beslutar att anta planen.", "beslut"))
+    s = sammanstall(bs)
+    assert s["i_korthet"]["antal"] == len(s["filter"]["i_korthet"]) == 11
+    assert [r["paragraf"] for r in s["i_korthet"]["rader"]] == [1, 2, 3, 4, 5, 6, 7, 8]
+    assert s["filter"]["i_korthet"] == list(range(1, 12))
+
+
+def test_i_korthet_utan_urval_ar_tomt():
+    s = sammanstall(SKOL)
+    assert s["i_korthet"] == {"antal": 0, "rader": []}
+    assert "i_korthet" not in s["filter"]
+
+
+def test_i_korthet_pa_sammantradet_och_inte_i_listan(api):  # noqa: F811
+    s = _sammanstallning(api, "2026-02-23")
+    # KF 2026-02-23 § 5: votering 37–6 och reservation från SD (test_markningar).
+    rad = next(r for r in s["i_korthet"]["rader"] if r["paragraf"] == 5)
+    assert rad["voteringar"][0]["text"] == "Votering 37–6"
+    assert "SD" in rad["reservation"]["partier"]
+    assert set(s["filter"]["i_korthet"]) == set(s["filter"]["oenighet"]) | set(s["filter"].get("aterremitterad", [])) | set(
+        s["filter"].get("bordlagd", []))
+    lista = next(r for r in api.get("/api/sammantraden?organ=KF").json() if r["datum"] == "2026-02-23")
+    assert "i_korthet" not in lista["sammanstallning"]
