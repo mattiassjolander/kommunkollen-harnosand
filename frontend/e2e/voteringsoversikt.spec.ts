@@ -101,7 +101,7 @@ test('voteringar i menyn, med en kolumn per parti, röstade lika och underlag', 
   await expect(page).toHaveURL(/\/politik\/sammantraden\/\d+\/paragraf\/5$/)
 })
 
-test('organet väljs och speglas i URL:en', async ({ page }) => {
+test('organet, eller alla organ, väljs och speglas i URL:en', async ({ page }) => {
   await page.goto(PERIOD_2022)
   await expect(page.getByTestId('voteringsrad').first()).toBeVisible()
   await page.getByTestId('voteringsorgan').selectOption('KS')
@@ -110,6 +110,14 @@ test('organet väljs och speglas i URL:en', async ({ page }) => {
   await expect(page.getByTestId('inga-voteringar')).toContainText('kommunstyrelsen')
   await expect(page.getByTestId('voteringsrad')).toHaveCount(0)
   await expect(page.getByTestId('underlag-antal')).toContainText('0 voteringar i kommunstyrelsen')
+
+  // Alla organ: voteringarna i alla organ tillsammans, och organet står på varje rad.
+  const alla = await oversikt(page, 'ar=mandatperiod&period=2022&organ=alla')
+  await page.getByTestId('voteringsorgan').selectOption({ label: 'Alla organ' })
+  await expect(page).toHaveURL(/organ=alla/)
+  await expect(page.getByTestId('voteringsrad')).toHaveCount(alla.voteringar.length)
+  await expect(page.getByTestId('underlag-antal')).toContainText(`${alla.underlag.voteringar} voteringar i alla organ`)
+  await expect(page.getByTestId('voteringsrad').first().getByRole('rowheader')).toContainText('Kommunfullmäktige')
 })
 
 for (const tema of ['light', 'dark'] as const) {

@@ -15,8 +15,8 @@ Rösterna läses ur voteringslistorna med redaktionens publicerade rättelser. P
 sammanträdet, med samma regel som Topplistor: protokollet, eller fastställd partitillhörighet (`Gallande`). En röst
 från en partilös ledamot eller utan parti räknas inte för något parti och redovisas i underlaget.
 
-Urvalet är ett kalenderår eller en mandatperiod, som Topplistor, och ett organ. Standard är kommunfullmäktige och
-den pågående mandatperioden. Partierna står i bokstavsordning efter förkortning, och kolumnerna är de partier som
+Urvalet är ett kalenderår eller en mandatperiod, som Topplistor, och ett organ eller alla organ. Standard är
+kommunfullmäktige och den pågående mandatperioden. Partierna står i bokstavsordning efter förkortning, och kolumnerna är de partier som
 har röstat i urvalet.
 """
 
@@ -37,6 +37,8 @@ from .sources.harnosand import ORGAN, organ_ref
 from .statistik import tillgangliga_ar
 
 STANDARDORGAN = "KF"
+ALLA = "alla"
+ALLA_ORGAN = {"id": ALLA, "namn": "Alla organ"}
 NARVARANDE = ("ja", "nej", "avstar")
 TEXT = {"ja": "Ja", "nej": "Nej", "avstar": "Avstår"}
 PARTILOS = "-"
@@ -46,15 +48,19 @@ Ogiltigt = topplistor.Ogiltigt
 
 def urval(conn: psycopg.Connection, ar: str | None, period: int | None, organ: str | None,
           idag: date | None = None) -> dict:
-    """Urvalet: ett år eller en mandatperiod (standard den pågående), och ett organ (standard KF)."""
+    """Urvalet: ett år eller en mandatperiod (standard den pågående), och ett organ eller "alla" (standard KF)."""
     organ = organ or STANDARDORGAN
-    if organ not in ORGAN:
+    if organ != ALLA and organ not in ORGAN:
         raise Ogiltigt(f"Organet {organ} finns inte")
     if ar in (None, "") and period is None:
         idag = idag or date.today()
         ar = topplistor.MANDATPERIOD
         period = next((p for p, (fran, till) in PERIODER.items() if fran <= idag <= till), None)
     return topplistor.urval(conn, ar, period) | {"organ": organ}
+
+
+def organ_namn(organ: str) -> dict:
+    return dict(ALLA_ORGAN) if organ == ALLA else organ_ref(organ)
 
 
 def partiets_rost(roster: list[str]) -> dict:
@@ -98,7 +104,8 @@ def roster_lika(voteringar: list[dict], partier: list[str]) -> list[dict]:
 
 def berakna(conn: psycopg.Connection, valt: dict) -> dict:
     fran, till = valt["fran"], valt["till"]
-    rader = [b for b in behandlingar.las(conn, fran=fran.year, till=till.year, organ=valt["organ"])
+    rader = [b for b in behandlingar.las(conn, fran=fran.year, till=till.year,
+                                             organ=None if valt["organ"] == ALLA else valt["organ"])
              if b["datum"] is not None and fran <= b["datum"] <= till]
     ids = {b["id"]: b for b in rader}
     voteringar = conn.execute(
@@ -150,10 +157,10 @@ def berakna(conn: psycopg.Connection, valt: dict) -> dict:
     delat = Counter(p for rad in med_lista for p, x in rad["partier"].items() if x["rost"] == "delat")
 
     return {
-        "urval": {k: valt[k] for k in ("ar", "period", "namn", "fran", "till")} | {"organ": organ_ref(valt["organ"])},
+        "urval": {k: valt[k] for k in ("ar", "period", "namn", "fran", "till")} | {"organ": organ_namn(valt["organ"])},
         "val": {"ar": tillgangliga_ar(conn),
                 "perioder": [{"valar": p, "namn": periodnamn(p)} for p in sorted(PERIODER, reverse=True)],
-                "organ": [organ_ref(o) for o in ORGAN]},
+                "organ": [ALLA_ORGAN, *(organ_ref(o) for o in ORGAN)]},
         "partier": partier,
         "voteringar": med_lista,
         "roster_lika": roster_lika(med_lista, partier),

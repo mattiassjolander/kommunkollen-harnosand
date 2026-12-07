@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Voteringar: hur partierna röstade, sida vid sida (#295). Urvalet speglas i URL:en (design.md, Filter):
-// ?ar=2026 eller ?ar=mandatperiod&period=2022, och ?organ=KS. Standard är kommunfullmäktige och den pågående
-// mandatperioden. Backend räknar allt. Partierna står i bokstavsordning, med förkortning och utan partifärger.
+// ?ar=2026 eller ?ar=mandatperiod&period=2022, och ?organ=KS eller ?organ=alla för alla organ. Standard är
+// kommunfullmäktige och den pågående mandatperioden. Backend räknar allt. Partierna står i bokstavsordning, med
+// förkortning och utan partifärger.
 import { computed, inject, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { EjInloggad, hamtaVoteringsoversikt, type Voteringsoversikt, type Voteringsrad } from '../../api'

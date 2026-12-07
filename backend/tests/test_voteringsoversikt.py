@@ -177,7 +177,7 @@ def test_urvalet_organ_ar_och_mandatperiod(api, database_url, monkeypatch):
     assert o["urval"] == {"ar": None, "period": 2022, "namn": "Mandatperioden 2022–2026", "fran": "2022-10-15",
                           "till": "2026-10-14", "organ": {"id": "KF", "namn": "Kommunfullmäktige"}}
     assert len(o["voteringar"]) == 6
-    assert [x["id"] for x in o["val"]["organ"]] == ["KF", "KS", "SAM", "SOC", "SKOL"]
+    assert [x["id"] for x in o["val"]["organ"]] == ["alla", "KF", "KS", "SAM", "SOC", "SKOL"]
     monkeypatch.setenv("KOMMUNKOLLEN_IDAG", "2026-11-20")
     assert api.get("/api/voteringar").json()["urval"]["period"] == 2026
 
@@ -193,6 +193,12 @@ def test_urvalet_organ_ar_och_mandatperiod(api, database_url, monkeypatch):
     assert [r["paragraf"] for r in api.get("/api/voteringar").json()["voteringar"]] == [39]
     assert [r["paragraf"] for r in oversikt(api, ar="mandatperiod", period=2022)["voteringar"]] == [
         112, 109, 109, 61]
+    # Alla organ: kommunstyrelsen och kommunfullmäktige tillsammans, nyast först.
+    alla = oversikt(api, organ="alla")
+    assert alla["urval"]["organ"] == {"id": "alla", "namn": "Alla organ"}
+    assert [(r["sammantrade"]["organ"]["id"], r["paragraf"]) for r in alla["voteringar"]] == [
+        ("KF", 39), ("KF", 112), ("KF", 109), ("KF", 109), ("KF", 61), ("KS", 5)]
+    assert alla["underlag"]["med_roster"] == 6
     assert oversikt(api, organ="SOC")["voteringar"] == []
     assert oversikt(api, organ="SOC")["partier"] == []
 
