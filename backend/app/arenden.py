@@ -346,6 +346,77 @@ def arende_for(conn: psycopg.Connection, sammantrade_id: int, paragraf: int) -> 
     return {"id": rad["arende_id"], "antal_behandlingar": rad["antal"]} if rad else None
 
 
+# Ärendets väg på paragrafsidan (#294)
+
+VAG_HOGST = 6  # Så många behandlingar visas alla. Fler än så kortas av runt den aktuella.
+VAG_RUNT = 2  # Behandlingar före och efter den aktuella som visas när vägen kortas av.
+
+
+def utfall(beslut: str | None) -> dict:
+    """Behandlingens utfall i ärendets väg, med samma regler som ärendesidan: ett förslag till ett annat
+    organ (`forslag_till`), en återremiss eller bordläggning (`aterkommande.handelse`), annars ett beslut.
+
+    {"typ": "forslag", "organ": "kommunfullmäktige"}, {"typ": "aterremiss"}, {"typ": "bordlaggning"}
+    eller {"typ": "beslut"}."""
+    from .aterkommande import handelse  # aterkommande importerar den här modulen
+
+    if organ := forslag_till(beslut):
+        return {"typ": "forslag", "organ": organ}
+    return {"typ": handelse(beslut) or "beslut"}
+
+
+def avkorta(antal: int, aktuell: int) -> list[int | tuple[int, int]]:
+    """Platserna i vägen som visas: index för behandlingarna och (från, till) för en lucka, till exklusivt.
+
+    Högst VAG_HOGST behandlingar visas alla. Fler än så visar den första, VAG_RUNT före och efter den
+    aktuella och den sista, och resten blir luckor."""
+    if antal <= VAG_HOGST:
+        return list(range(antal))
+    synliga = sorted({0, antal - 1} | {i for i in range(aktuell - VAG_RUNT, aktuell + VAG_RUNT + 1) if 0 <= i < antal})
+    ut: list[int | tuple[int, int]] = [synliga[0]]
+    for fore, i in zip(synliga, synliga[1:]):
+        if i - fore > 1:
+            ut.append((fore + 1, i))
+        ut.append(i)
+    return ut
+
+
+def _slutligt(sista: dict | None) -> dict | None:
+    """Ärendets slutliga beslut: den senaste behandlingen, om dess beslut är slutligt (`slutligt_beslut`)."""
+    if not sista or not slutligt_beslut(sista["beslut"]):
+        return None
+    return {"sammantrade_id": sista["sammantrade"]["id"], "paragraf": sista["paragraf"],
+            "organ": sista["sammantrade"]["organ"], "datum": sista["sammantrade"]["datum"],
+            "beslut": sista["beslut"]}
+
+
+def arendets_vag(conn: psycopg.Connection, sammantrade_id: int, paragraf: int) -> dict | None:
+    """Ärendet för paragrafsidan (#294): `arende_for` med vägen som en kort tidslinje och det slutliga beslutet.
+
+    Behandlingarna är ärendets, alltså de som automatiska och bekräftade kopplingar binder ihop, i samma
+    ordning och med samma rättelser som på ärendesidan (`las_arende`). Varje steg i `vag` är en behandling
+    med utfall, eller en lucka med antalet behandlingar som inte visas."""
+    arende = arende_for(conn, sammantrade_id, paragraf)
+    if arende is None:
+        return None
+    rader = [_beh(r) for r in behandlingar.las(conn, arende=arende["id"])]
+    aktuell = next((i for i, b in enumerate(rader)
+                    if (b["sammantrade"]["id"], b["paragraf"]) == (sammantrade_id, paragraf)), 0)
+    vag: list[dict] = []
+    for plats in avkorta(len(rader), aktuell):
+        if isinstance(plats, tuple):
+            vag.append({"typ": "lucka", "antal": plats[1] - plats[0]})
+            continue
+        b = rader[plats]
+        vag.append({"typ": "behandling", "sammantrade": {k: b["sammantrade"][k] for k in ("id", "datum", "organ")},
+                    "paragraf": b["paragraf"], "rubrik": b["rubrik"], "utfall": utfall(b["beslut"]),
+                    "aktuell": plats == aktuell})
+    slutligt = _slutligt(rader[-1] if rader else None)
+    if slutligt:
+        del slutligt["beslut"]
+    return arende | {"vag": vag, "slutligt_beslut": slutligt}
+
+
 # Ett organ som föreslår ett organ (#182): "Samhällsnämnden föreslår kommunstyrelsen …", "föreslår att
 # kommunfullmäktige …", "förslag till kommunfullmäktige". Protokollen skriver ibland "föreslå" för "föreslår".
 # "Som förvaltningen föreslår" och "föreslås besluta" följs inte av ett organ och är inga förslag.
@@ -384,9 +455,7 @@ def las_arende(conn: psycopg.Connection, arende_id: int) -> dict | None:
         conn, f"WHERE (k.fran_sammantrade_id, k.fran_paragraf) {medlem} OR (k.till_sammantrade_id, k.till_paragraf) {medlem}",
         {"a": arende_id})
     diarienummer = list(dict.fromkeys(d for b in behandlingslista for d in b["diarienummer"]))
-    # Slutligt beslut: det senaste beslutet, om det inte är ett förslag till ett annat organ.
     sista = behandlingslista[-1] if behandlingslista else None
-    slutligt = sista if sista and slutligt_beslut(sista["beslut"]) else None
     return {
         "id": arende_id,
         "rubrik": sista["rubrik"] if sista else None,
@@ -395,11 +464,9 @@ def las_arende(conn: psycopg.Connection, arende_id: int) -> dict | None:
         "kopplingar": kopplingar,
         # Summan av behandlingarnas märkningar, lång beredning och återkommande (#162).
         "markningar": markningar.for_arende(rader),
-        "slutligt_beslut": {"sammantrade_id": slutligt["sammantrade"]["id"], "paragraf": slutligt["paragraf"],
-                            "organ": slutligt["sammantrade"]["organ"], "datum": slutligt["sammantrade"]["datum"],
-                            "beslut": slutligt["beslut"]}
-        # Inledningen och att-satserna ur det (ev. rättade) beslutet (#296).
-        | beslutets_delar(slutligt["beslut"]) if slutligt else None,
+        # Slutligt beslut: det senaste beslutet, om det inte är ett förslag till ett annat organ. Med inledningen och
+        # att-satserna ur det (ev. rättade) beslutet (#296).
+        "slutligt_beslut": (slutligt := _slutligt(sista)) and slutligt | beslutets_delar(slutligt["beslut"]),
     }
 
 

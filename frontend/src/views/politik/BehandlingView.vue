@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, inject, nextTick, ref, watch, type Ref } from 'vue'
 import Artikellankar from '../../components/Artikellankar.vue'
+import Arendetidslinje from '../../components/Arendetidslinje.vue'
 import AttSatser from '../../components/AttSatser.vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
@@ -136,9 +137,7 @@ const voteringsrubrik = (v: Votering, antal: number) => (antal > 1 ? `Votering $
 
     <section v-if="b.arende" class="kort" aria-labelledby="arende-rubrik" data-testid="arende">
       <h2 id="arende-rubrik">Ärende</h2>
-      <p v-if="b.arende.antal_behandlingar > 1" class="arendetext">
-        Behandlingen ingår i ett ärende med {{ b.arende.antal_behandlingar }} behandlingar.
-      </p>
+      <Arendetidslinje v-if="b.arende.antal_behandlingar > 1" :arende="b.arende" />
       <p v-else class="arendetext">Ingen annan behandling är kopplad till ärendet än.</p>
       <RouterLink :to="`/politik/arenden/${b.arende.id}`" data-testid="arendelank">Ärendets väg ›</RouterLink>
     </section>

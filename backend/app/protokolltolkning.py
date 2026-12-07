@@ -1518,6 +1518,8 @@ def _voteringar(t: Tolkning, layout: list[str]) -> None:
                                         f"men {_utan_lista(t, rader[i + 1 : slut])}")
                 continue
             _parti_ur_narvaron(t, v.roster)
+            if avvikelse := _parti_saknas(v.roster):
+                t.avvikelser.append(f"§ {nr}, votering {v_nr}: {avvikelse}")
             # Listan ska stämma med siffrorna i protokollets text. Avstår och frånvarande jämförs bara
             # när texten anger dem: texten nämner ofta inte en ensam ledamot som avstod.
             angivet = {"ja": v.ja, "nej": v.nej, "avstar": v.avstar, "franvarande": v.franvarande}
@@ -1555,6 +1557,20 @@ def _parti_ur_narvaron(t: Tolkning, roster: list[Rost]) -> None:
             r.parti = n.parti
             if n.tjanstgor_for and r.ersatt is None:
                 r.ersatt, r.ersatt_parti = n.tjanstgor_for, n.tjanstgor_for_parti
+
+
+_SLUTAR_MED_PARTIKOD = re.compile(rf".*\s(?:{_KOD.removesuffix('|-')})")
+
+
+def _parti_saknas(roster: list[Rost]) -> str | None:
+    """Röster utan parti där namnet slutar med en partikod ("Jonas Bergström, ordf. S"): troligen ett nytt
+    format på röstlistan som tolkningen inte förstår (#297). Partiet gissas inte."""
+    utan = [r.namn for r in roster if r.parti is None and r.namn and _SLUTAR_MED_PARTIKOD.fullmatch(r.namn)]
+    if not utan:
+        return None
+    antal = f"{len(utan)} röster saknar" if len(utan) > 1 else "1 röst saknar"
+    return (f'{antal} parti fast namnet slutar med en partikod, till exempel "{utan[0]}". '
+            "Röstlistan kan ha ett nytt format.")
 
 
 def _stigande(kandidater: list[tuple[int, int]]) -> list[tuple[int, int]]:
@@ -1705,10 +1721,23 @@ def _rosttabeller(rader: list[str]) -> list[tuple[int | None, list[Rost]]]:
 
 
 _NAMN_KRYSS = re.compile(rf"\s*(?P<namn>\S.*?)(?: \((?P<parti>{_KOD})\))?\s{{2,}}(?P<x>X|x)\s*")
+# Kommunstyrelsen 2026-12-01 (#297): "Jonas Bergström, ordförande S". Bara när både rollen och partiet
+# passar. Rollen finns redan i närvarolistan och sparas inte med rösten.
+_ROLLER = ("ordförande", "1:e vice ordförande", "2:e vice ordförande", "ledamot", "tjänstgörande ersättare",
+           "ersättare")
+_NAMN_ROLL_PARTI = re.compile(rf"(?P<namn>[^,]+), (?:{'|'.join(map(re.escape, _ROLLER))}) (?P<parti>{_KOD})")
+
+
+def _rost_ur_namnkolumn(m: re.Match, rost: str) -> Rost:
+    namn, parti = " ".join(m["namn"].split()), m["parti"]
+    if parti is None and (r := _NAMN_ROLL_PARTI.fullmatch(namn)):
+        namn, parti = r["namn"], r["parti"]
+    return Rost(namn=namn, parti=parti, rost=rost)
 
 
 def _namnkolumntabell(rader: list[str], i: int) -> tuple[list[Rost], int]:
-    """Tabell med "Namn (Parti)", eller bara namnet, i en kolumn och kryss under Ja, Nej eller Avstår."""
+    """Tabell med "Namn (Parti)", "Namn, roll PARTI" eller bara namnet i en kolumn och kryss under Ja,
+    Nej eller Avstår."""
     kolumner = {
         ("avstar" if m[1].startswith("Avst") else _ROSTORD[m[1].lower()]): m.start()
         for m in re.finditer(r"\b(Ja|Nej|Avst\w*)", rader[i])
@@ -1720,7 +1749,7 @@ def _namnkolumntabell(rader: list[str], i: int) -> tuple[list[Rost], int]:
         if not m:
             break
         rost = min(kolumner, key=lambda k: abs(kolumner[k] - m.start("x")))
-        roster.append(Rost(namn=" ".join(m["namn"].split()), parti=m["parti"], rost=rost))
+        roster.append(_rost_ur_namnkolumn(m, rost))
         i += 1
     return roster, i
 

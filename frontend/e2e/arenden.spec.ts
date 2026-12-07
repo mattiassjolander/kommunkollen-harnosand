@@ -1,4 +1,6 @@
-import { expect, test } from '@playwright/test'
+import AxeBuilder from '@axe-core/playwright'
+import { expect, test, type Page } from '@playwright/test'
+import { WCAG } from './wcag'
 import { API_PORT } from '../playwright.config'
 
 const api = `http://127.0.0.1:${API_PORT}`
@@ -17,8 +19,11 @@ test('från behandling till ärende till ärendets väg genom organen', async ({
   await page.locator('[data-testid="behandling"][data-paragraf="38"]').getByRole('link').first().click()
   await expect(page).toHaveURL(/\/paragraf\/38$/)
 
+  // Tidslinjen i Ärende-rutan (#294): KS föreslår KF, och KF:s beslut är slutligt.
   const arende = page.getByTestId('arende')
-  await expect(arende).toContainText('ett ärende med 2 behandlingar')
+  const tidslinje = arende.getByTestId('tidslinje-steg')
+  await expect(tidslinje).toHaveCount(2)
+  await expect(tidslinje.nth(1)).toHaveAttribute('data-aktuell', 'true')
   await arende.getByTestId('arendelank').click()
 
   await expect(page).toHaveURL(/\/politik\/arenden\/\d+$/)
@@ -37,6 +42,72 @@ test('från behandling till ärende till ärendets väg genom organen', async ({
   await steg.nth(0).getByRole('link').first().click()
   await expect(page).toHaveURL(/\/paragraf\/31$/)
   await expect(page.getByRole('heading', { name: 'Borgenstak från 2026', level: 1 })).toBeVisible()
+})
+
+async function granska(page: Page) {
+  const { violations } = await new AxeBuilder({ page }).withTags(WCAG).analyze()
+  expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([])
+}
+
+async function oppnaParagraf(page: Page, datum: string, paragraf: number, organ: string) {
+  await page.goto(`/politik?organ=${organ}`)
+  await page.locator(`[data-testid="sammantrade"][data-datum="${datum}"]`).getByRole('rowheader').getByRole('link').click()
+  await page.locator(`[data-testid="behandling"][data-paragraf="${paragraf}"]`).getByRole('link').first().click()
+  await expect(page).toHaveURL(new RegExp(`/paragraf/${paragraf}$`))
+}
+
+test('Ärende-rutan visar ärendets väg som en tidslinje med utfall och slutligt beslut (#294)', async ({ page }) => {
+  await oppnaParagraf(page, '2026-02-24', 31, 'KS')
+  const arende = page.getByTestId('arende')
+  await expect(arende).not.toContainText('Behandlingen ingår i ett ärende')
+  const steg = arende.getByTestId('tidslinje-steg')
+  await expect(steg).toHaveCount(2)
+  await expect(arende.getByTestId('tidslinje-lucka')).toHaveCount(0)
+
+  // KS 24 februari 2026 § 31 är den här behandlingen och ett förslag till kommunfullmäktige.
+  await expect(steg.nth(0)).toHaveAttribute('data-organ', 'KS')
+  await expect(steg.nth(0)).toHaveAttribute('data-aktuell', 'true')
+  await expect(steg.nth(0).getByRole('link')).toHaveText('Kommunstyrelsen, 24 feb 2026 § 31')
+  await expect(steg.nth(0).getByRole('link')).toHaveAttribute('aria-current', 'page')
+  await expect(steg.nth(0).getByTestId('tidslinje-utfall')).toHaveText('Förslag till kommunfullmäktige')
+  await expect(steg.nth(0)).toContainText('Den här behandlingen')
+
+  await expect(steg.nth(1)).toHaveAttribute('data-organ', 'KF')
+  await expect(steg.nth(1)).toHaveAttribute('data-aktuell', 'false')
+  await expect(steg.nth(1).getByTestId('tidslinje-utfall')).toHaveText('Beslut')
+  await expect(steg.nth(1)).not.toContainText('Den här behandlingen')
+  await expect(arende.getByTestId('tidslinje-slutligt')).toHaveText('Slutligt beslut: Kommunfullmäktige 23 mars 2026 § 38')
+  await expect(arende.getByTestId('arendelank')).toHaveText('Ärendets väg ›')
+
+  // Klickbara ytor i tidslinjen är minst 24 px höga.
+  for (const lank of await arende.locator('[data-testid="arendets-tidslinje"] a, [data-testid="tidslinje-slutligt"] a').all()) {
+    expect((await lank.boundingBox())!.height).toBeGreaterThanOrEqual(24)
+  }
+  await granska(page)
+
+  // Steget leder till paragrafen, där KF:s behandling är den här.
+  await steg.nth(1).getByRole('link').click()
+  await expect(page).toHaveURL(/\/paragraf\/38$/)
+  await expect(page.getByTestId('tidslinje-steg').nth(1)).toHaveAttribute('data-aktuell', 'true')
+})
+
+for (const lage of ['light', 'dark'] as const) {
+  test.describe(`tidslinjen i 390 px bredd, ${lage === 'light' ? 'ljust' : 'mörkt'} läge`, () => {
+    test.use({ colorScheme: lage, viewport: { width: 390, height: 844 } })
+    test('axe: Ärende-rutan med tidslinjen (#294)', async ({ page }) => {
+      await oppnaParagraf(page, '2026-03-23', 38, 'KF')
+      await expect(page.getByTestId('tidslinje-steg')).toHaveCount(2)
+      await granska(page)
+    })
+  })
+}
+
+test('en behandling utan andra behandlingar har ingen tidslinje (#294)', async ({ page }) => {
+  // "Val av justerare" kopplas aldrig till något annat.
+  await oppnaParagraf(page, '2025-03-04', 21, 'KS')
+  const arende = page.getByTestId('arende')
+  await expect(arende).toContainText('Ingen annan behandling är kopplad till ärendet än.')
+  await expect(arende.getByTestId('arendets-tidslinje')).toHaveCount(0)
 })
 
 test('redaktören bekräftar ett förslag i kön', async ({ page }) => {
