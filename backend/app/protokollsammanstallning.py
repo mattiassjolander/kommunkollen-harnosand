@@ -9,7 +9,8 @@ Sammanställningen räknas här och ingen annanstans, med publicerade rättelser
 - **Beslut**: ärenden där organet beslutade själv. **Förslag vidare**: ärenden där organet föreslår ett annat organ
   något, med den gemensamma regeln `arenden.forslag_till` (#182). En paragraf utan beslutstext räknas inte.
 - **Oenighet**: paragrafer med märkningen Oenighet (#162), antalet voteringar och antalet reservationer, med de
-  reserverande partierna som förkortningar i alfabetisk ordning. Utan oenighet är det "Enigt i alla ärenden".
+  reserverande partierna som förkortningar i alfabetisk ordning. Utan oenighet står det att protokollet inte visar
+  någon, aldrig att besluten var eniga: det finns ingen märkning "Enig" (#162, #293).
 - **Beslutsgång**: paragrafer som återremitterades, bordlades eller där någon anmälde jäv (märkningarna), och nya
   motioner, medborgarförslag och interpellationer. En motion eller ett medborgarförslag är nytt när beslutet
   överlämnar det för beredning (`motioner.utfall`), och motionerna under samlingspunkten "Tillkommande motioner"
@@ -18,6 +19,11 @@ Sammanställningen räknas här och ingen annanstans, med publicerade rättelser
   beslutande och tjänstgörande ersättare ur närvarolistan, och antal informationsärenden.
 - **Skickas vidare**: förslagen vidare, med organet de går till.
 - **Kallelsen mot protokollet**: punkterna i kallelsen som inte behandlades, ur kallelsens avvikelser (#121).
+- **I korthet** (#293): paragraferna med märkningen Oenighet, Återremitterad eller Bordlagd, i protokollets ordning.
+  Motion, medborgarförslag, interpellation och jäv kommer inte med. Raderna är högst `I_KORTHET_RADER`, med
+  voteringarnas resultat och det förslag som vann, de reserverande partierna, partierna bakom yrkandena när de går
+  isär, och om ärendet återremitterades eller bordlades. Filtret `i_korthet` har hela urvalet, så att "Visa alla"
+  visar samma paragrafer. Raderna har voteringar och yrkanden bara på sammanträdets sida (`for_sammantraden`).
 
 Ett protokoll som inte kunde tolkas, och ett planerat sammanträde utan protokoll, har ingen sammanställning (None).
 
@@ -43,6 +49,9 @@ _TID = re.compile(r"^(\d{1,2}):(\d{2})$")
 _PUNKT = re.compile(r'punkten "(?P<rubrik>[^"]+)"')
 # Märkningarna som visas i listan över sammanträden, i den ordningen (#174).
 CHIPS = ("votering", "reservation", "oenighet")
+# Märkningarna som tar med en paragraf i "I korthet" (#293), och hur många rader rutan har.
+I_KORTHET = ("oenighet", "aterremitterad", "bordlagd")
+I_KORTHET_RADER = 8
 
 
 def ar_arende(b: dict) -> bool:
@@ -76,15 +85,47 @@ def _nya(b: dict) -> tuple[int, int, int]:
             int(b.get("typ") == "interpellation" and bool(_INTERPELLATION.search(b.get("rubrik") or ""))))
 
 
+def _i_korthet_rad(b: dict) -> dict:
+    """En rad i "I korthet": paragrafen, rubriken och märkningarnas detaljer, utan beslutstext."""
+    ms = {m["id"]: m for m in b.get("markningar") or []}
+    voteringar = []
+    if "votering" in ms:
+        for v in b.get("voteringsresultat") or []:
+            text = "Votering" if v["ja"] is None or v["nej"] is None else f"Votering {v['ja']}–{v['nej']}"
+            # Förslaget som vann är det ordförandens konstaterande anger (`Votering.vinnare`), annars inget.
+            vann = v["ja_forslag"] if v.get("vinnare") == "ja" else v["nej_forslag"] if v.get("vinnare") == "nej" else None
+            voteringar.append({"text": text, "vann": vann})
+        if not voteringar:
+            voteringar.append({"text": ms["votering"]["text"], "vann": None})
+    yrkanden_fran: set[str] = set()
+    yrkanden = b.get("yrkanden") or []
+    if "oenighet" in ms and markningar.yrkanden_gar_isar([y["text"] for y in yrkanden]):
+        yrkanden_fran = {p["parti"] for y in yrkanden for p in y.get("personer") or [] if p.get("parti")}
+    reservation = ms.get("reservation")
+    return {
+        "paragraf": b["paragraf"],
+        "rubrik": b.get("rubrik"),
+        "oenighet": "oenighet" in ms,
+        "voteringar": voteringar,
+        "reservation": {"text": reservation["text"], "partier": reservation.get("partier") or []} if reservation else None,
+        "yrkanden_fran": sorted(yrkanden_fran, key=_partiordning),
+        "aterremitterad": "aterremitterad" in ms,
+        "bordlagd": "bordlagd" in ms,
+    }
+
+
 def sammanstall(behandlingar: list[dict], *, starttid: str | None = None, sluttid: str | None = None,
                 narvaro: list[dict] = (), kallelse_avvikelser: list = ()) -> dict:
     """Sammanställningen för ett tolkat protokoll.
 
     behandlingar har `paragraf`, `rubrik`, `beslut`, `typ` och `markningar` med publicerade rättelser pålagda, och
     `antal_voteringar` och `antal_reservationer`. narvaro har `kategori`, `roll`, `tjanstgor_for` och `tom_plats`.
+    För raderna i "I korthet" kan behandlingarna också ha `voteringsresultat` (`markningar.voteringsresultat`) och
+    `yrkanden` ({text, personer}).
     """
     filter_: dict[str, list[int]] = defaultdict(list)
     skickas_vidare = []
+    i_korthet: list[dict] = []
     voteringar = reservationer = motioner = medborgarforslag = interpellationer = 0
     partier: set[str] = set()
     for b in behandlingar:
@@ -102,6 +143,10 @@ def sammanstall(behandlingar: list[dict], *, starttid: str | None = None, slutti
         for id_ in ("oenighet", "votering", "reservation", "aterremitterad", "bordlagd", "jav"):
             if id_ in ms:
                 filter_[id_].append(p)
+        if any(id_ in ms for id_ in I_KORTHET):
+            filter_["i_korthet"].append(p)
+            if len(i_korthet) < I_KORTHET_RADER:
+                i_korthet.append(_i_korthet_rad(b))
         if "reservation" in ms:
             partier.update(ms["reservation"].get("partier") or [])
         voteringar += b.get("antal_voteringar") or 0
@@ -149,6 +194,7 @@ def sammanstall(behandlingar: list[dict], *, starttid: str | None = None, slutti
         },
         "skickas_vidare": skickas_vidare,
         "kallelsen": {"ej_behandlade": ej_behandlade},
+        "i_korthet": {"antal": antal.get("i_korthet", 0), "rader": i_korthet},
         "filter": dict(filter_),
     }
 
@@ -198,10 +244,20 @@ def for_sammantraden(conn: psycopg.Connection, sammantraden: list[dict], *, komp
             "SELECT sammantrade_id, kategori, roll, tjanstgor_for, tom_plats FROM narvaro WHERE sammantrade_id = ANY(%s)",
             (ids,)):
         narvaro[n["sammantrade_id"]].append(n)
+    # Detaljerna till raderna i "I korthet" (#293) behövs bara på sammanträdets sida, inte i listan.
+    detaljer: dict[int, dict] = defaultdict(dict)
+    if not kompakta:
+        urval = [r for r in rader if any(m["id"] in I_KORTHET for m in r["markningar"])]
+        for bid, vs in markningar.voteringsresultat(conn, urval).items():
+            detaljer[bid]["voteringsresultat"] = vs
+        for y in conn.execute("SELECT behandling_id, text, personer FROM yrkande WHERE behandling_id = ANY(%s) "
+                              "ORDER BY ordning", ([r["id"] for r in urval],)):
+            detaljer[y["behandling_id"]].setdefault("yrkanden", []).append({"text": y["text"], "personer": y["personer"]})
     per: dict[int, list[dict]] = defaultdict(list)
     for r in sorted(rader, key=lambda r: r["paragraf"]):
         per[r["sammantrade_id"]].append(
-            r | {"antal_voteringar": voteringar.get(r["id"], 0), "antal_reservationer": reservationer.get(r["id"], 0)})
+            r | {"antal_voteringar": voteringar.get(r["id"], 0), "antal_reservationer": reservationer.get(r["id"], 0)}
+            | detaljer.get(r["id"], {}))
     for s in tolkade:
         bs = per.get(s["id"], [])
         full = sammanstall(bs, starttid=s.get("starttid"), sluttid=s.get("sluttid"), narvaro=narvaro.get(s["id"], []),

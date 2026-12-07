@@ -653,6 +653,23 @@ export type Sammanstallningsfilter =
   | 'motioner'
   | 'medborgarforslag'
   | 'interpellationer'
+  /** Urvalet i "I korthet" (#293): oenighet, återremiss eller bordläggning. */
+  | 'i_korthet'
+
+/** En rad i "I korthet" (#293): paragrafen och märkningarnas detaljer, räknade i backend. */
+export interface IKorthetRad {
+  paragraf: number
+  rubrik: string | null
+  oenighet: boolean
+  /** "Votering 8–5" och förslaget som vann, när ordförandens konstaterande anger det. */
+  voteringar: { text: string; vann: string | null }[]
+  /** Partierna alfabetiskt efter förkortning, '-' är partilös. Utan partier står märkningens text. */
+  reservation: { text: string; partier: string[] } | null
+  /** Partierna bakom yrkandena, när yrkandena går isär. */
+  yrkanden_fran: string[]
+  aterremitterad: boolean
+  bordlagd: boolean
+}
 
 /** Protokollsammanställningen på sammanträdessidan (#195), räknad med publicerade rättelser. */
 export interface Sammanstallning {
@@ -678,6 +695,8 @@ export interface Sammanstallning {
   }
   skickas_vidare: { paragraf: number; rubrik: string | null; till: string }[]
   kallelsen: { ej_behandlade: { rubrik: string | null; text: string; lank: Avvikelse['lank'] }[] }
+  /** Högst 8 rader i protokollets ordning. `antal` är hela urvalet, som filtret `i_korthet` visar. */
+  i_korthet: { antal: number; rader: IKorthetRad[] }
   filter: Partial<Record<Sammanstallningsfilter, number[]>>
 }
 

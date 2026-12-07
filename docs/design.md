@@ -264,6 +264,16 @@ Tidningsartiklarna (#273) kopplas för hand av redaktionen och följer gransknin
 - **På sammanträdet** visar avsnittet Tidningsartiklar alla artiklar, en per adress, så att listan stämmer med chippet. En artikel som gäller en paragraf har raden "Om § 121 Budget 2027" med en länk till behandlingen. Varje behandling i listan har ett eget chip med sitt antal, som länkar till behandlingens avsnitt Tidningsartiklar.
 - **Filtret.** Märkningsfiltret på `/politik` och på sammanträdet har valet *Har tidningsartiklar* med antalet, i en egen grupp *Tillagt av redaktionen* under märkningarna. Det speglas i URL:en som de andra (`markning=tidningsartiklar`), och visas bara när något har artiklar.
 
+### I korthet
+
+Rutan *I korthet* (#293, `IKorthet.vue`) står på sammanträdets sida mellan sammanställningen och Behandlingar, för alla organ, men bara när protokollet är tolkat. Den listar paragraferna med märkningen Oenighet, Återremitterad eller Bordlagd. Urvalet och raderna räknas i backend (`protokollsammanstallning.py`).
+
+- Under rubriken står "Ärenden med oenighet, återremiss eller bordläggning." Ordet "viktigaste" används inte, eftersom plattformen inte värderar.
+- En rad per paragraf i protokollets ordning, högst 8. Paragrafnumret och rubriken är en länk till paragrafen, minst 24 px hög. Ingen beslutstext.
+- Under länken står märkningarnas detaljer som neutrala konturchips som bara är text (20 px, `--line-strong`, texten i `--ink`), utan fyllning och utan partifärg: "Votering 8–5" följt av "Bifölls: …" när ordförandens konstaterande anger förslaget, "Reservation: MP, V", "Yrkanden från: S, SD" när yrkandena går isär, "Återremitterad" och "Bordlagd". Partierna står som förkortningar i alfabetisk ordning. "Oenighet" står som eget chip bara när inget annat chip visar oenigheten.
+- Har protokollet fler än 8 visas knappen "Visa alla N", minst 24 px hög. Den filtrerar Behandlingar till samma urval (`visa=i_korthet` i URL:en) och rullar dit.
+- Utan någon sådan paragraf står "Protokollet visar ingen oenighet, återremiss eller bordläggning." Rutan påstår aldrig att besluten var eniga, eftersom det inte finns någon märkning "Enig". Sammanställningens rad Oenighet säger på samma sätt "Protokollet visar ingen oenighet".
+
 ## Ärendets väg på paragrafsidan
 
 Ärende-rutan på paragrafsidan (#294) visar ärendets behandlingar som en kort tidslinje: en lodrät linje i `--line` med en punkt per behandling, som på ärendesidan. Stegen, utfallen och avkortningen kommer från backend (`arenden.arendets_vag`) med samma regler och samma kopplingar (automatiska och bekräftade) som ärendesidan.

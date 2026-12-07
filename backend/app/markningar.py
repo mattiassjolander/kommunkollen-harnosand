@@ -175,14 +175,14 @@ def voteringsresultat(conn: psycopg.Connection, rader: list[dict]) -> dict[int, 
 
     Siffrorna tas ur protokollets text. Anger texten dem inte räknas de ur voteringslistan, med publicerade
     rättelser av rösterna. Saknas båda är ja och nej None. Varje votering är en dict med `ordning` (från 1),
-    `ja`, `nej`, `ja_forslag` och `nej_forslag`.
+    `ja`, `nej`, `ja_forslag`, `nej_forslag` och `vinnare` ('ja', 'nej' eller None, `protokolltolkning.Votering`).
     """
     ids = [r["id"] for r in rader]
     if not ids:
         return {}
     voteringar: dict[int, list[dict]] = defaultdict(list)
     for v in conn.execute(
-            "SELECT id, behandling_id, ordning, ja, nej, ja_forslag, nej_forslag FROM votering "
+            "SELECT id, behandling_id, ordning, ja, nej, ja_forslag, nej_forslag, vinnare FROM votering "
             "WHERE behandling_id = ANY(%s) ORDER BY ordning", (ids,)):
         voteringar[v["behandling_id"]].append(dict(v))
     utan_siffror = [v["id"] for vs in voteringar.values() for v in vs if v["ja"] is None or v["nej"] is None]
@@ -204,7 +204,7 @@ def voteringsresultat(conn: psycopg.Connection, rader: list[dict]) -> dict[int, 
             elif ja is None or nej is None:
                 ja = nej = None
             resultat.append({"ordning": v["ordning"] + 1, "ja": ja, "nej": nej,
-                             "ja_forslag": v["ja_forslag"], "nej_forslag": v["nej_forslag"]})
+                             "ja_forslag": v["ja_forslag"], "nej_forslag": v["nej_forslag"], "vinnare": v["vinnare"]})
         if resultat:
             ut[b["id"]] = resultat
     return ut
