@@ -29,6 +29,7 @@ import Avvikelsetext from '../../components/Avvikelsetext.vue'
 import Markningar from '../../components/Markningar.vue'
 import Markningsfilter from '../../components/Markningsfilter.vue'
 import Protokollsammanstallning from '../../components/Protokollsammanstallning.vue'
+import IKorthet from '../../components/IKorthet.vue'
 import Tidningsartikelchip from '../../components/Tidningsartikelchip.vue'
 
 const route = useRoute()
@@ -120,6 +121,7 @@ const VISA: Record<Sammanstallningsfilter, string> = {
   motioner: 'med nya motioner',
   medborgarforslag: 'med nya medborgarförslag',
   interpellationer: 'med nya interpellationer',
+  i_korthet: 'med oenighet, återremiss eller bordläggning',
 }
 const visa = computed<Sammanstallningsfilter | ''>({
   get: () => {
@@ -180,6 +182,14 @@ const delegation = computed(
       :ej-tolkad="s.tolkning === 'ej_tolkad'"
       :ocr="s.ocr"
       :granskad="s.granskad"
+    />
+
+    <!-- I korthet (#293): bara för tolkade protokoll, mellan sammanställningen och Behandlingar. -->
+    <IKorthet
+      v-if="s.tolkning !== 'ej_tolkad' && s.sammanstallning?.i_korthet"
+      v-model="visa"
+      :sammantrade-id="s.id"
+      :i-korthet="s.sammanstallning.i_korthet"
     />
 
     <section v-if="s.avvikelser.length" class="kort avvikelser" data-testid="avvikelser" aria-labelledby="avv-rubrik">

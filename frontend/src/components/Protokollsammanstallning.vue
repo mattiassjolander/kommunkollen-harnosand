@@ -85,7 +85,10 @@ const vidare = computed(() => {
 
       <div class="rad" data-testid="rad-oenighet">
         <span class="radrubrik">Oenighet</span>
-        <span v-if="sammanstallning.oenighet.enigt" class="enigt" data-testid="enigt">Enigt i alla ärenden</span>
+        <!-- Aldrig "enigt": att protokollet inte visar oenighet bevisar inte enighet (#162, #293). -->
+        <span v-if="sammanstallning.oenighet.enigt" class="enigt" data-testid="ingen-oenighet">
+          Protokollet visar ingen oenighet
+        </span>
         <template v-else>
           <button
             v-if="sammanstallning.oenighet.voteringar"
