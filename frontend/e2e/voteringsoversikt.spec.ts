@@ -107,17 +107,20 @@ test('organet, eller alla organ, väljs och speglas i URL:en', async ({ page }) 
   await page.getByTestId('voteringsorgan').selectOption('KS')
   await expect(page).toHaveURL(/organ=KS/)
   await expect(page).toHaveURL(/period=2022/)
-  await expect(page.getByTestId('inga-voteringar')).toContainText('kommunstyrelsen')
-  await expect(page.getByTestId('voteringsrad')).toHaveCount(0)
-  await expect(page.getByTestId('underlag-antal')).toContainText('0 voteringar i kommunstyrelsen')
+  // Andra tester kan ha samlat in kommunstyrelsens protokoll, så antalet jämförs med API:t.
+  const ks = await oversikt(page, 'ar=mandatperiod&period=2022&organ=KS')
+  await expect(page.getByTestId('voteringsrad')).toHaveCount(Math.min(ks.voteringar.length, 25))
+  if (!ks.voteringar.length) await expect(page.getByTestId('inga-voteringar')).toContainText('kommunstyrelsen')
+  await expect(page.getByTestId('underlag-antal')).toContainText(`${ks.underlag.voteringar} voteringar i kommunstyrelsen`)
 
   // Alla organ: voteringarna i alla organ tillsammans, och organet står på varje rad.
   const alla = await oversikt(page, 'ar=mandatperiod&period=2022&organ=alla')
   await page.getByTestId('voteringsorgan').selectOption({ label: 'Alla organ' })
   await expect(page).toHaveURL(/organ=alla/)
-  await expect(page.getByTestId('voteringsrad')).toHaveCount(alla.voteringar.length)
+  await expect(page.getByTestId('voteringsrad')).toHaveCount(Math.min(alla.voteringar.length, 25))
   await expect(page.getByTestId('underlag-antal')).toContainText(`${alla.underlag.voteringar} voteringar i alla organ`)
-  await expect(page.getByTestId('voteringsrad').first().getByRole('rowheader')).toContainText('Kommunfullmäktige')
+  const forsta = alla.voteringar[0] as { sammantrade: { organ: { namn: string } } }
+  await expect(page.getByTestId('voteringsrad').first().getByRole('rowheader')).toContainText(forsta.sammantrade.organ.namn)
 })
 
 for (const tema of ['light', 'dark'] as const) {
