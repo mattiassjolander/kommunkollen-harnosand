@@ -1,8 +1,8 @@
-"""Med ANONYM_LASNING=false går ingenting att läsa utan inloggning (#220).
+"""Med ANONYM_LASNING=false går ingenting att läsa utan inloggning (#220), utom kalenderflödena (#291).
 
 Testet anropar varje route i appen utan inloggning och listar de som inte svarar 401. Listan ska vara
-exakt OPPNA: inloggningens endpoints och hälsokontrollen. En ny route som glömmer `krav_roll` hamnar
-utanför listan, och testet fallerar.
+exakt OPPNA: inloggningens endpoints, hälsokontrollen och ics-routerna i OPPNA_ICS. En ny route som glömmer
+`krav_roll` hamnar utanför listan, och testet fallerar.
 """
 
 from __future__ import annotations
@@ -13,6 +13,13 @@ from fastapi.testclient import TestClient
 
 from conftest import skapa_app
 
+# Kalenderappar kan inte logga in, så kalenderflödena och ics-filen för ett sammanträde är öppna (#291).
+# De innehåller bara uppgifter som kommunen själv publicerar. /api/kalender och sidan Kalender är stängda.
+OPPNA_ICS = {
+    ("GET", "/kalender/{flode}.ics"),
+    ("GET", "/kalender/sammantraden/{sammantrade_id}.ics"),
+}
+
 OPPNA = {
     ("GET", "/api/halsa"),
     ("GET", "/api/auth/metod"),
@@ -21,7 +28,7 @@ OPPNA = {
     ("GET", "/api/auth/google/callback"),
     # Testinloggningen finns bara med TESTENV. Utan den svarar den 404.
     ("POST", "/api/auth/test/{roll}"),
-}
+} | OPPNA_ICS
 
 
 def _anrop(app) -> list[tuple[str, str]]:
@@ -47,14 +54,18 @@ def _oppna(app) -> set[tuple[str, str]]:
     return oppna
 
 
-def test_bara_inloggningen_och_halsokontrollen_ar_oppna(database_url, google):
+def test_bara_inloggningen_halsokontrollen_och_kalenderflodena_ar_oppna(database_url, google):
     app = skapa_app(database_url, google, kallor=[], testenv=False, anonym_lasning=False)
     assert len(_anrop(app)) > 100  # alla routes räknas, inte bara några
     assert _oppna(app) == OPPNA
 
 
-def test_kalenderflodena_och_status_ar_stangda(database_url, google):
+def test_kalenderflodena_ar_oppna_men_api_kalender_och_status_ar_stangda(database_url, google):
     app = skapa_app(database_url, google, kallor=[], testenv=False, anonym_lasning=False)
     klient = TestClient(app)
-    for adress in ("/kalender/alla.ics", "/kalender/sammantraden/1.ics", "/api/status", "/api/sok?q=budget"):
+    assert klient.get("/kalender/alla.ics").status_code == 200
+    # Okända flöden och sammanträden ger 404, inte 401.
+    assert klient.get("/kalender/finns-inte.ics").status_code == 404
+    assert klient.get("/kalender/sammantraden/1.ics").status_code == 404
+    for adress in ("/api/kalender", "/api/status", "/api/sok?q=budget"):
         assert klient.get(adress).status_code == 401, adress
