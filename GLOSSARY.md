@@ -165,6 +165,12 @@ En del av ett yrkande eller beslut som börjar med "att" och säger en sak som s
 En omröstning vid en behandling, där varje ledamots röst (ja, nej, avstår) är dokumenterad i protokollet. En behandling kan ha flera voteringar, till exempel först om kontraproposition och sedan en huvudvotering.
 _Avoid_: Omröstning (som begrepp), röstning
 
+**Partiets röst**:
+Hur ett partis närvarande ledamöter röstade i en votering: Ja, Nej eller Avstår när alla röstade likadant, annars Delat med fördelningen ja–nej–avstår. Frånvarande räknas inte, och utan närvarande ledamöter har partiet ingen röst. Partiet är det som gäller vid sammanträdet, med fastställd partitillhörighet.
+
+**Röstade lika**:
+Andelen voteringar där två partier hade samma röst, av de voteringar där båda hade en entydig röst (Ja, Nej eller Avstår). En votering där något av partierna röstade delat eller inte var närvarande räknas inte för paret.
+
 **Reservation**:
 En ledamots eller ett partis anmälan i protokollet om att de inte står bakom beslutet vid en behandling.
 

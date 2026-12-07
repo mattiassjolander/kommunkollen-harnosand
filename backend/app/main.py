@@ -19,6 +19,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import arenden, artikellankar, aterkommande, detaljplaner, hjalp, inloggningslogg, konton, lagvarningar, protokollgranskning, krockar, motstridigheter, namnvarianter, nyheter, nytt, partiforslag, processer, partitillhorighet, auth, avvikelser, protokollavvikelser, budgetforslag, db, planforutsattningar, rankningar, rattelser, ekonomi, floden, ledamoter, motionarer, motioner, kalender, kommande, markningar, protokoll, resultatbro, sammansattning, sammantradesplan, serier, skatteunderlag, sokindex, sokvektorer, statistik, status, styrande_dokument, topplistor, undersokningar, uppfoljning
+from . import voteringsoversikt
 from .behandlingstyper import TYPER
 from .auth import Anvandare, Inloggning, krav_roll
 from .insamling import InsamlingPagar, kor_insamling
@@ -518,6 +519,16 @@ def create_app(
             except topplistor.Ogiltigt as e:
                 raise HTTPException(422, str(e)) from e
             return topplistor.berakna(conn, valt)
+
+    @app.get("/api/voteringar", dependencies=[Depends(krav_roll("lasare"))])
+    def voteringarna(ar: str | None = None, period: int | None = None, organ: str | None = None) -> dict:
+        """Hur partierna röstade i voteringarna, och hur ofta två partier röstade lika (#295)."""
+        with db.connect(database_url) as conn:
+            try:
+                valt = voteringsoversikt.urval(conn, ar, period, organ, kalender.idag())
+            except voteringsoversikt.Ogiltigt as e:
+                raise HTTPException(422, str(e)) from e
+            return voteringsoversikt.berakna(conn, valt)
 
     @app.get("/api/kommande", dependencies=[Depends(krav_roll("lasare"))])
     def kommande_arenden(manader: int = Query(kommande.MANADER, ge=1, le=120)) -> dict:
