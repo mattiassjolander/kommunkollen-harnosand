@@ -15,7 +15,17 @@ from fastapi.testclient import TestClient
 from test_protokoll import kf, kor
 
 from app import ocr
-from app.protokolltolkning import Rost, Votering, _utfall, tolka
+from app.protokolltolkning import (
+    _NAMN_KRYSS,
+    Behandling,
+    Rost,
+    Tolkning,
+    Votering,
+    _rost_ur_namnkolumn,
+    _utfall,
+    _voteringar,
+    tolka,
+)
 
 
 @pytest.fixture
@@ -289,6 +299,98 @@ def test_namndernas_listor():
     assert antal(v[33][0]) == (7, 4, 0, 0)
     abdi = roster_for(v[33][0], "Naima Jamal Abdi")
     assert (abdi.parti, abdi.rost, abdi.ersatt, abdi.ersatt_parti) == ("MP", "ja", "Mattias Sjölander", "MP")
+
+
+def test_namn_roll_och_parti_i_rostlistan():
+    # #297: Kommunstyrelsen 2026-12-01 § 173 skriver "Namn, roll PARTI" ("Jonas Bergström, ordförande S").
+    # Rollen tas bort ur namnet, och NorrP blir NP.
+    v, avvikelser = voteringar("ks-2026-12-01-par-173-urval.pdf")
+    assert avvikelser == []
+    [x] = v[173]
+    assert [(r.namn, r.parti, r.rost) for r in x.roster] == [
+        ("Jonas Bergström", "S", "ja"),
+        ("Eva-Clara Viklund", "M", "ja"),
+        ("Knapp Britta Thyr", "MP", "nej"),
+        ("Huda Demetgül", "S", "ja"),
+        ("Osman Salih Saidabdala", "S", "ja"),
+        ("Lina Norberg Juuso", "S", "ja"),
+        ("Lars Halén", "S", "ja"),
+        ("Ingemar Ljunggren", "M", "ja"),
+        ("Maria Hartelius", "M", "ja"),
+        ("Måns Palmstierna Burenius", "MP", "nej"),
+        ("Glenn Sehlin", "SD", "ja"),
+        ("Johan Wester", "C", "nej"),
+        ("Emil Karlsson", "V", "nej"),
+        ("Isedora Timander Skogström", "NP", "ja"),
+        ("Simon Henning", "KD", "ja"),
+    ]
+    assert (x.ja, x.nej) == (11, 4)
+
+
+@pytest.mark.parametrize(("rad", "vantat"), [
+    ("Jonas Bergström, ordförande S", ("Jonas Bergström", "S")),
+    ("Eva-Clara Viklund, 1:e vice ordförande M", ("Eva-Clara Viklund", "M")),
+    ("Knapp Britta Thyr, 2:e vice ordförande MP", ("Knapp Britta Thyr", "MP")),
+    ("Huda Demetgül, tjänstgörande ersättare S", ("Huda Demetgül", "S")),
+    ("Anna Söderberg, ersättare NorrP", ("Anna Söderberg", "NorrP")),
+    # En okänd roll eller inget parti: som förut, och inget gissas.
+    ("Jonas Bergström, sekreterare S", ("Jonas Bergström, sekreterare S", None)),
+    ("Jonas Bergström, ordförande", ("Jonas Bergström, ordförande", None)),
+    ("Jonas Bergström, ordförande Socialdemokraterna", ("Jonas Bergström, ordförande Socialdemokraterna", None)),
+    ("Nina Skyttberg", ("Nina Skyttberg", None)),
+    ("Keith Bryant (V)", ("Keith Bryant", "V")),
+])
+def test_rad_i_namnkolumnen(rad, vantat):
+    m = _NAMN_KRYSS.fullmatch(f"    {rad}      X")
+    r = _rost_ur_namnkolumn(m, "ja")
+    assert (r.namn, r.parti) == vantat
+
+
+def test_roster_utan_parti_dar_namnet_slutar_med_en_partikod_blir_en_avvikelse():
+    # #297: ett nytt format på röstlistan ska synas under Avvikelser i stället för att passera tyst.
+    # Här är rollen förkortad ("ordf."), så regeln för "Namn, roll PARTI" passar inte och inget parti gissas.
+    sida = "\n".join([
+        "§ 5",
+        "Ordföranden ställer följande propositionsordning. Med 2 ja-röster mot 1 nej-röst finner",
+        "ordföranden att kommunstyrelsen bifaller förslaget.",
+        "Ledamot/tjänstgörande ersättare                  Ja     Nej   Avstår",
+        "Jonas Bergström, ordf. S                          X",
+        "Eva-Clara Viklund, 1:a vice M                     X",
+        "Nina Skyttberg                                           X",
+    ])
+    t = Tolkning(behandlingar=[Behandling(paragraf=5, rubrik="Ett ärende", diarienummer=[], beslut=None)])
+    _voteringar(t, [sida])
+    [v] = t.behandlingar[0].voteringar
+    assert [(r.namn, r.parti) for r in v.roster] == [
+        ("Jonas Bergström, ordf. S", None), ("Eva-Clara Viklund, 1:a vice M", None), ("Nina Skyttberg", None),
+    ]
+    assert t.avvikelser == [
+        '§ 5, votering 1: 2 röster saknar parti fast namnet slutar med en partikod, till exempel '
+        '"Jonas Bergström, ordf. S". Röstlistan kan ha ett nytt format.'
+    ]
+
+
+def test_provkorningen_visar_roster_som_far_parti_och_sparar_ingenting(api, database_url, monkeypatch, capsys):
+    from app import db, tolka_om
+
+    # Som en äldre tolkning av "Namn, roll PARTI" (#297): rollen och partiet står i namnet.
+    with db.connect(database_url) as conn:
+        v = conn.execute(
+            """SELECT v.id, s.nyckel, count(*) AS antal FROM votering v JOIN rost r ON r.votering_id = v.id
+               JOIN behandling b ON b.id = v.behandling_id JOIN sammantrade s ON s.id = b.sammantrade_id
+               WHERE r.parti IS NOT NULL GROUP BY v.id, s.nyckel ORDER BY s.nyckel, v.id LIMIT 1""").fetchone()
+        conn.execute("UPDATE rost SET namn = namn || ', ledamot ' || parti, parti = NULL "
+                     "WHERE votering_id = %s AND parti IS NOT NULL", (v["id"],))
+        conn.commit()
+    monkeypatch.setenv("DATABASE_URL", database_url)
+    tolka_om.main(["--prov"])
+    ut = capsys.readouterr().out
+    assert "Inget sparades" in ut
+    assert f"Röster: {v['antal']} röster får parti och 0 röster ändras på annat sätt (#297)." in ut
+    assert f"  KF {v['nyckel']}: {v['antal']} röster får parti, 0 ändras på annat sätt" in ut
+    with db.connect(database_url) as conn:
+        assert conn.execute("SELECT count(*) AS n FROM rost WHERE votering_id = %s AND parti IS NULL",
+                            (v["id"],)).fetchone()["n"] == v["antal"]
 
 
 def test_antal_skrivna_med_ord():

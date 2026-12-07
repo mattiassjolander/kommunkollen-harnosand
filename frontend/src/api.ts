@@ -653,6 +653,23 @@ export type Sammanstallningsfilter =
   | 'motioner'
   | 'medborgarforslag'
   | 'interpellationer'
+  /** Urvalet i "I korthet" (#293): oenighet, återremiss eller bordläggning. */
+  | 'i_korthet'
+
+/** En rad i "I korthet" (#293): paragrafen och märkningarnas detaljer, räknade i backend. */
+export interface IKorthetRad {
+  paragraf: number
+  rubrik: string | null
+  oenighet: boolean
+  /** "Votering 8–5" och förslaget som vann, när ordförandens konstaterande anger det. */
+  voteringar: { text: string; vann: string | null }[]
+  /** Partierna alfabetiskt efter förkortning, '-' är partilös. Utan partier står märkningens text. */
+  reservation: { text: string; partier: string[] } | null
+  /** Partierna bakom yrkandena, när yrkandena går isär. */
+  yrkanden_fran: string[]
+  aterremitterad: boolean
+  bordlagd: boolean
+}
 
 /** Protokollsammanställningen på sammanträdessidan (#195), räknad med publicerade rättelser. */
 export interface Sammanstallning {
@@ -678,6 +695,8 @@ export interface Sammanstallning {
   }
   skickas_vidare: { paragraf: number; rubrik: string | null; till: string }[]
   kallelsen: { ej_behandlade: { rubrik: string | null; text: string; lank: Avvikelse['lank'] }[] }
+  /** Högst 8 rader i protokollets ordning. `antal` är hela urvalet, som filtret `i_korthet` visar. */
+  i_korthet: { antal: number; rader: IKorthetRad[] }
   filter: Partial<Record<Sammanstallningsfilter, number[]>>
 }
 
@@ -1029,8 +1048,8 @@ export interface Behandling extends Behandlingsrad {
   kalla: Sammantradesdokument | null
   beslutande: Person[]
   jav: Person[]
-  /** Ärendet behandlingen hör till (ADR-0003). */
-  arende: { id: number; antal_behandlingar: number } | null
+  /** Ärendet behandlingen hör till (ADR-0003), med vägen som en kort tidslinje (#294). */
+  arende: Arendevag | null
   /** Sittningen paragrafen hör till, när protokollet har flera sittningar (#85). */
   sittning: Sittningsref | null
   foregaende: number | null
@@ -1394,6 +1413,31 @@ export interface Kopplingsbeslut {
   tid: string
   /** Krävs när ett tidigare beslut ändras. */
   motivering: string | null
+}
+
+/** Behandlingens utfall i ärendets väg (#294), med samma regler som ärendesidan. */
+export type Vagutfall = { typ: 'forslag'; organ: string } | { typ: 'aterremiss' | 'bordlaggning' | 'beslut' }
+
+/** Ett steg i ärendets väg på paragrafsidan: en behandling, eller en lucka med behandlingar som inte visas. */
+export type Vagsteg =
+  | {
+      typ: 'behandling'
+      sammantrade: { id: number; datum: string | null; organ: Organ }
+      paragraf: number
+      rubrik: string | null
+      utfall: Vagutfall
+      /** Behandlingen som paragrafsidan visar. */
+      aktuell: boolean
+    }
+  | { typ: 'lucka'; antal: number }
+
+/** Ärendet på paragrafsidan (#294). Fler än sex behandlingar kortas av runt den aktuella. */
+export interface Arendevag {
+  id: number
+  antal_behandlingar: number
+  vag: Vagsteg[]
+  /** Det senaste beslutet, om det inte är ett förslag till ett annat organ. */
+  slutligt_beslut: { sammantrade_id: number; paragraf: number; organ: Organ; datum: string | null } | null
 }
 
 export interface Arende {
