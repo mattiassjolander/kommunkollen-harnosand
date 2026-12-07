@@ -11,12 +11,15 @@ och databasen migreras inte, så schemat måste redan vara aktuellt.
 Provkörningen skriver också ut vilka paragrafer som får nya eller ändrade yrkanden (#284): antalet och några
 exempel med yrkandena före och efter, och hur många yrkanden som får att-satser. --exempel anger hur många
 paragrafer som visas.
+
+Den skriver också ut hur många röster som får parti, och hur många som ändras på annat sätt, per sammanträde (#297).
 """
 
 from __future__ import annotations
 
 import argparse
 import os
+from collections import Counter
 from datetime import datetime, timezone
 
 from . import db, kalender, kallelsepunkter, lagvarningar, namnvarianter, sammantradesplan, sokindex
@@ -35,17 +38,21 @@ def main(argv: list[str] | None = None) -> None:
     with db.connect(url) as conn:
         fore = _namn(conn)
         yrkanden_fore = _yrkanden(conn) if a.prov else {}
+        roster_fore = _roster(conn) if a.prov else {}
         antal = tolka_om(conn, datetime.now(timezone.utc))
         plan = namnvarianter.underhall(conn)
         nya = sorted(_namn(conn) - fore)
         if a.prov:
             yrkanden_efter = _yrkanden(conn)
+            roster_efter = _roster(conn)
             conn.rollback()
             print(f"Provkörning: {antal['sammantraden']} sammanträden skulle tolkas om. Inget sparades.")
             print(f"{antal['nu_tolkade']} skulle kunna tolkas, {antal['nu_ej_tolkade']} skulle inte längre kunna tolkas.")
             print(f"{antal['sammanslagna']} sammanträden skulle slås ihop med ett annat (#229).")
             _skriv(plan, nya)
             for rad in _yrkandeandringar(yrkanden_fore, yrkanden_efter, a.exempel):
+                print(rad)
+            for rad in _rostandringar(roster_fore, roster_efter):
                 print(rad)
             return
         kallelsepunkter.komplettera(conn)
@@ -110,6 +117,52 @@ def _yrkandeandringar(fore: _Yrkanden, efter: _Yrkanden, exempel: int) -> list[s
             for text, personer, _ in lista:
                 kort = text if len(text) <= 100 else f"{text[:99]}…"
                 ut.append(f"    {rubrik}: [{', '.join(personer)}] {kort}")
+    return ut
+
+
+# Rösterna per votering (#297): (organ, sammanträdets nyckel, paragraf, votering) →
+# [(namn, parti, röst, ersatt, ersatt_parti)].
+_Roster = dict[tuple[str, str, int, int], list[tuple]]
+
+
+def _roster(conn) -> _Roster:
+    ut: _Roster = {}
+    for r in conn.execute(
+        """
+        SELECT s.organ, s.nyckel, b.paragraf, v.ordning AS votering, r.namn, r.parti, r.rost, r.ersatt, r.ersatt_parti
+        FROM rost r JOIN votering v ON v.id = r.votering_id JOIN behandling b ON b.id = v.behandling_id
+        JOIN sammantrade s ON s.id = b.sammantrade_id
+        ORDER BY s.organ, s.nyckel, b.paragraf, b.ordning, v.ordning, r.ordning
+        """
+    ):
+        ut.setdefault((r["organ"], r["nyckel"], r["paragraf"], r["votering"]), []).append(
+            (r["namn"], r["parti"], r["rost"], r["ersatt"], r["ersatt_parti"]))
+    return ut
+
+
+def _rostandringar(fore: _Roster, efter: _Roster) -> list[str]:
+    """Antalet röster per sammanträde som får parti, och som ändras på annat sätt. En röst som får parti
+    kan också få ett annat namn ("Jonas Bergström, ordförande S" blir "Jonas Bergström"), men samma röst
+    och samma ersatta ledamot."""
+    far_parti: Counter = Counter()
+    andra: Counter = Counter()
+    for k in fore.keys() | efter.keys():
+        f, e = fore.get(k, []), efter.get(k, [])
+        if len(f) != len(e):
+            andra[k[:2]] += max(len(f), len(e))
+            continue
+        for a, b in zip(f, e):
+            if a == b:
+                continue
+            if a[1] is None and b[1] is not None and a[2:] == b[2:]:
+                far_parti[k[:2]] += 1
+            else:
+                andra[k[:2]] += 1
+    ut = [f"Röster: {sum(far_parti.values())} röster får parti och {sum(andra.values())} röster ändras på annat "
+          "sätt (#297)."]
+    for organ, nyckel in sorted(far_parti.keys() | andra.keys()):
+        ut.append(f"  {organ} {nyckel}: {far_parti[organ, nyckel]} röster får parti, "
+                  f"{andra[organ, nyckel]} ändras på annat sätt")
     return ut
 
 
