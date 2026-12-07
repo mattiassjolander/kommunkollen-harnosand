@@ -55,6 +55,7 @@ export const HUVUDVYER: Huvudvy[] = [
       { till: '/politik/detaljplaner', namn: 'Detaljplaner', grupp: 'Dokument' },
       { till: '/politik/statistik', namn: 'Statistik', grupp: 'Uppföljning' },
       { till: '/politik/topplistor', namn: 'Topplistor', grupp: 'Uppföljning' },
+      { till: '/politik/voteringar', namn: 'Voteringar', grupp: 'Uppföljning' },
       { till: '/politik/avvikelser', namn: 'Avvikelser', grupp: 'Uppföljning' },
     ],
   },
