@@ -29,7 +29,7 @@ const URVAL = [
 ]
 
 // Katalogen över plattformens huvudområden (#263), i den beslutade ordningen. Sök finns i sidhuvudet, och
-// Detaljplaner, Sammansättning, Statistik, Topplistor och Avvikelser nås via menyn.
+// Detaljplaner, Sammansättning, Statistik, Topplistor, Voteringar och Avvikelser nås via menyn.
 const KATALOG = [
   {
     till: '/politik',

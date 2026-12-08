@@ -165,14 +165,11 @@ def test_textvarden_escapas_och_langa_rader_viks():
     assert vikt.replace("\r\n ", "") == rad
 
 
-def test_floden_kraver_inloggning_nar_lasningen_ar_stangd(database_url, google, api):
-    """Med ANONYM_LASNING=false är flödena och ics-filerna stängda som allt annat läsande (#220)."""
+def test_floden_ar_oppna_aven_nar_lasningen_ar_stangd(database_url, google, api):
+    """Med ANONYM_LASNING=false är flödena och ics-filerna öppna, eftersom kalenderappar inte kan logga in (#291).
+    /api/kalender är stängd som allt annat läsande (#220)."""
     stangd = TestClient(skapa_app(database_url, google, kallor=kallor()))
     id_ = api.get("/api/kalender").json()["handelser"][0]["id"]
     for adress in ("/kalender/alla.ics", "/kalender/kommunfullmaktige.ics", f"/kalender/sammantraden/{id_}.ics"):
-        assert stangd.get(adress).status_code == 401, adress
-
-    # En inloggad läsare kan ladda ner ett sammanträde som .ics-fil.
-    assert stangd.post("/api/auth/test/lasare").status_code == 200
-    assert stangd.get(f"/kalender/sammantraden/{id_}.ics").status_code == 200
-    assert stangd.get("/kalender/alla.ics").status_code == 200
+        kalenderfil(stangd, adress)
+    assert stangd.get("/api/kalender").status_code == 401

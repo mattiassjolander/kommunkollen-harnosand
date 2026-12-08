@@ -460,12 +460,26 @@ test('inloggningssidan säger att det är en testversion när läsningen är st�
   await expect(page.getByRole('link', { name: 'Logga in med Google' })).toBeVisible()
 })
 
-test('prenumerationen döljs medan läsningen är stängd, men ett sammanträde går att ladda ner (#220)', async ({ page }) => {
+test('prenumerationen visas och fungerar även när läsningen är stängd (#291)', async ({ page }) => {
   await stangdLasning(page)
   expect((await page.request.post('/api/auth/test/lasare')).ok()).toBeTruthy()
   await page.goto('/politik/kalender?organ=KF&vy=lista')
   await expect(page.getByRole('heading', { name: 'Kalender', level: 1 })).toBeVisible()
   await expect(page.locator('[data-testid="kalenderhandelse"][data-datum="2026-12-14"]').getByTestId('ladda-ner-ics')).toBeVisible()
-  await expect(page.getByTestId('prenumerera-knapp')).toHaveCount(0)
-  await expect(page.getByTestId('prenumerera')).toHaveCount(0)
+
+  const knapp = page.getByTestId('prenumerera-knapp')
+  await expect(knapp).toBeVisible()
+  await knapp.click()
+  const pren = page.getByTestId('prenumerera')
+  await expect(pren).toHaveAttribute('data-flode', 'kommunfullmaktige')
+  await expect(pren.getByTestId('webcal')).toHaveAttribute('href', /^webcal:\/\/.+\/kalender\/kommunfullmaktige\.ics$/)
+  await pren.getByTestId('kopiera').click()
+  await expect(pren.getByTestId('kopierad')).toBeVisible()
+  const lank = await page.evaluate(() => navigator.clipboard.readText())
+  expect(lank).toMatch(/^http:\/\/.+\/kalender\/kommunfullmaktige\.ics$/)
+  // Länken ger kalenderflödet. Att den fungerar utan inloggning testas i backend (test_oppna_routes.py).
+  const flodet = await page.request.get(lank)
+  expect(flodet.status()).toBe(200)
+  expect(flodet.headers()['content-type']).toContain('text/calendar')
+  expect(await flodet.text()).toContain('BEGIN:VCALENDAR')
 })

@@ -3,11 +3,11 @@
 // standard på dator och Lista på mobil. Toppraden har pilarna och Idag, periodens rubrik och knappar som hoppar till
 // föregående och nästa sammanträde med hänsyn till organfiltret. Ett klick på ett sammanträde öppnar en
 // detaljpanel. Inställda sammanträden är överstrukna. Flödena går att prenumerera på i telefonen, i Google Kalender
-// eller med en kopierad länk, och varje sammanträde går att ladda ner som en .ics-fil. Medan läsningen kräver
-// inloggning döljs prenumerationen, eftersom kalenderappar inte kan logga in (#220).
+// eller med en kopierad länk, och varje sammanträde går att ladda ner som en .ics-fil. Flödena är öppna även när
+// läsningen kräver inloggning, eftersom kalenderappar inte kan logga in, så prenumerationen visas alltid (#291).
 // Tillståndet står i URL:en (design.md, Kalendern): ?vy=manad|vecka|dag|lista&datum=ÅÅÅÅ-MM-DD&organ=…
 // &flik=kommande|tidigare&sammantrade=id. Gamla adresser med vy=manad&manad=ÅÅÅÅ-MM fungerar fortfarande.
-import { computed, inject, nextTick, onMounted, onUnmounted, ref, watch, type Ref } from 'vue'
+import { computed, inject, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router'
 import { EjInloggad, hamtaKalender, type Kalender, type Kalenderhandelse } from '../api'
 import Kalenderlista from '../components/Kalenderlista.vue'
@@ -30,7 +30,6 @@ import { organfarg, organforkortning } from '../organ'
 const route = useRoute()
 const router = useRouter()
 const utloggad = inject<() => void>('utloggad', () => {})
-const oppenLasning = inject<Ref<boolean>>('oppenLasning', ref(false))
 
 const k = ref<Kalender | null>(null)
 const laddar = ref(true)
@@ -256,7 +255,6 @@ function vaxla(organ: string) {
         </select>
       </label>
       <button
-        v-if="oppenLasning"
         type="button"
         class="knapp prenknapp"
         :aria-expanded="visaPrenumeration"
@@ -269,7 +267,7 @@ function vaxla(organ: string) {
     </div>
 
     <section
-      v-if="oppenLasning && visaPrenumeration"
+      v-if="visaPrenumeration"
       id="prenumerera"
       class="prenumerera"
       aria-labelledby="pren-rubrik"

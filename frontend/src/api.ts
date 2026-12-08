@@ -653,6 +653,23 @@ export type Sammanstallningsfilter =
   | 'motioner'
   | 'medborgarforslag'
   | 'interpellationer'
+  /** Urvalet i "I korthet" (#293): oenighet, återremiss eller bordläggning. */
+  | 'i_korthet'
+
+/** En rad i "I korthet" (#293): paragrafen och märkningarnas detaljer, räknade i backend. */
+export interface IKorthetRad {
+  paragraf: number
+  rubrik: string | null
+  oenighet: boolean
+  /** "Votering 8–5" och förslaget som vann, när ordförandens konstaterande anger det. */
+  voteringar: { text: string; vann: string | null }[]
+  /** Partierna alfabetiskt efter förkortning, '-' är partilös. Utan partier står märkningens text. */
+  reservation: { text: string; partier: string[] } | null
+  /** Partierna bakom yrkandena, när yrkandena går isär. */
+  yrkanden_fran: string[]
+  aterremitterad: boolean
+  bordlagd: boolean
+}
 
 /** Protokollsammanställningen på sammanträdessidan (#195), räknad med publicerade rättelser. */
 export interface Sammanstallning {
@@ -678,6 +695,8 @@ export interface Sammanstallning {
   }
   skickas_vidare: { paragraf: number; rubrik: string | null; till: string }[]
   kallelsen: { ej_behandlade: { rubrik: string | null; text: string; lank: Avvikelse['lank'] }[] }
+  /** Högst 8 rader i protokollets ordning. `antal` är hela urvalet, som filtret `i_korthet` visar. */
+  i_korthet: { antal: number; rader: IKorthetRad[] }
   filter: Partial<Record<Sammanstallningsfilter, number[]>>
 }
 
@@ -771,7 +790,14 @@ export const MARKNINGAR: { id: Markningsid; namn: string; arende?: true }[] = [
   { id: 'aterkommande', namn: 'Återkommande', arende: true },
 ]
 
-export interface Behandlingsrad {
+/** Beslutet delat i inledningen och att-satserna när API:t läser det, också ett rättat beslut (#296). */
+export interface Beslutsdelar {
+  /** Texten före första att-satsen, eller hela beslutet utan att-satser. null när den saknas. */
+  inledning: string | null
+  att_satser: string[]
+}
+
+export interface Behandlingsrad extends Beslutsdelar {
   paragraf: number
   rubrik: string
   /** Satt när rubriken inte hittades i paragrafen och är hämtad ur protokollets ärendelista. */
@@ -1029,8 +1055,8 @@ export interface Behandling extends Behandlingsrad {
   kalla: Sammantradesdokument | null
   beslutande: Person[]
   jav: Person[]
-  /** Ärendet behandlingen hör till (ADR-0003). */
-  arende: { id: number; antal_behandlingar: number } | null
+  /** Ärendet behandlingen hör till (ADR-0003), med vägen som en kort tidslinje (#294). */
+  arende: Arendevag | null
   /** Sittningen paragrafen hör till, när protokollet har flera sittningar (#85). */
   sittning: Sittningsref | null
   foregaende: number | null
@@ -1396,6 +1422,31 @@ export interface Kopplingsbeslut {
   motivering: string | null
 }
 
+/** Behandlingens utfall i ärendets väg (#294), med samma regler som ärendesidan. */
+export type Vagutfall = { typ: 'forslag'; organ: string } | { typ: 'aterremiss' | 'bordlaggning' | 'beslut' }
+
+/** Ett steg i ärendets väg på paragrafsidan: en behandling, eller en lucka med behandlingar som inte visas. */
+export type Vagsteg =
+  | {
+      typ: 'behandling'
+      sammantrade: { id: number; datum: string | null; organ: Organ }
+      paragraf: number
+      rubrik: string | null
+      utfall: Vagutfall
+      /** Behandlingen som paragrafsidan visar. */
+      aktuell: boolean
+    }
+  | { typ: 'lucka'; antal: number }
+
+/** Ärendet på paragrafsidan (#294). Fler än sex behandlingar kortas av runt den aktuella. */
+export interface Arendevag {
+  id: number
+  antal_behandlingar: number
+  vag: Vagsteg[]
+  /** Det senaste beslutet, om det inte är ett förslag till ett annat organ. */
+  slutligt_beslut: { sammantrade_id: number; paragraf: number; organ: Organ; datum: string | null } | null
+}
+
 export interface Arende {
   id: number
   rubrik: string | null
@@ -1411,7 +1462,8 @@ export interface Arende {
   /** Summan av behandlingarnas märkningar, med Lång beredning och Återkommande (#162). */
   markningar: Markning[]
   /** Det senaste beslutet, om det inte är ett förslag till ett annat organ. */
-  slutligt_beslut: { sammantrade_id: number; paragraf: number; organ: Organ; datum: string | null; beslut: string } | null
+  slutligt_beslut: ({ sammantrade_id: number; paragraf: number; organ: Organ; datum: string | null; beslut: string } &
+    Beslutsdelar) | null
   /** Publicerade länkar till tidningsartiklar om ärendets behandlingar (#238). */
   artikellankar?: Artikellank[]
 }
@@ -3307,3 +3359,58 @@ export const aterkallaArtikellank = (id: number, motivering: string) =>
   skrivArtikellank(`/api/artikellankar/${id}/aterkallelse`, 'POST', { motivering }) as Promise<Artikellanksrad>
 export const kasseraArtikellank = (id: number, motivering: string) =>
   skrivArtikellank(`/api/artikellankar/${id}/kassering`, 'POST', { motivering }) as Promise<Artikellanksrad>
+
+// Voteringar: hur partierna röstade, sida vid sida (#295)
+
+/** Partiets röst: null när ingen av partiets ledamöter var närvarande. text är "Ja", "Delat 3–1–0" eller "–". */
+export interface Partirost {
+  rost: 'ja' | 'nej' | 'avstar' | 'delat' | null
+  ja: number
+  nej: number
+  avstar: number
+  text: string
+}
+
+export interface Voteringsrad {
+  sammantrade: Kortsammantrade
+  paragraf: number
+  rubrik: string
+  /** Voteringens nummer i behandlingen, från 1. */
+  votering: number
+  ja_forslag: string | null
+  nej_forslag: string | null
+  vinnare: 'ja' | 'nej' | null
+  /** Per parti, i samma ordning som Voteringsoversikt.partier. Saknas för voteringar utan röstlista. */
+  partier?: Record<string, Partirost>
+}
+
+export interface Voteringsoversikt {
+  urval: { ar: number | null; period: number | null; namn: string; fran: string; till: string; organ: Organ }
+  val: { ar: number[]; perioder: { valar: number; namn: string }[]; organ: Organ[] }
+  /** Partierna som röstade i urvalet, i bokstavsordning. */
+  partier: string[]
+  /** Nyast först. */
+  voteringar: Voteringsrad[]
+  /** En rad per parti. andel är null när paret saknar jämförbara voteringar, och på diagonalen. */
+  roster_lika: {
+    parti: string
+    mot: { parti: string; lika: number | null; jamforbara: number | null; andel: number | null }[]
+  }[]
+  underlag: {
+    voteringar: number
+    med_roster: number
+    utan_roster: Voteringsrad[]
+    roster_utan_parti: number
+    roster_partilosa: number
+    delat: { parti: string; voteringar: number }[]
+  }
+}
+
+/** ar är ett år, eller "mandatperiod" med periodens valår. Utan ar väljs den pågående mandatperioden. */
+export function hamtaVoteringsoversikt(ar?: string, period?: string, organ?: string): Promise<Voteringsoversikt> {
+  const p = new URLSearchParams()
+  if (ar) p.set('ar', ar)
+  if (period) p.set('period', period)
+  if (organ) p.set('organ', organ)
+  return hamta<Voteringsoversikt>(`/api/voteringar?${p}`)
+}

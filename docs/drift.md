@@ -47,7 +47,7 @@ Inbjudna testpersoner når appen på `https://kommunkollen.mattiastech.se` via e
 
 **Hur det fungerar**
 
-- Med `ANONYM_LASNING=false` kräver alla läsande endpoints inloggning, även kalenderflödena och `/api/status`. Testet `backend/tests/test_oppna_routes.py` anropar varje route utan inloggning och fallerar om en ny route är öppen. Kalenderappar kan inte logga in, så prenumerationen i kalendern döljs. Ett enskilt sammanträde går fortfarande att ladda ner som `.ics`-fil.
+- Med `ANONYM_LASNING=false` kräver alla läsande endpoints inloggning, även `/api/kalender` och `/api/status`. Undantaget är kalenderflödena `/kalender/{flöde}.ics` och ics-filen för ett sammanträde, `/kalender/sammantraden/{id}.ics`, som är öppna oavsett `ANONYM_LASNING` (#291). Kalenderappar kan inte logga in, och flödena innehåller bara uppgifter som kommunen själv publicerar. Adresserna har ingen personlig token. Prenumerationen visas alltid på sidan Kalender. Testet `backend/tests/test_oppna_routes.py` anropar varje route utan inloggning och fallerar om någon annan route än de som står i listan är öppen.
 - nginx skickar `X-Robots-Tag: noindex, nofollow` och `robots.txt` med `Disallow: /` medan läsningen är stängd. Värdet kommer från `ANONYM_LASNING`, som compose ger både backend och frontend.
 - Inloggningssidan säger: "Testversion för inbjudna. Vi sparar din e-postadress och ditt namn från Google för inloggningen."
 - Testpersonerna får rollen `lasare`. Redaktionsarbetet kräver två olika Google-konton, ett med rollen `redaktor` och ett med `utgivare` (ADR-0002). E-postadresserna står bara i `.env` på servern.
@@ -88,7 +88,7 @@ Inbjudna testpersoner når appen på `https://kommunkollen.mattiastech.se` via e
 4. Kontrollera:
    - `https://kommunkollen.mattiastech.se/api/halsa` svarar via tunneln.
    - Inloggning med Google fungerar, och ett konto som inte står i listan får beskedet att det saknar åtkomst.
-   - Utan inloggning: `curl -s -o /dev/null -w '%{http_code}\n' https://kommunkollen.mattiastech.se/api/status` ger 401, liksom `/kalender/alla.ics`. `/api/halsa` ger 200.
+   - Utan inloggning: `curl -s -o /dev/null -w '%{http_code}\n' https://kommunkollen.mattiastech.se/api/status` ger 401. `/api/halsa` och `/kalender/alla.ics` ger 200.
    - `curl -sI https://kommunkollen.mattiastech.se/ | grep -i x-robots-tag` ger `noindex, nofollow`, och `/robots.txt` innehåller `Disallow: /`.
    - Säkerhetsheaders: `curl -sI https://kommunkollen.mattiastech.se/` har bland annat `content-security-policy` och `strict-transport-security` (från Cloudflare).
    - Testinloggningen finns inte: `curl -s -o /dev/null -w '%{http_code}\n' -X POST https://kommunkollen.mattiastech.se/api/auth/test/lasare` ger 404.
