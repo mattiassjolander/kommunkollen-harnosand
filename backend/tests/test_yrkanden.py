@@ -76,6 +76,44 @@ def test_rad_som_fortsatter_ett_avstavat_namn_borjar_inget_yrkande():
     assert y.personer == [("Krister McCarthy", "S"), ("Baran Hosseini", "-"), ("Ann-Kristine Elfvendal", "S")]
 
 
+def test_namn_som_radbryts_utan_bindestreck_borjar_inget_yrkande():
+    # KS 2026-09-29 § 136: förnamnet står sist på raden och resten av namnet på nästa.
+    [jonas, ovriga] = _yrkanden([
+        "Jonas Bergström (S) föreslår tillägg till liggande förslag.",
+        "Monica Fällström (S), Ann Kristine Elfvendal (S), Lotta Visén (S), Knapp",
+        "Britta Thyr (MP) och Emil Karlsson (V) ställer sig bakom Jonas förslag.",
+    ])
+    assert jonas.text == "Jonas Bergström (S) föreslår tillägg till liggande förslag."
+    assert ovriga.personer == [("Monica Fällström", "S"), ("Ann Kristine Elfvendal", "S"), ("Lotta Visén", "S"),
+                               ("Knapp Britta Thyr", "MP"), ("Emil Karlsson", "V")]
+    # SAM 2023-08-24 § 119.
+    [y] = _yrkanden([
+        "Christian Wasell (M), Ronja Von Post (M), Per-Eric Norberg (C), Charlotte",
+        "Höglund Bystedt (SD), Glenn Sehlin (SD) och Anders Bergqvist (V) yrkar",
+        "på att parkeringsutredningen ska redovisas för nämnden i sin helhet.",
+    ])
+    assert y.personer == [("Christian Wasell", "M"), ("Ronja Von Post", "M"), ("Per-Eric Norberg", "C"),
+                          ("Charlotte Höglund Bystedt", "SD"), ("Glenn Sehlin", "SD"), ("Anders Bergqvist", "V")]
+    # SAM 2024-03-27 § 39, med "och" före den sista personen.
+    [y] = _yrkanden([
+        "Per-Eric Norberg (C), Christian Wasell (M), Ronja von Post (M), Charlotte",
+        "Höglund Bystedt (SD) och Anders Bergqvist (V) yrkar på att lägga till: som ska gälla.",
+    ])
+    assert [n for n, _ in y.personer] == ["Per-Eric Norberg", "Christian Wasell", "Charlotte Höglund Bystedt",
+                                          "Anders Bergqvist"]
+
+
+def test_sidhuvudet_forts_blir_inget_yrkande():
+    # SOC 2023-05-30 § 60: sidhuvudet "§ 60. Fort" står mellan två yrkanden.
+    y = _yrkanden([
+        "Krister Mc Carthy (S) yrkar på tillägg av en att-sats.",
+        "§ 60. Fort",
+        "Krister Mc Carthy (S) yrkar på att den föreslagna att-satsen ändras.",
+    ])
+    assert [x.text for x in y] == ["Krister Mc Carthy (S) yrkar på tillägg av en att-sats.",
+                                   "Krister Mc Carthy (S) yrkar på att den föreslagna att-satsen ändras."]
+
+
 def test_att_satser_vid_punkter_och_rader_som_borjar_med_att():
     [y] = _yrkanden([
         "Anna Andersson (S) yrkar att kommunstyrelsen",

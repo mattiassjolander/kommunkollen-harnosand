@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, inject, nextTick, ref, watch, type Ref } from 'vue'
 import Artikellankar from '../../components/Artikellankar.vue'
+import AttSatser from '../../components/AttSatser.vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   EjInloggad,
@@ -29,6 +30,7 @@ import Avvikelsetext from '../../components/Avvikelsetext.vue'
 import Markningar from '../../components/Markningar.vue'
 import Markningsfilter from '../../components/Markningsfilter.vue'
 import Protokollsammanstallning from '../../components/Protokollsammanstallning.vue'
+import IKorthet from '../../components/IKorthet.vue'
 import Tidningsartikelchip from '../../components/Tidningsartikelchip.vue'
 
 const route = useRoute()
@@ -120,6 +122,7 @@ const VISA: Record<Sammanstallningsfilter, string> = {
   motioner: 'med nya motioner',
   medborgarforslag: 'med nya medborgarförslag',
   interpellationer: 'med nya interpellationer',
+  i_korthet: 'med oenighet, återremiss eller bordläggning',
 }
 const visa = computed<Sammanstallningsfilter | ''>({
   get: () => {
@@ -180,6 +183,14 @@ const delegation = computed(
       :ej-tolkad="s.tolkning === 'ej_tolkad'"
       :ocr="s.ocr"
       :granskad="s.granskad"
+    />
+
+    <!-- I korthet (#293): bara för tolkade protokoll, mellan sammanställningen och Behandlingar. -->
+    <IKorthet
+      v-if="s.tolkning !== 'ej_tolkad' && s.sammanstallning?.i_korthet"
+      v-model="visa"
+      :sammantrade-id="s.id"
+      :i-korthet="s.sammanstallning.i_korthet"
     />
 
     <section v-if="s.avvikelser.length" class="kort avvikelser" data-testid="avvikelser" aria-labelledby="avv-rubrik">
@@ -251,7 +262,9 @@ const delegation = computed(
           <span v-if="b.rattelser && Object.keys(b.rattelser).length" class="etikett" data-testid="har-rattelse">
             Rättad av redaktionen
           </span>
-          <p v-if="b.beslut" class="beslut">{{ b.beslut }}</p>
+          <!-- Punktlista från två att-satser, annars löptext (#296). -->
+          <AttSatser v-if="b.beslut" class="beslut" data-testid="beslutstext" :inledning="b.inledning"
+            :att-satser="b.att_satser" :lista-fran="2" />
           <p v-else-if="b.paragraftext" class="beslut" data-testid="paragraftext">{{ b.paragraftext }}</p>
         </li>
       </ol>

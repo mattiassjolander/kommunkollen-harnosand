@@ -177,7 +177,7 @@ Sidhuvudet är djupblått (`--sidhuvud`) med vit text och sätter sökningen i f
 - Under avsändartexten står länkraden *Om · Integritet · Tillgänglighet* i 12 px. Sidorna i raden anges med `lankrad` i `navigering.ts`.
 - Ordningen är *Översikt · Ekonomi · Politik och beslut · Kommunen i jämförelse · Om Kommunkollen · Redaktion*.
   - **Ekonomi:** Nyckeltal, Skatteunderlagsprognos, Budget och utfall, Ekonomiska flöden.
-  - **Politik och beslut**, med underrubriker: *Sammanträden* (Sammanträden, Kommande ärenden, Kalender, Nyheter från kommunen), *Förtroendevalda* (Ledamöter, Sammansättning), *Dokument* (Budgetförslag, Styrande dokument, Detaljplaner) och *Uppföljning* (Statistik, Topplistor, Avvikelser).
+  - **Politik och beslut**, med underrubriker: *Sammanträden* (Sammanträden, Kommande ärenden, Kalender, Nyheter från kommunen), *Förtroendevalda* (Ledamöter, Sammansättning), *Dokument* (Budgetförslag, Styrande dokument, Detaljplaner) och *Uppföljning* (Statistik, Topplistor, Voteringar, Avvikelser).
   - **Kommunen i jämförelse:** Rankningar, Undersökningar.
   - **Om Kommunkollen** är en diskret rad längre ner, med mindre text: Om, Datakällor, Integritet och Tillgänglighet. Statuspanelen i sidhuvudet länkar till Datakällor.
 - En huvudvy med undervyer är en grupp. Gruppens namn leder till dess första undervy och fäller ut gruppen. Bredvid namnet står en pil, ▸ när gruppen är stängd och ▾ när den är öppen. Pilen är en knapp med `aria-expanded` och `aria-controls`. Den fäller ut eller in gruppen utan att byta sida och nås med tangentbordet. Den grupp man är i är alltid utfälld. Undervyerna är indragna länkar, och underrubrikerna står i `--ink-muted` med 12 px. Den valda vyn markeras med `--accent-wash`, `--accent` och en kantlinje på 3 px i `--accent` till vänster (#260), som klarar 3:1 mot navigeringen. Det finns inga flikrader.
@@ -264,6 +264,27 @@ Tidningsartiklarna (#273) kopplas för hand av redaktionen och följer gransknin
 - **På sammanträdet** visar avsnittet Tidningsartiklar alla artiklar, en per adress, så att listan stämmer med chippet. En artikel som gäller en paragraf har raden "Om § 121 Budget 2027" med en länk till behandlingen. Varje behandling i listan har ett eget chip med sitt antal, som länkar till behandlingens avsnitt Tidningsartiklar.
 - **Filtret.** Märkningsfiltret på `/politik` och på sammanträdet har valet *Har tidningsartiklar* med antalet, i en egen grupp *Tillagt av redaktionen* under märkningarna. Det speglas i URL:en som de andra (`markning=tidningsartiklar`), och visas bara när något har artiklar.
 
+### I korthet
+
+Rutan *I korthet* (#293, `IKorthet.vue`) står på sammanträdets sida mellan sammanställningen och Behandlingar, för alla organ, men bara när protokollet är tolkat. Den listar paragraferna med märkningen Oenighet, Återremitterad eller Bordlagd. Urvalet och raderna räknas i backend (`protokollsammanstallning.py`).
+
+- Under rubriken står "Ärenden med oenighet, återremiss eller bordläggning." Ordet "viktigaste" används inte, eftersom plattformen inte värderar.
+- En rad per paragraf i protokollets ordning, högst 8. Paragrafnumret och rubriken är en länk till paragrafen, minst 24 px hög. Ingen beslutstext.
+- Under länken står märkningarnas detaljer som neutrala konturchips som bara är text (20 px, `--line-strong`, texten i `--ink`), utan fyllning och utan partifärg: "Votering 8–5" följt av "Bifölls: …" när ordförandens konstaterande anger förslaget, "Reservation: MP, V", "Yrkanden från: S, SD" när yrkandena går isär, "Återremitterad" och "Bordlagd". Partierna står som förkortningar i alfabetisk ordning. "Oenighet" står som eget chip bara när inget annat chip visar oenigheten.
+- Har protokollet fler än 8 visas knappen "Visa alla N", minst 24 px hög. Den filtrerar Behandlingar till samma urval (`visa=i_korthet` i URL:en) och rullar dit.
+- Utan någon sådan paragraf står "Protokollet visar ingen oenighet, återremiss eller bordläggning." Rutan påstår aldrig att besluten var eniga, eftersom det inte finns någon märkning "Enig". Sammanställningens rad Oenighet säger på samma sätt "Protokollet visar ingen oenighet".
+
+## Ärendets väg på paragrafsidan
+
+Ärende-rutan på paragrafsidan (#294) visar ärendets behandlingar som en kort tidslinje: en lodrät linje i `--line` med en punkt per behandling, som på ärendesidan. Stegen, utfallen och avkortningen kommer från backend (`arenden.arendets_vag`) med samma regler och samma kopplingar (automatiska och bekräftade) som ärendesidan.
+
+- **Varje steg** är en länk till paragrafen, "Kommunstyrelsen, 24 feb 2026 § 31", följd av utfallet i `--ink-secondary`: "Förslag till kommunfullmäktige", "Återremitterad", "Bordlagd" eller "Beslut". Punkten är tom (`--surface` med kant i `--accent`).
+- **Den här behandlingen** har en fylld punkt i `--accent`, länken i 600 med `aria-current="page"` och texten "Den här behandlingen" i 12 px `--ink-muted`, så att färgen inte bär markeringen ensam.
+- **Långa ärenden.** Högst 6 behandlingar visas alla. Fler än så visar den första, de två före och de två efter den aktuella och den sista. Luckorna blir "… N behandlingar till", som länkar till ärendesidan.
+- **Under tidslinjen** står "Slutligt beslut: Kommunfullmäktige 23 mars 2026 § 38" med länk, eller "Inget slutligt beslut i protokollen än", och sist länken "Ärendets väg ›".
+- Ett ärende med en enda behandling har ingen tidslinje, bara "Ingen annan behandling är kopplad till ärendet än."
+- Länkarna i tidslinjen är minst 24 px höga (#264).
+
 ## Yrkanden och att-satser
 
 Yrkandena (#284) visas på paragrafsidan under rubriken Yrkanden, ett block per yrkande i den ordning de står i protokollet. Blocken skiljs åt med en linje i `--line`.
@@ -311,7 +332,7 @@ Den som är inloggad ser det som är nytt sedan förra gången via en notisikon 
 Kalendern (`/politik/kalender`, `KalenderView.vue`, #68, #269) visar när de fem organen sammanträder. Sidan Sammanträden visar vad som beslutades, och varje sammanträde i kalendern med protokoll länkar dit.
 
 - **Fyra vyer:** Månad, Vecka, Dag och Lista, i en knappgrupp (`aria-pressed`) under toppraden. Månad är standard på dator och Lista under 640 px. Listan är bäst på mobil och för skärmläsare.
-- **Toppraden** har `‹ Idag ›`, periodens rubrik (H2, `aria-live`) och knapparna *‹ Föregående sammanträde* och *Nästa sammanträde ›*. Rubriken är "December 2026", "Vecka 50 · 7–13 december 2026" eller "Onsdag 9 december 2026", med veckonummer enligt ISO 8601. Pilarna stegar en period och stannar vid det första och det sista sammanträdet. Hoppknapparna går till närmaste sammanträde före och efter perioden som visas, med hänsyn till organfiltret, och har sammanträdet i `title`. Under raden står vyväljaren, organfiltret och knappen *Prenumerera* (`aria-expanded`), som fäller ut prenumerationen. Knappen döljs medan läsningen kräver inloggning (#220). Lista har ingen topprad, bara flikarna.
+- **Toppraden** har `‹ Idag ›`, periodens rubrik (H2, `aria-live`) och knapparna *‹ Föregående sammanträde* och *Nästa sammanträde ›*. Rubriken är "December 2026", "Vecka 50 · 7–13 december 2026" eller "Onsdag 9 december 2026", med veckonummer enligt ISO 8601. Pilarna stegar en period och stannar vid det första och det sista sammanträdet. Hoppknapparna går till närmaste sammanträde före och efter perioden som visas, med hänsyn till organfiltret, och har sammanträdet i `title`. Under raden står vyväljaren, organfiltret och knappen *Prenumerera* (`aria-expanded`), som fäller ut prenumerationen. Knappen visas alltid, eftersom flödena är öppna även när läsningen kräver inloggning (#291). Lista har ingen topprad, bara flikarna.
 - **Teckenförklaringen** står över rutnätet i Månad, Vecka och Dag: en knapp per organ med förkortning, namn och organfärg. Ett klick filtrerar, ett nytt klick tar bort filtret.
 - **Månad** är en månad i full bredd och alltid 6 veckorader med fast radhöjd, så att den är lika hög varje månad. Dagar från grannmånaderna har `--page` som bakgrund och dagnumret i `--ink-muted`. Dagens datum har en fylld rund markering i `--accent` och `aria-current="date"`. Dagnumret är en knapp som öppnar dagvyn.
 - **Chippet** är "13:00 KF": starttid och förkortning i 12 px `--ink`, neutral bakgrund (`--page`, `--surface` på grå dagar) och en kantlinje på 3 px i organets färg till vänster. En helfärgad bakgrund används inte, eftersom vit text inte klarar 4,5:1 mot alla organfärger. Organets namn, datum, tid och status står i `title` och i text för skärmläsare. Inställda sammanträden är överstrukna i `--ink-muted`. En liten dokumentikon visar att protokollet är publicerat. Högst tre chips per dag, sedan "+N till" i accentblått, som öppnar dagvyn. Chippen, dagnumret och "+N till" är minst 24 px höga, och dagrutan är därför 136 px hög (#264).
@@ -327,7 +348,7 @@ Startsidan (`/`, `OversiktView.vue`) är en översikt över hela plattformen, in
 
 - **Ordningen** är bilden ur platsvarumärket, rubriken och ingressen, *Nyheter från kommunen* (#276), *Hitta i Kommunkollen*, *Nyckeltal* och *Datainsamling*.
 - **Ingressen** beskriver plattformen: "Insyn i hur kommunpolitiken i Härnösand bedrivs: sammanträden, beslut, budget och ekonomi, hämtat ur kommunens egna och offentliga källor."
-- **Hitta i Kommunkollen** är en `nav` med rubriken som H2 och en lista med åtta kort i den här ordningen: Sammanträden, Kommande ärenden, Kalender, Ledamöter, Budgetförslag, Styrande dokument, Ekonomi och Kommunen i jämförelse. Sök ingår inte, eftersom sökrutan står i sidhuvudet. Detaljplaner, Sammansättning, Statistik, Topplistor och Avvikelser nås via menyn.
+- **Hitta i Kommunkollen** är en `nav` med rubriken som H2 och en lista med åtta kort i den här ordningen: Sammanträden, Kommande ärenden, Kalender, Ledamöter, Budgetförslag, Styrande dokument, Ekonomi och Kommunen i jämförelse. Sök ingår inte, eftersom sökrutan står i sidhuvudet. Detaljplaner, Sammansättning, Statistik, Topplistor, Voteringar och Avvikelser nås via menyn.
 - **Korten** har namnet i `--accent` (600) följt av ›, och en rad text (13 px, `--ink-secondary`) under. Inga ikoner, inga färger utöver accenten och inga siffror. Hela kortet är länken och klickytan, minst 44 px hög. Vid hovring får kortet kanten `--accent` och bakgrunden `--accent-wash`.
 - **Rutnätet** är 4 × 2 på dator, två kolumner under 1200 px och en kolumn under 600 px.
 - **Nyckeltalen** har en egen ingress: "Senaste värdet för de viktigaste nyckeltalen och förändringen mot året före, i löpande priser." Under korten står länken *Se hur pengarna fördelas i Ekonomiska flöden*.

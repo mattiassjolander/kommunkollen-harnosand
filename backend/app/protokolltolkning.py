@@ -1318,8 +1318,12 @@ _YRKANDEVERB = r"(?:yrkar|föreslår|ställer[ \n]sig[ \n]bakom|instämmer|tills
 _PERSON_RAD = rf"{_ORD}(?:[ \n]{_ORD}){{1,3}}[ \n]\((?:{_KOD})\)"
 _NAMN_PARTI_RAD = re.compile(rf"(?P<namn>{_ORD}(?:[ \n]{_ORD}){{1,3}})[ \n]\((?P<parti>{_KOD})\)")
 _YRKANDESTART = re.compile(rf"{_PERSON_RAD}(?:,[ \n]{_PERSON_RAD})*(?:,?[ \n]och[ \n]{_PERSON_RAD})?[ \n]{_YRKANDEVERB}")
-# En rad som slutar med en person och "," eller "och" fortsätter med fler personer på nästa rad.
-_PERSONER_FORTSATTER = re.compile(rf"{_PERSON_RAD}(?:,|,?[ \n]och)$")
+# En rad som slutar med en person och "," eller "och" fortsätter med fler personer på nästa rad. Raden kan också
+# sluta med början på nästa namn: "…, Lotta Visén (S), Knapp" / "Britta Thyr (MP) och …". Bara partiet krävs före,
+# eftersom ett namn kan ha en liten bokstav ("Ronja von Post (M), Charlotte" / "Höglund Bystedt (SD) …").
+_PERSONER_FORTSATTER = re.compile(rf"\((?:{_KOD})\)(?:,|,?[ \n]och)(?:[ \n]{_ORD}){{0,3}}$")
+# Sidhuvudet "§ 60. Forts." på en ny sida inom paragrafen.
+_FORTSATTNINGSRAD = re.compile(r"§\s*\d+\.?\s*Forts?\.?")
 # En att-sats börjar vid en punkt i en lista (•, – eller *) eller på en rad som börjar med "att" (#284).
 _PUNKT = re.compile(r"^[•–*]\s*")
 _ATT_SATS = re.compile(r"^(?:[•–*]|att\s)")
@@ -1330,8 +1334,9 @@ def _meningar_med_person(text: str) -> list[str]:
 
     Ett yrkande börjar där en mening börjar med "Namn (Parti)", alltså efter "." eller ":", och där en rad
     börjar med personer och ett yrkandeverb, oavsett hur föregående rad slutar (#284). Det gäller inte när
-    föregående rad slutar med en person och "," eller "och", för då fortsätter uppräkningen av personer, och
-    inte när den slutar med ett bindestreck, för då fortsätter ett ord ("Ann-" / "Kristine Elfvendal (S)").
+    föregående rad slutar med en person och "," eller "och", eventuellt följt av början på nästa namn, för då
+    fortsätter uppräkningen av personer ("…, Knapp" / "Britta Thyr (MP) och …"), och inte när den slutar med
+    ett bindestreck, för då fortsätter ett ord ("Ann-" / "Kristine Elfvendal (S)").
     Ett namn i genitiv ("Knapp Britta Thyrs (MP) förslag") följs inte av ett verb och börjar inget yrkande.
     Text före första personen blir en egen del."""
     starter = {m.start() for m in _NAMN_PARTI_RAD.finditer(text)
@@ -1360,10 +1365,19 @@ def _att_satser(rader: list[str]) -> tuple[str, list[str]]:
     return _lopande(delar[0]), [s for d in delar[1:] if (s := _lopande(d))]
 
 
+def beslutets_delar(beslut: str | None) -> dict:
+    """Beslutet delat i inledningen och att-satserna (#296), med samma regel som yrkandena. Delas när API:t läser
+    beslutet, också ett beslut som redaktionen har rättat. Radbrytningarna inuti en sats fogas ihop."""
+    if not beslut:
+        return {"inledning": None, "att_satser": []}
+    inledning, satser = _att_satser(beslut.split("\n"))
+    return {"inledning": inledning or None, "att_satser": satser}
+
+
 def _yrkanden(rader: list[str]) -> list[Yrkande]:
     """Yrkandena under rubriken Yrkande. Raderna behålls tills yrkandena är delade, eftersom var en rad
-    börjar avgör både var ett yrkande och var en att-sats börjar (#284)."""
-    text = "\n".join(" ".join(r.split()) for r in rader if r.strip())
+    börjar avgör både var ett yrkande och var en att-sats börjar (#284). Sidhuvudet "§ 60. Forts." hoppas över."""
+    text = "\n".join(" ".join(r.split()) for r in rader if r.strip() and not _FORTSATTNINGSRAD.fullmatch(r.strip()))
     ut: list[Yrkande] = []
     for d in _meningar_med_person(text) if text else []:
         hel = _lopande(d.split("\n"))
@@ -1504,6 +1518,8 @@ def _voteringar(t: Tolkning, layout: list[str]) -> None:
                                         f"men {_utan_lista(t, rader[i + 1 : slut])}")
                 continue
             _parti_ur_narvaron(t, v.roster)
+            if avvikelse := _parti_saknas(v.roster):
+                t.avvikelser.append(f"§ {nr}, votering {v_nr}: {avvikelse}")
             # Listan ska stämma med siffrorna i protokollets text. Avstår och frånvarande jämförs bara
             # när texten anger dem: texten nämner ofta inte en ensam ledamot som avstod.
             angivet = {"ja": v.ja, "nej": v.nej, "avstar": v.avstar, "franvarande": v.franvarande}
@@ -1541,6 +1557,20 @@ def _parti_ur_narvaron(t: Tolkning, roster: list[Rost]) -> None:
             r.parti = n.parti
             if n.tjanstgor_for and r.ersatt is None:
                 r.ersatt, r.ersatt_parti = n.tjanstgor_for, n.tjanstgor_for_parti
+
+
+_SLUTAR_MED_PARTIKOD = re.compile(rf".*\s(?:{_KOD.removesuffix('|-')})")
+
+
+def _parti_saknas(roster: list[Rost]) -> str | None:
+    """Röster utan parti där namnet slutar med en partikod ("Jonas Bergström, ordf. S"): troligen ett nytt
+    format på röstlistan som tolkningen inte förstår (#297). Partiet gissas inte."""
+    utan = [r.namn for r in roster if r.parti is None and r.namn and _SLUTAR_MED_PARTIKOD.fullmatch(r.namn)]
+    if not utan:
+        return None
+    antal = f"{len(utan)} röster saknar" if len(utan) > 1 else "1 röst saknar"
+    return (f'{antal} parti fast namnet slutar med en partikod, till exempel "{utan[0]}". '
+            "Röstlistan kan ha ett nytt format.")
 
 
 def _stigande(kandidater: list[tuple[int, int]]) -> list[tuple[int, int]]:
@@ -1691,10 +1721,23 @@ def _rosttabeller(rader: list[str]) -> list[tuple[int | None, list[Rost]]]:
 
 
 _NAMN_KRYSS = re.compile(rf"\s*(?P<namn>\S.*?)(?: \((?P<parti>{_KOD})\))?\s{{2,}}(?P<x>X|x)\s*")
+# Kommunstyrelsen 2026-12-01 (#297): "Jonas Bergström, ordförande S". Bara när både rollen och partiet
+# passar. Rollen finns redan i närvarolistan och sparas inte med rösten.
+_ROLLER = ("ordförande", "1:e vice ordförande", "2:e vice ordförande", "ledamot", "tjänstgörande ersättare",
+           "ersättare")
+_NAMN_ROLL_PARTI = re.compile(rf"(?P<namn>[^,]+), (?:{'|'.join(map(re.escape, _ROLLER))}) (?P<parti>{_KOD})")
+
+
+def _rost_ur_namnkolumn(m: re.Match, rost: str) -> Rost:
+    namn, parti = " ".join(m["namn"].split()), m["parti"]
+    if parti is None and (r := _NAMN_ROLL_PARTI.fullmatch(namn)):
+        namn, parti = r["namn"], r["parti"]
+    return Rost(namn=namn, parti=parti, rost=rost)
 
 
 def _namnkolumntabell(rader: list[str], i: int) -> tuple[list[Rost], int]:
-    """Tabell med "Namn (Parti)", eller bara namnet, i en kolumn och kryss under Ja, Nej eller Avstår."""
+    """Tabell med "Namn (Parti)", "Namn, roll PARTI" eller bara namnet i en kolumn och kryss under Ja,
+    Nej eller Avstår."""
     kolumner = {
         ("avstar" if m[1].startswith("Avst") else _ROSTORD[m[1].lower()]): m.start()
         for m in re.finditer(r"\b(Ja|Nej|Avst\w*)", rader[i])
@@ -1706,7 +1749,7 @@ def _namnkolumntabell(rader: list[str], i: int) -> tuple[list[Rost], int]:
         if not m:
             break
         rost = min(kolumner, key=lambda k: abs(kolumner[k] - m.start("x")))
-        roster.append(Rost(namn=" ".join(m["namn"].split()), parti=m["parti"], rost=rost))
+        roster.append(_rost_ur_namnkolumn(m, rost))
         i += 1
     return roster, i
 

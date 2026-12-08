@@ -289,7 +289,7 @@ Varje granskning är en rad i `protokollgranskning`, och raderna är loggen med 
 
 ## Protokollsammanställning
 
-Sammanträdessidan har ett kort högst upp med vad som hände på sammanträdet (#195), och listan över sammanträden har en kompakt rad: *4 ärenden · 2 beslut · 1 förslag vidare*, med chips för Votering, Reservation och Oenighet, eller *Enigt*. Allt räknas i `protokollsammanstallning.py` ur tolkningen med publicerade rättelser, och reglerna står där. Listan räknas med ett fast antal frågor, oavsett hur många sammanträden den har.
+Sammanträdessidan har ett kort högst upp med vad som hände på sammanträdet (#195), och listan över sammanträden har en kompakt rad: *4 ärenden · 2 beslut · 1 förslag vidare*, med chips för Votering, Reservation och Oenighet, eller *Enigt*. Sammanträdessidan har också rutan *I korthet* (#293) med paragraferna som har oenighet, återremiss eller bordläggning. Allt räknas i `protokollsammanstallning.py` ur tolkningen med publicerade rättelser, och reglerna står där. Listan räknas med ett fast antal frågor, oavsett hur många sammanträden den har.
 
 - **Ärenden** är paragraferna utan formalia, informationsärenden och samlingspunkter. **Beslut** och **förslag vidare** räknas för sig med `arenden.forslag_till` (#182). En paragraf utan beslut räknas inte.
 - **Oenighet**: paragrafer med märkningen Oenighet, antal voteringar och antal reservationer med partierna i alfabetisk ordning.
