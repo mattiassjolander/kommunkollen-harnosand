@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
+import psycopg
 import pytest
 from conftest import skapa_app
 from fastapi.testclient import TestClient
@@ -75,12 +76,12 @@ def test_handelsen_har_tidszon_uid_och_ungefarlig_sluttid(api):
     dec = handelse(kf, "2026-12-14")
     start, slut = dec.decoded("DTSTART"), dec.decoded("DTEND")
     assert str(start.tzinfo) == STOCKHOLM and start.isoformat() == "2026-12-14T13:15:00+01:00"
-    # Sluttiden: medianlängden för fullmäktiges sammanträden enligt protokollen.
-    assert slut > start and slut.date() == start.date()
+    # Sluttiden: fullmäktiges standardlängd, 4 timmar (#304).
+    assert slut.isoformat() == "2026-12-14T17:15:00+01:00"
     assert str(dec["UID"]).startswith("sammantrade-") and str(dec["UID"]).endswith("@kommunkollen-harnosand")
     assert str(dec["STATUS"]) == "CONFIRMED"
     beskrivning = str(dec["DESCRIPTION"])
-    assert "Sluttiden är ungefärlig" in beskrivning
+    assert "Sluttiden är ungefärlig, enligt hur länge organets sammanträden normalt pågår." in beskrivning
     assert "Platsen är antagen" in beskrivning
     assert str(dec["LOCATION"]) == "Rådhuset - KF-salen"
     assert "/kalender?sammantrade=" in beskrivning
@@ -93,6 +94,51 @@ def test_handelsen_har_tidszon_uid_och_ungefarlig_sluttid(api):
     assert "/politik/sammantraden/" in str(okt["DESCRIPTION"])
     # Sommartid i september.
     assert handelse(kf, "2026-09-28").decoded("DTSTART").utcoffset().total_seconds() == 7200
+
+
+def _planerat(conn: psycopg.Connection, organ: str) -> int:
+    """Ett kommande planerat sammanträde i organet, utan protokoll."""
+    return conn.execute(
+        """SELECT id FROM sammantrade WHERE organ = %s AND dokument_id IS NULL AND datum > '2026-11-20'
+           AND plan_status IS DISTINCT FROM 'installt' AND plan_status IS DISTINCT FROM 'borttaget'
+           ORDER BY datum LIMIT 1""",
+        (organ,),
+    ).fetchone()[0]
+
+
+def test_planerat_sammantrade_far_organets_standardlangd(database_url, api):
+    """Fast standardlängd när sluttid saknas: kommunstyrelsen 8 timmar och övriga 4 timmar, oavsett hur länge
+    sammanträdena i protokollen har pågått (#304). Sluttiden går inte förbi 23.59."""
+    with psycopg.connect(database_url, autocommit=True) as conn:
+        ks, skol, sam = _planerat(conn, "KS"), _planerat(conn, "SKOL"), _planerat(conn, "SAM")
+        for id_, tid in ((ks, "08:30"), (skol, "13:00"), (sam, "20:00")):
+            conn.execute("UPDATE sammantrade SET plan_starttid = %s, starttid = NULL WHERE id = %s", (tid, id_))
+        # Fullmäktiges protokoll har andra längder än standardlängden.
+        langder = conn.execute(
+            "SELECT starttid, sluttid FROM sammantrade WHERE organ = 'KF' AND dokument_id IS NOT NULL"
+            " AND starttid IS NOT NULL AND sluttid IS NOT NULL").fetchall()
+    assert langder and any(
+        (int(s[:2]) * 60 + int(s[3:])) - (int(t[:2]) * 60 + int(t[3:])) != 240 for t, s in langder)
+
+    assert api.post("/api/auth/test/lasare").status_code == 200
+    per_id = {h["id"]: h for h in api.get("/api/kalender").json()["handelser"]}
+    assert (per_id[ks]["starttid"], per_id[ks]["sluttid"], per_id[ks]["sluttid_ungefarlig"]) == ("08:30", "16:30", True)
+    assert (per_id[skol]["starttid"], per_id[skol]["sluttid"]) == ("13:00", "17:00")
+    assert (per_id[sam]["starttid"], per_id[sam]["sluttid"]) == ("20:00", "23:59")
+
+    ics = Calendar.from_ical(api.get(f"/kalender/sammantraden/{ks}.ics").content)
+    [e] = ics.walk("VEVENT")
+    assert e.decoded("DTEND").strftime("%H:%M") == "16:30"
+    assert "Sluttiden är ungefärlig, enligt hur länge organets sammanträden normalt pågår." in str(e["DESCRIPTION"])
+
+
+def test_hallet_sammantrade_behaller_protokollets_sluttid(api):
+    assert api.post("/api/auth/test/lasare").status_code == 200
+    k = api.get("/api/kalender", params={"organ": "KF"}).json()
+    [okt] = [h for h in k["handelser"] if h["datum"] == "2026-10-26" and h["starttid"] == "11:10"]
+    assert okt["protokoll"] and not okt["sluttid_ungefarlig"]
+    # Sluttiden är protokollets, inte starttiden plus standardlängden.
+    assert okt["sluttid"] == "11:40"
 
 
 def test_installt_sammantrade_ar_kvar_som_cancelled(api):

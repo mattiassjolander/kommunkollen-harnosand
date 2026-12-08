@@ -5,8 +5,9 @@ med protokoll (även ett extra sammanträde som inte fanns i planen). Ett samman
 som bara anges som inställd) ingår inte.
 
 - Starttiden kommer från planen, eller från protokollet när sammanträdet är hållet.
-- Sluttiden är protokollets, eller starttiden plus medianlängden för organets sammanträden enligt
-  protokollen (3 timmar för fullmäktige och 4 för övriga utan historik). Då är den ungefärlig.
+- Sluttiden är protokollets, eller starttiden plus organets standardlängd: 8 timmar för kommunstyrelsen och
+  4 timmar för övriga organ, enligt hur länge sammanträdena normalt pågår (#304). Då är den ungefärlig och
+  går inte förbi 23.59. Utan starttid blir sammanträdet en heldag.
 - Platsen är protokollets, eller platsen i organets senaste protokoll, markerad som antagen.
 - Saknar webbsidan plan för året kommer planen från organets beslut i ett protokoll (#99), med länk till paragrafen.
 - Varje sammanträde har ett stabilt UID. SEQUENCE ökar när planen ändras och när protokollet kommer.
@@ -17,7 +18,6 @@ som bara anges som inställd) ingår inte.
 from __future__ import annotations
 
 import os
-import statistics
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -36,7 +36,8 @@ SLUG = {
     "SKOL": "skolnamnden",
 }
 ALLA = "alla"
-STANDARDLANGD_MINUTER = {"KF": 180}  # övriga: 240
+# Hur länge organets sammanträden normalt pågår, i minuter (#304).
+STANDARDLANGD_MINUTER = {"KF": 240, "KS": 480, "SAM": 240, "SKOL": 240, "SOC": 240}
 HISTORIK_DAGAR = 365
 UID_DOMAN = "kommunkollen-harnosand"
 
@@ -59,18 +60,6 @@ def _minuter(tid: str | None) -> int | None:
     if not tid or len(tid) != 5 or tid[2] != ":":
         return None
     return int(tid[:2]) * 60 + int(tid[3:])
-
-
-def langder(conn: psycopg.Connection) -> dict[str, int]:
-    """Medianlängden i minuter för varje organs sammanträden enligt protokollen."""
-    per_organ: dict[str, list[int]] = {}
-    for r in conn.execute(
-        "SELECT organ, starttid, sluttid FROM sammantrade WHERE dokument_id IS NOT NULL AND sluttid IS NOT NULL"
-    ):
-        start, slut = _minuter(r["starttid"]), _minuter(r["sluttid"])
-        if start is not None and slut is not None and slut > start:
-            per_organ.setdefault(r["organ"], []).append(slut - start)
-    return {o: round(statistics.median(v)) for o, v in per_organ.items()}
 
 
 def _senaste_platser(conn: psycopg.Connection) -> dict[str, str]:
@@ -102,7 +91,6 @@ def handelser(conn: psycopg.Connection, organ: str | None = None, sammantrade_id
         """,
         {"organ": [organ] if organ else list(ORGAN), "id": sammantrade_id, "fran": fran},
     ).fetchall()
-    langd = langder(conn)
     platser = _senaste_platser(conn)
     ut = []
     for r in rader:
@@ -110,7 +98,7 @@ def handelser(conn: psycopg.Connection, organ: str | None = None, sammantrade_id
         starttid = (r["starttid"] if hallet and r["starttid"] else None) or r["plan_starttid"] or r["starttid"]
         sluttid, ungefarlig = (r["sluttid"], False) if hallet and r["sluttid"] else (None, True)
         if sluttid is None and (start := _minuter(starttid)) is not None:
-            slut = min(start + langd.get(r["organ"], STANDARDLANGD_MINUTER.get(r["organ"], 240)), 23 * 60 + 59)
+            slut = min(start + STANDARDLANGD_MINUTER[r["organ"]], 23 * 60 + 59)
             sluttid = f"{slut // 60:02d}:{slut % 60:02d}"
         # Platsen: protokollets, annars kallelsens (se _koppla_kallelser), annars organets senaste protokoll.
         plats, kalla = (r["plats"], "protokoll") if hallet and r["plats"] else (platser.get(r["organ"]), "antagen")
@@ -271,7 +259,7 @@ def _vevent(h: dict, bas: str) -> list[str]:
     elif h["status"] == "borttaget":
         beskrivning.append("Sammanträdet har tagits bort ur sammanträdesplanen på harnosand.se.")
     if h["sluttid_ungefarlig"]:
-        beskrivning.append("Sluttiden är ungefärlig, beräknad utifrån hur länge organets sammanträden brukar pågå.")
+        beskrivning.append("Sluttiden är ungefärlig, enligt hur länge organets sammanträden normalt pågår.")
     if h["plats_antagen"]:
         beskrivning.append("Platsen är antagen utifrån organets senaste protokoll.")
     if h["kallelse"]:

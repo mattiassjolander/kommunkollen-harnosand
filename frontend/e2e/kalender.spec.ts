@@ -75,7 +75,7 @@ test('kalendern har prenumeration, lista och ics per sammanträde (#68, #269)', 
   const kommande = page.getByTestId('kommande').getByTestId('kalenderhandelse')
   await expect(kommande).toHaveCount(2) // 23 november och 14 december
   const dec = page.locator('[data-testid="kalenderhandelse"][data-datum="2026-12-14"]')
-  await expect(dec).toContainText('kl. 13.15–ca')
+  await expect(dec).toContainText('kl. 13.15–ca 17.15')
   await expect(dec).toContainText('(enligt senaste protokollet)')
   // Fullmäktige webbsänds: före sammanträdet länkar kalendern till sidan för webb-tv (#68, del 3).
   await expect(dec.getByTestId('webbsandning')).toHaveText('Webb-tv')
@@ -311,7 +311,7 @@ test('detaljpanelen öppnas från ett sammanträde, går att länka till och han
   await expect(panel).toBeVisible()
   await expect(panel).toBeFocused()
   await expect(panel).toContainText('måndag 14 december 2026')
-  await expect(panel).toContainText('kl. 13.15–ca')
+  await expect(panel).toContainText('kl. 13.15–ca 17.15')
   await expect(panel.getByTestId('webbsandning')).toHaveText('Webb-tv')
   await expect(panel.getByTestId('ladda-ner-ics')).toHaveText('Lägg till i kalendern (.ics)')
   // Popover bredvid sammanträdet, inte ett blad nerifrån.
