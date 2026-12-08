@@ -65,14 +65,16 @@ for (const lage of ['light', 'dark'] as const) {
   test.describe(lage === 'light' ? 'ljust läge' : 'mörkt läge', () => {
     test.use({ colorScheme: lage })
 
-    test('översikten: nyheterna ligger direkt under ingressen, före katalogen och Nyckeltal', async ({ page }) => {
+    // Rutan Kommande sammanträden (#307) ligger mellan ingressen och nyheterna.
+    test('översikten: nyheterna ligger under Kommande sammanträden, före katalogen och Nyckeltal', async ({ page }) => {
       await page.goto('/')
       const nyheter = page.getByRole('heading', { name: 'Nyheter från kommunen', level: 2 })
       const nyckeltal = page.getByRole('heading', { name: 'Nyckeltal', level: 2 })
       await expect(nyheter).toBeVisible()
       await expect(nyckeltal).toBeVisible()
       const rubriker = await page.locator('main h1, main h2').allTextContents()
-      expect(rubriker.slice(0, 4)).toEqual(['Översikt', 'Nyheter från kommunen', 'Hitta i Kommunkollen', 'Nyckeltal'])
+      expect(rubriker.slice(0, 5))
+        .toEqual(['Översikt', 'Kommande sammanträden', 'Nyheter från kommunen', 'Hitta i Kommunkollen', 'Nyckeltal'])
       // Full bredd: rutan är lika bred som nyckeltalens sektion.
       const rutan = (await page.getByTestId('oversikt-nyheter').boundingBox())!
       const sektion = (await page.locator('section', { has: nyckeltal }).boundingBox())!
