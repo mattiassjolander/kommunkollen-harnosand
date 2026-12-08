@@ -131,7 +131,7 @@ def test_inget_nytt_ger_en_tom_lista(api, database_url):
     protokoll(database_url, "KF", "2026-11-24", dagar_sedan=2)
     # Första inloggningen: det finns inget "senast".
     logga_in(api, "lasare", database_url)
-    assert api.get("/api/nytt").json() == {"sedan": None, "grupper": [], "organ": None}
+    assert api.get("/api/nytt").json() == {"sedan": None, "grupper": [], "dolda": [], "organ": None}
     # Andra inloggningen, utan något nytt sedan den första.
     logga_in(api, "lasare", database_url)
     svar = api.get("/api/nytt").json()

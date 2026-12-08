@@ -6,21 +6,27 @@
 // Följ nämnder och bevaka ärenden (#307): läsaren väljer organ, och Översikten, Nytt sedan senast, kalendern och
 // notisikonen visar då bara dem. Bevakade ärenden listas med en länk och Sluta bevaka. Partier och politiker kan inte
 // bevakas. Valen hör till kontot och raderas med det.
-import { inject, nextTick, onMounted, ref, watch, type Ref } from 'vue'
+//
+// Notiser (#308): läsaren väljer vilka grupper i Nytt sedan senast som räknas som nytt. Allt är påslaget som
+// standard. Avstängda grupper räknas inte i notisikonen och syns inte i panelen, men står under en hopfälld rad i
+// vyn /nytt. Notiserna finns bara i appen, utan e-post och push-notiser.
+import { computed, inject, nextTick, onMounted, ref, watch, type Ref } from 'vue'
 import {
   EjInloggad,
   hamtaLasarval,
   hamtaMittKonto,
   slutaBevaka,
   sparaFoljdaOrgan,
+  sparaNotisinstallningar,
   taBortMittKonto,
   type Bevakning,
   type Jag,
   type MittKonto,
+  type Notisval,
 } from '../api'
 import { datum } from '../format'
 import { foljda, hamtaOrganlista, organlista, visaAllt } from '../lasarval'
-import { uppdateraNytt } from '../nytt'
+import { NOTISVAL, uppdateraNytt } from '../nytt'
 
 const ROLLER: Record<string, string> = { lasare: 'läsare', redaktor: 'redaktör', utgivare: 'utgivare' }
 
@@ -46,6 +52,15 @@ const bevakningar = ref<Bevakning[]>([])
 const bevakningsbesked = ref('')
 const bevakningsrubrik = ref<HTMLElement | null>(null)
 
+// Notiser (#308). Kryssrutorna visar de påslagna valen, och API:t sparar de avstängda.
+const pa = ref<Notisval[]>([])
+const spararNotiser = ref(false)
+const notiserSparade = ref('')
+const notisfel = ref('')
+const notisval = computed(() =>
+  NOTISVAL.filter((n) => !n.redaktion || konto.value?.roller.some((r) => r === 'redaktor' || r === 'utgivare')),
+)
+
 async function hamta() {
   laddar.value = true
   fel.value = ''
@@ -54,6 +69,7 @@ async function hamta() {
     konto.value = k
     valda.value = val.organ
     bevakningar.value = val.bevakningar
+    pa.value = NOTISVAL.map((n) => n.val).filter((v) => !val.avstangda.includes(v))
   } catch (e) {
     if (e instanceof EjInloggad) return utloggad()
     fel.value = 'Kontot kunde inte hämtas.'
@@ -78,6 +94,27 @@ async function sparaOrgan() {
     valfel.value = 'Valet kunde inte sparas. Försök igen.'
   } finally {
     sparar.value = false
+  }
+}
+
+async function sparaNotiser() {
+  spararNotiser.value = true
+  notiserSparade.value = ''
+  notisfel.value = ''
+  try {
+    // Val som inte visas, som redaktionens grupper för en läsare, sparas som påslagna.
+    const avstangda = notisval.value.map((n) => n.val).filter((v) => !pa.value.includes(v))
+    const svar = await sparaNotisinstallningar(avstangda)
+    pa.value = NOTISVAL.map((n) => n.val).filter((v) => !svar.avstangda.includes(v))
+    notiserSparade.value = svar.avstangda.length
+      ? 'Sparat. Det du har stängt av räknas inte i notisikonen.'
+      : 'Sparat. Allt räknas som nytt.'
+    void uppdateraNytt()
+  } catch (e) {
+    if (e instanceof EjInloggad) return utloggad()
+    notisfel.value = 'Inställningarna kunde inte sparas. Försök igen.'
+  } finally {
+    spararNotiser.value = false
   }
 }
 
@@ -170,8 +207,8 @@ watch(jag, (j) => {
           </dl>
           <p>
             Vi sparar också en läsmarkering när du rensar <RouterLink to="/nytt">Nytt sedan senast</RouterLink>, när
-            du senast använde plattformen, och nämnderna du följer och ärendena du bevakar. Inget annat sparas om
-            kontot. Redaktionen ser inte dina val. Läs mer i
+            du senast använde plattformen, nämnderna du följer, ärendena du bevakar och dina notisinställningar. Inget
+            annat sparas om kontot. Redaktionen ser inte dina val. Läs mer i
             <RouterLink to="/integritet#ip-lasarkonton">integritetspolicyn</RouterLink>.
           </p>
         </section>
@@ -234,12 +271,34 @@ watch(jag, (j) => {
           <p v-if="valfel" class="fel" role="alert">{{ valfel }}</p>
         </section>
 
+        <section id="notiser" class="kort" aria-labelledby="konto-notiser" data-testid="notisinstallningar">
+          <h2 id="konto-notiser">Notiser</h2>
+          <p>
+            Välj vad som räknas som nytt i notisikonen och i Nytt sedan senast. Det du stänger av räknas inte i
+            notisikonen och visas inte i panelen. I <RouterLink to="/nytt">Nytt sedan senast</RouterLink> står det
+            under raden Dolt enligt dina inställningar. Notiserna finns bara här på webbplatsen. Vi skickar ingen
+            e-post och inga push-notiser.
+          </p>
+          <form @submit.prevent="sparaNotiser">
+            <fieldset class="organval notisval">
+              <legend>Räknas som nytt</legend>
+              <label v-for="n in notisval" :key="n.val" class="val" :data-val="n.val">
+                <input v-model="pa" type="checkbox" :value="n.val" data-testid="notisval" />
+                {{ n.namn }}
+              </label>
+            </fieldset>
+            <button type="submit" class="knapp" :disabled="spararNotiser" data-testid="spara-notiser">Spara</button>
+            <p v-if="notiserSparade" class="klart" role="status" data-testid="notiser-sparade">{{ notiserSparade }}</p>
+            <p v-if="notisfel" class="fel" role="alert">{{ notisfel }}</p>
+          </form>
+        </section>
+
         <section v-if="konto.lasarkonto" class="kort" aria-labelledby="konto-ta-bort">
           <h2 id="konto-ta-bort">Ta bort mitt konto</h2>
           <ul>
             <li>
-              Kontot och allt som hör till det raderas direkt, också läsmarkeringen, nämnderna du följer och ärendena du
-              bevakar. Det går inte att ångra.
+              Kontot och allt som hör till det raderas direkt, också läsmarkeringen, nämnderna du följer, ärendena du
+              bevakar och dina notisinställningar. Det går inte att ångra.
             </li>
             <li>
               Inloggningsloggen behåller sina rader om dina inloggningar, med namnet från Google och en pseudonym kod
@@ -337,6 +396,10 @@ watch(jag, (j) => {
   display: flex;
   flex-wrap: wrap;
   gap: 8px 20px;
+}
+.notisval {
+  flex-direction: column;
+  gap: 0;
 }
 .organval legend {
   padding: 0;

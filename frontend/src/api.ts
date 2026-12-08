@@ -185,6 +185,8 @@ export interface Nyttgrupp {
 export interface Nytt {
   sedan: string | null
   grupper: Nyttgrupp[]
+  /** Grupperna som kontot har stängt av (#308). De räknas inte i notisikonen och visas bara i vyn /nytt. */
+  dolda: Nyttgrupp[]
   /** Organen som visas (#307): de som kontot följer, eller null för alla. */
   organ: string[] | null
 }
@@ -347,16 +349,29 @@ export async function taBortMittKonto(): Promise<void> {
   if (!svar.ok) throw new Error((await svar.json().catch(() => null))?.detail ?? `API-fel ${svar.status}`)
 }
 
-// Läsarens val (#307): följda organ och bevakade ärenden. Valen skickas i anropens innehåll, inte i adressen.
+// Läsarens val (#307, #308): följda organ, bevakade ärenden och notisinställningar. Valen skickas i anropens
+// innehåll, inte i adressen.
 export interface Bevakning {
   /** Null när diarienumret inte längre finns i något ärende. */
   arende: { id: number; rubrik: string | null; senast: string | null } | null
   diarienummer: string[]
   nycklar: { serie: string; diarienummer: string }[]
 }
+/** Ett val i notisinställningarna (#308). Protokoll gäller både protokollen och besluten i Nytt. */
+export type Notisval =
+  | 'protokoll'
+  | 'voteringar'
+  | 'kallelser'
+  | 'bevakade'
+  | 'nyheter'
+  | 'publicerat'
+  | 'forslag'
+  | 'lagvarningar'
 export interface Lasarval {
   organ: string[]
   bevakningar: Bevakning[]
+  /** De avstängda notisvalen. Tom = allt är påslaget. */
+  avstangda: Notisval[]
 }
 
 async function skickaVal<T>(url: string, metod: string, data: unknown): Promise<T> {
@@ -373,6 +388,8 @@ async function skickaVal<T>(url: string, metod: string, data: unknown): Promise<
 export const hamtaLasarval = () => hamta<Lasarval>('/api/konto/val')
 export const sparaFoljdaOrgan = (organ: string[]) =>
   skickaVal<{ organ: string[] }>('/api/konto/organ', 'PUT', { organ })
+export const sparaNotisinstallningar = (avstangda: Notisval[]) =>
+  skickaVal<{ avstangda: Notisval[] }>('/api/konto/notiser', 'PUT', { avstangda })
 export const bevakaArende = (arende_id: number) => skickaVal<unknown>('/api/konto/bevakningar', 'POST', { arende_id })
 export const slutaBevakaArende = (arende_id: number) =>
   skickaVal<unknown>('/api/konto/bevakningar/borttagning', 'POST', { arende_id })

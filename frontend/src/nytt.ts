@@ -1,7 +1,7 @@
 // Nytt sedan senast (#239, #258): det som är nytt sedan förra inloggningen eller "Rensa alla". Notisikonen i
 // sidhuvudet och vyn /nytt delar tillståndet här, så att siffran vid ikonen försvinner när vyn rensar.
 import { computed, ref } from 'vue'
-import { hamtaNytt, rensaNytt, type Nytt, type Nyttpost, type Nyttyp } from './api'
+import { hamtaNytt, rensaNytt, type Notisval, type Nytt, type Nyttpost, type Nyttyp } from './api'
 import { datum } from './format'
 import { noteraUrval, visaAllt } from './lasarval'
 
@@ -17,13 +17,25 @@ export const RUBRIK: Record<Nyttyp, string> = {
   lagvarningar: 'Nya lagvarningar',
 }
 
+/** Notisinställningarna (#308) i ordningen på sidan Mitt konto. `redaktion` = bara för redaktör och utgivare. */
+export const NOTISVAL: { val: Notisval; namn: string; redaktion?: boolean }[] = [
+  { val: 'protokoll', namn: 'Protokoll och beslut i nämnderna du följer' },
+  { val: 'voteringar', namn: 'Voteringar' },
+  { val: 'kallelser', namn: 'Kallelser' },
+  { val: 'bevakade', namn: 'Bevakade ärenden' },
+  { val: 'nyheter', namn: 'Nyheter från kommunen' },
+  { val: 'publicerat', namn: 'Redaktionens publicerade uppgifter' },
+  { val: 'forslag', namn: 'Förslag som väntar i redaktionen', redaktion: true },
+  { val: 'lagvarningar', namn: 'Lagvarningar', redaktion: true },
+]
+
 /** Poster per grupp i notispanelen. */
 export const I_PANELEN = 3
 
 /** Det som notispanelen visar, med de senaste posterna per grupp. Null tills det har hämtats. */
 export const panelensNytt = ref<Nytt | null>(null)
 
-/** Antalet nya saker i alla grupper, för siffran vid ikonen. */
+/** Antalet nya saker i alla grupper, för siffran vid ikonen. Avstängda grupper (#308) står i `dolda` och räknas inte. */
 export const antalNytt = computed(() => (panelensNytt.value?.grupper ?? []).reduce((s, g) => s + g.antal, 0))
 
 /** Hämtar det nya för notispanelen. Går det inte visas ikonen utan siffra, och sidan fungerar som vanligt. */

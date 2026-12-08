@@ -7,7 +7,7 @@ Körs som en egen tjänst, oberoende av API:t och frontend:
 Varje minut kontrolleras om en planerad tidpunkt har passerat utan att en schemalagd körning
 gjorts för den. Var tjänsten nere vid en tidpunkt körs insamlingen när den startar igen, en gång.
 Samtidigt gallras inloggningsloggen (#227) på poster äldre än 3 månader, och läsarkonton (#306) som inte har
-loggat in på 12 månader, med läsarens val (#307). Gallringen görs också när schemat är avstängt.
+loggat in på 12 månader, med läsarens val (#307, #308). Gallringen görs också när schemat är avstängt.
 """
 
 from __future__ import annotations

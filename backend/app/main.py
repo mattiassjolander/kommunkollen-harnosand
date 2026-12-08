@@ -192,11 +192,13 @@ def create_app(
                           anv: Anvandare = Depends(inloggad)) -> dict:
         """`poster` begränsar posterna per grupp, till exempel 3 i notispanelen. Utan den kommer alla.
 
-        Följer kontot några organ visas bara de, utom med `alla` (Visa allt, #307). Bevakade ärenden visas alltid."""
+        Följer kontot några organ visas bara de, utom med `alla` (Visa allt, #307). Bevakade ärenden visas alltid.
+        Grupper som kontot har stängt av (#308) kommer i `dolda`, och notisikonen räknar dem inte."""
         kod = inloggningslogg.kod(hemlighet, anv.epost)
         with db.connect(database_url) as conn:
             bevakade = lasarval.bevakade_arenden(conn, lasarval.nycklar(conn, kod))
-            return nytt.las(conn, kod, anv.roller, poster, lasarval.urval(conn, kod, alla), bevakade)
+            return nytt.las(conn, kod, anv.roller, poster, lasarval.urval(conn, kod, alla), bevakade,
+                            lasarval.dolda_grupper(conn, kod))
 
     @app.post("/api/nytt/rensning")
     def rensa_nytt(anv: Anvandare = Depends(inloggad)) -> dict:
@@ -237,7 +239,7 @@ def create_app(
         request.session.clear()
         return {"ok": True}
 
-    # Läsarens val (#307): följda organ och bevakade ärenden, under kontots pseudonyma kod. Valen står i anropens
+    # Läsarens val (#307, #308): följda organ, bevakade ärenden och notisinställningar, under kontots pseudonyma kod. Valen står i anropens
     # innehåll och aldrig i adressen, så att de inte hamnar i någon åtkomstlogg. Ingenting om dem loggas.
     def valfel(e: Exception) -> HTTPException:
         return HTTPException(404 if isinstance(e, lasarval.Saknas) else 422, str(e))
@@ -252,7 +254,8 @@ def create_app(
     def las_val(anv: Anvandare = Depends(inloggad)) -> dict:
         kod = inloggningslogg.kod(hemlighet, anv.epost)
         with db.connect(database_url) as conn:
-            return {"organ": lasarval.foljda(conn, kod), "bevakningar": lasarval.bevakningar(conn, kod)}
+            return {"organ": lasarval.foljda(conn, kod), "bevakningar": lasarval.bevakningar(conn, kod),
+                    "avstangda": lasarval.avstangda(conn, kod)}
 
     @app.put("/api/konto/organ")
     def spara_organ(data: dict, anv: Anvandare = Depends(inloggad)) -> dict:
@@ -260,6 +263,16 @@ def create_app(
             with db.connect(database_url) as conn:
                 return {"organ": lasarval.spara_foljda(conn, inloggningslogg.kod(hemlighet, anv.epost),
                                                        data.get("organ"))}
+        except lasarval.Ogiltigt as e:
+            raise valfel(e) from None
+
+    @app.put("/api/konto/notiser")
+    def spara_notiser(data: dict, anv: Anvandare = Depends(inloggad)) -> dict:
+        """Notisinställningarna (#308): {avstangda: [...]}, valen i lasarval.NOTISVAL som inte ska räknas som nytt."""
+        try:
+            with db.connect(database_url) as conn:
+                return {"avstangda": lasarval.spara_avstangda(conn, inloggningslogg.kod(hemlighet, anv.epost),
+                                                              data.get("avstangda"))}
         except lasarval.Ogiltigt as e:
             raise valfel(e) from None
 

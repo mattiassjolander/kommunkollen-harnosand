@@ -468,7 +468,11 @@ _Avoid_: Prenumeration, filter (om valet på kontot)
 **Bevakning**:
 Ett ärende som ett inloggat konto bevakar. Ärendet pekas ut med sina diarienummer, i ärendespårningens diarieserie, eftersom ärendets id kan ändras. Nya behandlingar och kallelsepunkter i ärendet visas i gruppen *Bevakade ärenden* i Nytt sedan senast, oavsett följda organ. Partier och politiker kan inte bevakas (#307).
 
-Följda organ och bevakningar sparas med kontots pseudonyma kod, raderas med kontot och syns inte för redaktionen.
+**Notisinställningar**:
+De grupper i Nytt sedan senast som ett inloggat konto räknar som nytt, valda på sidan **Mitt konto**. Allt är påslaget som standard. En avstängd grupp räknas inte i notisikonens antal och syns inte i panelen, men står under raden *Dolt enligt dina inställningar* på sidan Nytt sedan senast. Notiserna finns bara i appen, utan e-post och push-notiser (#308).
+_Avoid_: Prenumeration, aviseringar
+
+Följda organ, bevakningar och notisinställningar sparas med kontots pseudonyma kod, raderas med kontot och syns inte för redaktionen.
 
 **Automatiskt tolkad uppgift**:
 En uppgift som plattformen har läst ut ur ett protokoll utan att någon redaktör har granskat den. Den visas för läsare med en markering om att den inte är granskad. När redaktionen har granskat hela protokollet är det ett **granskat protokoll**, och uppgifterna visas då med datumet för granskningen.
