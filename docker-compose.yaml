@@ -42,6 +42,8 @@ services:
       AUTH_ANVANDARE: ${AUTH_ANVANDARE:-}
       PUBLIK_URL: ${PUBLIK_URL:-}
       ANONYM_LASNING: ${ANONYM_LASNING:-true}
+      # true = varje Google-konto som klarar inloggningen får ett läsarkonto (#306). Se docs/drift.md.
+      LASARKONTON: ${LASARKONTON:-false}
       # true = testinloggning utan lösenord. Aldrig true på en publik server.
       TESTENV: ${TESTENV:-false}
       # Schemalagd insamling (svensk tid). INSAMLING_DAGAR är "alla" (varje dag) eller t.ex. 1,15. Tomt stänger av schemat.

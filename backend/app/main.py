@@ -141,7 +141,7 @@ def create_app(
     def las_konton() -> dict:
         """Kontona med e-postadress, senaste inloggning och senast aktiv, historiken och partilistan."""
         with db.connect(database_url) as conn:
-            return konton.lista(conn, hemlighet)
+            return konton.lista(conn, hemlighet, app.state.inloggning.lasarkonton)
 
     @app.post("/api/redaktion/konton")
     def lagg_till_konto(data: dict, anv: Anvandare = Depends(utgivare)) -> dict:
@@ -155,7 +155,7 @@ def create_app(
     def andra_konto(id: int, data: dict, anv: Anvandare = Depends(utgivare)) -> dict:
         try:
             with db.connect(database_url) as conn:
-                return konton.andra(conn, id, data, anv.epost, anv.namn)
+                return konton.andra(conn, id, data, anv.epost, anv.namn, app.state.inloggning.lasarkonton)
         except (konton.Ogiltigt, konton.Nekad, konton.Saknas) as e:
             raise kontofel(e) from None
 
@@ -163,7 +163,7 @@ def create_app(
     def ta_bort_konto(id: int, anv: Anvandare = Depends(utgivare)) -> dict:
         try:
             with db.connect(database_url) as conn:
-                konton.ta_bort(conn, id, anv.epost, anv.namn, hemlighet)
+                konton.ta_bort(conn, id, anv.epost, anv.namn, hemlighet, app.state.inloggning.lasarkonton)
         except (konton.Ogiltigt, konton.Nekad, konton.Saknas) as e:
             raise kontofel(e) from None
         return {"ok": True}
@@ -200,6 +200,38 @@ def create_app(
             rensad = nytt.rensa(conn, inloggningslogg.kod(hemlighet, anv.epost))
             conn.commit()
         return {"rensad": rensad}
+
+    # Mitt konto (#306): det som sparas om kontot, och läsaren kan ta bort sitt läsarkonto. Testanvändarna (bara med
+    # TESTENV) finns inte i tabellen. För dem raderas det som sparas under den pseudonyma koden.
+    def testanvandare(anv: Anvandare) -> bool:
+        return app.state.inloggning.testenv and anv.epost.endswith(auth.TESTDOMAN)
+
+    @app.get("/api/konto")
+    def las_mitt_konto(anv: Anvandare = Depends(inloggad)) -> dict:
+        with db.connect(database_url) as conn:
+            rad = konton.mitt_konto(conn, anv.epost)
+        if rad is None:
+            if not testanvandare(anv):
+                raise HTTPException(404, "Kontot finns inte")
+            rad = {"epost": anv.epost, "namn": anv.namn, "roller": sorted(anv.roller), "skapad": None,
+                   "senast_inloggad": None, "lasarkonto": konton.ar_lasarkonto(anv.roller)}
+        return rad
+
+    @app.delete("/api/konto")
+    def ta_bort_mitt_konto(request: Request, anv: Anvandare = Depends(inloggad)) -> dict:
+        try:
+            with db.connect(database_url) as conn:
+                if testanvandare(anv):
+                    if not konton.ar_lasarkonto(anv.roller):
+                        raise konton.Nekad("Redaktionens konton tas bort av utgivaren på sidan Redaktionen")
+                    konton.radera_kod(conn, inloggningslogg.kod(hemlighet, anv.epost))
+                    conn.commit()
+                else:
+                    konton.ta_bort_mitt_konto(conn, anv.epost, hemlighet)
+        except (konton.Nekad, konton.Saknas) as e:
+            raise kontofel(e) from None
+        request.session.clear()
+        return {"ok": True}
 
     # Användarmanualen för redaktionen (#241). Läsare får 403, också för skärmbilderna.
     @app.get("/api/redaktion/hjalp", dependencies=[Depends(krav_roll("redaktor", "utgivare"))])

@@ -162,6 +162,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tangent))
             <template v-if="jag">
               <span class="anvnamn">{{ jag.namn }}</span>
               <span class="roller">{{ jag.roller.join(', ') }}</span>
+              <RouterLink to="/konto" class="lank" data-testid="mitt-konto-lank">Mitt konto</RouterLink>
               <button type="button" class="lank" @click="loggaUtOchStanna">Logga ut</button>
             </template>
             <button v-else type="button" class="lank" @click="visaInloggning = true">Logga in</button>
@@ -329,6 +330,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tangent))
 .lank {
   align-self: flex-start;
   margin-top: 8px;
+  /* Klickytan är minst 24 px hög (WCAG 2.5.8). */
+  min-height: 24px;
+  display: inline-flex;
+  align-items: center;
   padding: 0;
   border: 0;
   background: none;

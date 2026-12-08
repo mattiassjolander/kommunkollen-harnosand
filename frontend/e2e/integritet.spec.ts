@@ -44,6 +44,13 @@ test('Integritetspolicyn har avsnitten i ordning och visar platshållarna tydlig
   await expect(page.getByTestId('senast-aktiv')).toContainText('högst en gång per 5 minuter')
   await expect(page.getByTestId('senast-aktiv')).toContainText('3 månader')
   await expect(page.getByTestId('konton')).toContainText('med namn och utan e-postadress')
+  // Läsarkontona (#306): vad som sparas, att läsaren tar bort kontot själv, lagringstiden och den rättsliga grunden.
+  const lasarkonton = page.getByTestId('lasarkonton')
+  await expect(lasarkonton).toContainText('när kontot skapades och när du senast loggade in')
+  await expect(lasarkonton).toContainText('Redaktionen ser inte läsarnas e-postadresser eller val')
+  await expect(lasarkonton.getByRole('link', { name: 'Mitt konto' })).toHaveAttribute('href', '/konto')
+  await expect(page.getByTestId('lasarkonto-lagringstid')).toContainText('12 månader efter din senaste inloggning')
+  await expect(page.getByTestId('lasarkonton-grund')).toContainText('avtal')
   await expect(page.getByTestId('imy').getByRole('link', { name: 'IMY' })).toHaveAttribute('href', 'https://www.imy.se/')
   await expect(page.getByTestId('ingen-sparning')).toContainText('ingen besöksstatistik')
   await expect(page.getByTestId('senast-andrad')).toHaveText(/^\d{1,2} [a-zä]+ \d{4}$/)

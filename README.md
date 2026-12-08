@@ -87,6 +87,7 @@ Hur SKR:s skatteunderlagsprognos hämtas och räknas om för Härnösand står i
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google-inloggning. Utan klient-id är den avstängd. |
 | `AUTH_ANVANDARE` | Kontona att börja med: `epost=roll+roll; epost=roll`. Roller: `lasare`, `redaktor`, `utgivare`. Läses in en gång, när tabellen med konton är tom. Sedan hanterar utgivaren kontona på sidan Redaktionen (#270). |
 | `PUBLIK_URL` | Adressen användarna når appen på, om den skiljer sig från förfrågans (styr Googles redirect-adress). |
+| `LASARKONTON` | Standard `false`: bara kontona i tabellen släpps in. `true` ger varje Google-konto som klarar inloggningen och saknar konto ett läsarkonto med rollen `lasare` (#306). Vilka som klarar inloggningen styrs då av testanvändarna i Google Cloud Console, se [docs/drift.md](docs/drift.md#sluten-testlansering). |
 | `ANONYM_LASNING` | Standard `true`: läsning är öppen utan inloggning. `false` stänger allt läsande bakom inloggning, även `/api/kalender` och `/api/status`. Bara inloggningen, `/api/halsa` och kalenderflödena (`/kalender/*.ics`, #291) är öppna. nginx skickar då `X-Robots-Tag: noindex, nofollow` och `robots.txt` med `Disallow: /`. Skrivning kräver alltid inloggning. |
 | `TESTENV` | `true` ger testinloggning utan lösenord. På som standard i `npm run dev`, aldrig på en publik server. |
 | `BACKUP_MAL` | Plats utanför servern för den dagliga säkerhetskopian: monterad katalog eller `värd:katalog` över SSH. Se [docs/drift.md](docs/drift.md). |

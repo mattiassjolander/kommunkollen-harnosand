@@ -14,6 +14,8 @@ const testroller = computed(() =>
   ].filter((r) => !(props.metod.anonym_lasning && r.roll === 'lasare')),
 )
 const felkod = new URLSearchParams(window.location.search).get('fel')
+// Läsaren har tagit bort sitt konto på sidan Mitt konto (#306).
+const kontoBorttaget = new URLSearchParams(window.location.search).get('konto') === 'borttaget'
 
 const felmeddelande = computed(() => {
   if (felkod === 'ej-behorig')
@@ -44,6 +46,9 @@ async function loggaInSom(roll: string) {
       </p>
 
       <p v-if="felmeddelande" class="fel" role="alert" data-testid="inloggningsfel">{{ felmeddelande }}</p>
+      <p v-if="kontoBorttaget" class="text" role="status" data-testid="konto-borttaget">
+        Ditt konto är borttaget, och allt som hörde till det.
+      </p>
 
       <a v-if="metod.google" class="knapp primar" href="/api/auth/google/start">Logga in med Google</a>
       <p v-else-if="!metod.test" class="text">Ingen inloggningsmetod är konfigurerad.</p>

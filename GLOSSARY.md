@@ -438,6 +438,10 @@ Den person som enligt yttrandefrihetsgrundlagen bär det juridiska ansvaret för
 En person som får logga in, med e-postadress, namn och roller (läsare, redaktör, utgivare). För redaktörer och utgivare också **jävsdeklarationen**: partimedlemskap, politiska uppdrag och anställning eller uppdrag i kommunen. Utgivaren lägger till, ändrar och tar bort konton på sidan Redaktionen. En ändring gäller direkt, utan granskning, eftersom granskningsflödet gäller uppgifter och inte behörigheter. Ingen ändrar sina egna roller eller tar bort sig själv, och den sista utgivaren kan inte tas bort. Varje ändring sparas i en historik med namn och utan e-postadress (#270).
 _Avoid_: Användare, tillåtelselista (om tabellen)
 
+**Läsarkonto**:
+Ett **konto** utan rollen redaktör eller utgivare. Med `LASARKONTON=true` får varje Google-konto som klarar inloggningen ett läsarkonto vid första inloggningen. Det sparar bara e-postadress, namn, när kontot skapades och när det senast loggade in, och senare läsarens val. Läsaren tar själv bort det på sidan **Mitt konto**, och det gallras efter 12 månader utan inloggning. Redaktionen ser bara antalet läsarkonton (#306).
+_Avoid_: Användarkonto, prenumerant
+
 **Jävsdeklaration**:
 Det som varje redaktör och utgivare redovisar på Om-sidan: partimedlemskap, politiska uppdrag och anställning eller uppdrag i kommunen. Inga fält får vara tomma, och "Inga" är ett giltigt svar.
 
