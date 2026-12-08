@@ -9,6 +9,7 @@ import {
   Saknas,
   TIDNINGSARTIKLAR,
   type Jag,
+  type KommandeSammantrade as Kommande,
   type Markningsid,
   type Person,
   type Sammantrade,
@@ -32,6 +33,8 @@ import Markningsfilter from '../../components/Markningsfilter.vue'
 import Protokollsammanstallning from '../../components/Protokollsammanstallning.vue'
 import IKorthet from '../../components/IKorthet.vue'
 import Tidningsartikelchip from '../../components/Tidningsartikelchip.vue'
+import KommandeSammantrade from '../../components/KommandeSammantrade.vue'
+import Underlagslank from '../../components/Underlagslank.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -42,6 +45,8 @@ const arRedaktor = computed(() => jag.value?.roller.includes('redaktor') ?? fals
 const kanGranska = computed(() => arRedaktor.value || (jag.value?.roller.includes('utgivare') ?? false))
 
 const s = ref<Sammantrade | null>(null)
+// Ett planerat sammanträde med en läst kallelse (#314). När protokollet kommer är det samma sida.
+const kommande = ref<Kommande | null>(null)
 const laddar = ref(true)
 const fel = ref<string | null>(null)
 
@@ -49,10 +54,12 @@ async function ladda() {
   laddar.value = true
   fel.value = null
   try {
-    s.value = await hamtaSammantrade(String(route.params.id))
+    const svar = await hamtaSammantrade(String(route.params.id))
+    kommande.value = 'kommande' in svar ? svar : null
+    s.value = 'kommande' in svar ? null : svar
     // Ett sammanslaget sammanträde (#229): adressen byts till det sammanträde det slogs ihop med.
-    if (s.value.id !== Number(route.params.id)) {
-      router.replace({ path: `/politik/sammantraden/${s.value.id}`, query: route.query, hash: route.hash })
+    if (svar.id !== Number(route.params.id)) {
+      router.replace({ path: `/politik/sammantraden/${svar.id}`, query: route.query, hash: route.hash })
     }
     // Chippet i sammanträdeslistan leder till #tidningsartiklar (#273). Sidan finns först när sammanträdet är hämtat.
     laddar.value = false
@@ -69,7 +76,8 @@ watch(() => route.params.id, ladda, { immediate: true })
 // Efter en granskning hämtas sammanträdet om, utan att sidan laddas om.
 async function granskningenAndrad() {
   try {
-    s.value = await hamtaSammantrade(String(route.params.id))
+    const svar = await hamtaSammantrade(String(route.params.id))
+    if (!('kommande' in svar)) s.value = svar
   } catch {
     /* markeringen uppdateras vid nästa laddning */
   }
@@ -154,6 +162,8 @@ const delegation = computed(
 <template>
   <p v-if="laddar">Hämtar uppgifter…</p>
   <p v-else-if="fel" class="fel">{{ fel }}</p>
+
+  <KommandeSammantrade v-else-if="kommande" :s="kommande" />
 
   <template v-else-if="s">
     <header class="vyhuvud">
@@ -249,6 +259,8 @@ const delegation = computed(
           <span v-if="b.dokument" class="etikett" data-testid="behandlingens-dokument">Källa: {{ b.dokument.text }}</span>
           <span v-if="b.diarienummer.length" class="dnr">{{ b.diarienummer.join(', ') }}</span>
           <Kallelsemarkering v-if="b.diarienummer_kallelse" :kalla="b.diarienummer_kallelse" />
+          <!-- Underlaget ur kallelsen på punktens sida i kommunens PDF (#314). -->
+          <Underlagslank v-if="b.underlag" class="underlag" :underlag="b.underlag" etikett="Underlag ur kallelsen," />
           <Markningar :markningar="b.markningar" class="chips" />
           <Tidningsartikelchip
             v-if="b.tidningsartiklar"
@@ -419,6 +431,9 @@ const delegation = computed(
   margin-left: 12px;
   font-size: 12px;
   color: var(--ink-muted);
+}
+.underlag {
+  margin-left: 12px;
 }
 .etikett {
   margin-left: 8px;

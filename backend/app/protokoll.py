@@ -21,7 +21,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 from . import (arenden, artikellankar, avvikelser, ledamoter, markningar, partier, protokollavvikelser, protokollgranskning,
-               protokollsammanstallning, kalender, sammantradesplan)
+               protokollsammanstallning, kalender, kallelseunderlag, sammantradesplan)
 from .kallelsepunkter import Kallelsenummer, efter_rattelser
 from .partitillhorighet import Gallande
 from .rattelser import Publicerade
@@ -683,8 +683,11 @@ def las_sammantrade(conn: psycopg.Connection, sammantrade_id: int) -> dict | Non
     _med_markningar(conn, sammantrade_id, behandlingar, rattade)
     # Publicerade tidningsartiklar per paragraf och för hela sammanträdet (#273).
     artiklar = artikellankar.antal_per_behandling(conn, sammantrade_id)
+    # Underlaget ur kallelsen på punktens sida (#314), för de paragrafer som paras ihop med en punkt.
+    underlag = kallelseunderlag.underlag_per_paragraf(conn, sammantrade_id)
     for r in rattade:
         r["tidningsartiklar"] = artiklar.get(r["paragraf"], 0)
+        r["underlag"] = underlag.get(r["paragraf"])
         r |= beslutets_delar(r["beslut"])  # efter rättelserna (#296)
     return _sammantrade(rad) | {
         "tidningsartiklar": artikellankar.antal_per_sammantrade(conn, [sammantrade_id]).get(sammantrade_id, 0),
@@ -746,6 +749,8 @@ def las_behandling(conn: psycopg.Connection, sammantrade_id: int, paragraf: int)
         sammantrade_id, Kallelsenummer(conn, [sammantrade_id]).satt(sammantrade_id, _behandling(b))))
     _med_markningar(conn, sammantrade_id, [b], [behandling])
     behandling |= beslutets_delar(behandling["beslut"])  # efter rättelserna (#296)
+    # Underlaget ur kallelsen på punktens sida (#314).
+    behandling["underlag"] = kallelseunderlag.underlag_per_paragraf(conn, sammantrade_id).get(paragraf)
     return behandling | _yrkanden_och_voteringar(conn, b, pub, rad["datum"]) | {
         "sammantrade": _sammantrade(rad),
         # Dokumentet behandlingen kommer ifrån när det inte är sammanträdets protokoll (#229), annars None.

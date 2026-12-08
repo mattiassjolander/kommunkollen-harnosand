@@ -78,6 +78,7 @@ class Foredragningslista:
     status: str
     punkter: tuple[Punkt, ...] = ()
     fel: tuple[str, ...] = ()
+    sidor: int | None = None  # PDF:ens sidantal, för den sista punktens underlag (#314)
 
 
 @dataclass
@@ -382,4 +383,4 @@ def las(pdf: bytes | str | Path, organ: str) -> Foredragningslista:
     punkter = tuple(
         Punkt(t.paragraf, t.sidrubrik or t.rubrik or "", tuple(t.dnr), t.pdf_sida, t.rubrik or "") for t in tabell
     )
-    return Foredragningslista("delvis_fel" if fel else "last", punkter, tuple(fel))
+    return Foredragningslista("delvis_fel" if fel else "last", punkter, tuple(fel), antal_sidor)
