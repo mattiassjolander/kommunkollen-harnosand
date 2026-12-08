@@ -24,6 +24,9 @@ services:
       ANONYM_LASNING: ${ANONYM_LASNING:-true}
       # Besöksstatistik med Cloudflare Web Analytics (#242). Tomt = inget skript och oförändrad CSP. Se docs/drift.md.
       WEBBANALYS_TOKEN: ${WEBBANALYS_TOKEN:-}
+      # Delning i sociala medier (#305): nginx fyller i og:url och og:image med adressen. Tomt eller inte https =
+      # inga delningstaggar. Samma värde som backend använder. Se docs/drift.md.
+      PUBLIK_URL: ${PUBLIK_URL:-}
     depends_on:
       - backend
     restart: unless-stopped
