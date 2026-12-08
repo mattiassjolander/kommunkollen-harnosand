@@ -48,7 +48,7 @@ Inbjudna testpersoner når appen på `https://kommunkollen.mattiastech.se` via e
 **Hur det fungerar**
 
 - Med `ANONYM_LASNING=false` kräver alla läsande endpoints inloggning, även `/api/kalender` och `/api/status`. Undantaget är kalenderflödena `/kalender/{flöde}.ics` och ics-filen för ett sammanträde, `/kalender/sammantraden/{id}.ics`, som är öppna oavsett `ANONYM_LASNING` (#291). Kalenderappar kan inte logga in, och flödena innehåller bara uppgifter som kommunen själv publicerar. Adresserna har ingen personlig token. Prenumerationen visas alltid på sidan Kalender. Testet `backend/tests/test_oppna_routes.py` anropar varje route utan inloggning och fallerar om någon annan route än de som står i listan är öppen.
-- nginx skickar `X-Robots-Tag: noindex, nofollow` och `robots.txt` med `Disallow: /` medan läsningen är stängd. Värdet kommer från `ANONYM_LASNING`, som compose ger både backend och frontend.
+- nginx skickar `X-Robots-Tag: noindex, nofollow` och `robots.txt` med `Disallow: /` medan läsningen är stängd. Värdet kommer från `ANONYM_LASNING`, som compose ger både backend och frontend. Tjänsterna som hämtar förhandsvisningar av delade länkar får ändå hämta startsidan och delningsbilden (se Delning i sociala medier nedan).
 - Inloggningssidan säger: "Testversion för inbjudna. Vi sparar din e-postadress och ditt namn från Google för inloggningen."
 - Testpersonerna får rollen `lasare`. Redaktionsarbetet kräver två olika Google-konton, ett med rollen `redaktor` och ett med `utgivare` (ADR-0002). E-postadresserna står bara i `.env` på servern.
 
@@ -89,7 +89,7 @@ Inbjudna testpersoner når appen på `https://kommunkollen.mattiastech.se` via e
    - `https://kommunkollen.mattiastech.se/api/halsa` svarar via tunneln.
    - Inloggning med Google fungerar, och ett konto som inte står i listan får beskedet att det saknar åtkomst.
    - Utan inloggning: `curl -s -o /dev/null -w '%{http_code}\n' https://kommunkollen.mattiastech.se/api/status` ger 401. `/api/halsa` och `/kalender/alla.ics` ger 200.
-   - `curl -sI https://kommunkollen.mattiastech.se/ | grep -i x-robots-tag` ger `noindex, nofollow`, och `/robots.txt` innehåller `Disallow: /`.
+   - `curl -sI https://kommunkollen.mattiastech.se/ | grep -i x-robots-tag` ger `noindex, nofollow`, och `/robots.txt` innehåller `Disallow: /` för `User-agent: *`.
    - Säkerhetsheaders: `curl -sI https://kommunkollen.mattiastech.se/` har bland annat `content-security-policy` och `strict-transport-security` (från Cloudflare).
    - Testinloggningen finns inte: `curl -s -o /dev/null -w '%{http_code}\n' -X POST https://kommunkollen.mattiastech.se/api/auth/test/lasare` ger 404.
    - Säkerhetskopian körs och går att läsa tillbaka (se nedan).
@@ -132,6 +132,29 @@ Besöken räknas med Cloudflare Web Analytics, utan kakor och utan personuppgift
    - Webbläsarens konsol visar inga CSP-fel, och efter några minuter syns besöken i Cloudflare.
 
 **Stäng av statistiken:** töm `WEBBANALYS_TOKEN` i `.env` och starta om frontend som ovan. Ta gärna bort sajten i Web Analytics också.
+
+## Delning i sociala medier
+
+En länk till Kommunkollen som delas i sociala medier visar ett gemensamt kort för hela sajten: bilden `frontend/public/delning.png` (1200 × 630 px), titeln "Kommunkollen Härnösand" och beskrivningen (#305). Kortet är detsamma för alla sidor, eftersom ett kort per sida skulle visa innehåll som ligger bakom inloggningen.
+
+**Hur det fungerar**
+
+- Taggarna (`og:*` och `twitter:card`) står i `frontend/index.html`, inuti kommentaren `<!--delning … delning-->`. `og:url` och `og:image` måste vara fullständiga adresser, så där står platshållaren `DELNING_BAS`.
+- När containern startar läser nginx `PUBLIK_URL`. Är den en https-adress utan sökväg tar nginx bort kommentaren och byter platshållaren mot adressen (ett avslutande `/` tas bort). Saknas `PUBLIK_URL`, eller är den något annat, till exempel en http-adress, förblir taggarna en kommentar och ingen delningstagg läggs in. Samma `PUBLIK_URL` används av backend, och compose ger den till båda.
+- `<meta name="description">` står alltid i sidan, med samma beskrivning.
+- Medan läsningen är stängd släpper `robots.txt` in tjänsterna som hämtar förhandsvisningar: `facebookexternalhit`, `Facebot`, `LinkedInBot`, `Twitterbot`, `Slackbot`, `Slackbot-LinkExpanding`, `Discordbot`, `TelegramBot` och `WhatsApp`. De får hämta startsidan (`Allow: /$`) och `/delning.png`, inget annat. Övriga stoppas med `Disallow: /`. Med öppen läsning får alla hämta allt. `X-Robots-Tag: noindex, nofollow` ligger kvar, så sidan indexeras fortfarande inte.
+- Tjänsterna får ingen data: allt under `/api` kräver inloggning. Inga kakor, ingen lagring och inga externa resurser tillkommer, och CSP:n är oförändrad.
+- Bilden görs med `frontend/scripts/delningsbild.mjs` (Inter 600 och platsvarumärkets vita logotyp på sidhuvudets blå, se `docs/design.md`). Kör `node scripts/delningsbild.mjs` i `frontend/` efter `npm ci` och `npx playwright install chromium`, och checka in den nya PNG:n.
+- CI-jobbet nginx kontrollerar `robots.txt`, taggarna med och utan `PUBLIK_URL` och att bilden svarar 200 utan inloggning (`frontend/e2e-nginx/delning.spec.ts`).
+
+**Kontrollera efter driftsättning**
+
+- `curl -s https://kommunkollen.mattiastech.se/ | grep 'og:image"'` visar `https://kommunkollen.mattiastech.se/delning.png`.
+- `curl -s -o /dev/null -w '%{http_code}
+' https://kommunkollen.mattiastech.se/delning.png` ger 200.
+- Facebooks verktyg för delade länkar (Sharing Debugger) och LinkedIns (Post Inspector) visar bild, titel och beskrivning. Stoppas de av Cloudflares skydd mot botar, ändra inte Cloudflare utan att fråga.
+
+Bilden cachas hårt av tjänsterna. Byts bilden ut kan förhandsvisningen behöva hämtas om i verktygen ovan.
 
 ## Schemalagd insamling
 

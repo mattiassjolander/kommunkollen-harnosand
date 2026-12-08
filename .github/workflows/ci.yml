@@ -144,16 +144,35 @@ jobs:
           if grep -qE 'beacon\.min\.js"|name="webbanalys"|alert' <<<"$sida"; then echo "::error::Felaktig token gav ett skript"; exit 1; fi
           h=$(curl -fsS -D - -o /dev/null http://127.0.0.1:8085/)
           if grep -qi 'cloudflareinsights' <<<"$h"; then echo "::error::Felaktig token öppnade CSP:n"; exit 1; fi
+      # Delning i sociala medier (#305): med en https-adress i PUBLIK_URL lägger nginx in delningstaggarna. Med http
+      # eller ett värde som inte är en adress läggs inga in. Containern stangd ovan saknar PUBLIK_URL.
+      - name: Delning – containrar
+        run: |
+          docker run -d --name delning --add-host backend:127.0.0.1 -p 8086:80 -e ANONYM_LASNING=false \
+            -e PUBLIK_URL=https://kommunkollen.example/ kommunkollen-frontend:ci
+          docker run -d --name delning-http --add-host backend:127.0.0.1 -p 8087:80 -e ANONYM_LASNING=false \
+            -e PUBLIK_URL=http://kommunkollen.example kommunkollen-frontend:ci
+          docker run -d --name delning-fel --add-host backend:127.0.0.1 -p 8088:80 -e ANONYM_LASNING=false \
+            -e "PUBLIK_URL=https://kommunkollen.example/<script>alert(1)</script>" kommunkollen-frontend:ci
+          for port in 8086 8087 8088; do
+            curl -fsS --retry 20 --retry-all-errors --retry-delay 1 -o /dev/null "http://127.0.0.1:$port/"
+          done
+          curl -fsS http://127.0.0.1:8086/robots.txt
+          curl -fsS http://127.0.0.1:8086/ | grep 'og:image"'
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - name: Besöksstatistik – Playwright mot nginx
+      - name: Besöksstatistik och delning – Playwright mot nginx
         working-directory: frontend
         env:
           NGINX_MED_TOKEN: http://127.0.0.1:8084
           NGINX_UTAN_TOKEN: http://127.0.0.1:8083
+          NGINX_STANGD: http://127.0.0.1:8081
+          NGINX_DELNING: http://127.0.0.1:8086
+          NGINX_DELNING_HTTP: http://127.0.0.1:8087
+          NGINX_DELNING_FEL: http://127.0.0.1:8088
           WEBBANALYS_TOKEN: 0123456789abcdef0123456789abcdef
         run: |
           npm ci
@@ -161,7 +180,7 @@ jobs:
           npx playwright test -c playwright.nginx.config.ts
       - name: nginx-loggar vid fel
         if: failure()
-        run: for c in stangd standard oppen statistik felaktig; do docker logs "$c" 2>&1 | tail -20 || true; done
+        run: for c in stangd standard oppen statistik felaktig delning delning-http delning-fel; do docker logs "$c" 2>&1 | tail -20 || true; done
 
   backup:
     name: Säkerhetskopia och återläsning
