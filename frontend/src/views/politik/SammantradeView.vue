@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, inject, nextTick, ref, watch, type Ref } from 'vue'
 import Artikellankar from '../../components/Artikellankar.vue'
+import AttSatser from '../../components/AttSatser.vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   EjInloggad,
@@ -261,7 +262,9 @@ const delegation = computed(
           <span v-if="b.rattelser && Object.keys(b.rattelser).length" class="etikett" data-testid="har-rattelse">
             Rättad av redaktionen
           </span>
-          <p v-if="b.beslut" class="beslut">{{ b.beslut }}</p>
+          <!-- Punktlista från två att-satser, annars löptext (#296). -->
+          <AttSatser v-if="b.beslut" class="beslut" data-testid="beslutstext" :inledning="b.inledning"
+            :att-satser="b.att_satser" :lista-fran="2" />
           <p v-else-if="b.paragraftext" class="beslut" data-testid="paragraftext">{{ b.paragraftext }}</p>
         </li>
       </ol>

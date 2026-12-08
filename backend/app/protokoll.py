@@ -25,7 +25,7 @@ from . import (arenden, artikellankar, avvikelser, ledamoter, markningar, partie
 from .kallelsepunkter import Kallelsenummer, efter_rattelser
 from .partitillhorighet import Gallande
 from .rattelser import Publicerade
-from .protokolltolkning import Behandling, Narvaro, Tolkning, beslutande_i, beslutande_vid, tolka
+from .protokolltolkning import Behandling, Narvaro, Tolkning, beslutande_i, beslutande_vid, beslutets_delar, tolka
 from .sources.base import Dokument
 from .sources.harnosand import ORGAN
 
@@ -685,6 +685,7 @@ def las_sammantrade(conn: psycopg.Connection, sammantrade_id: int) -> dict | Non
     artiklar = artikellankar.antal_per_behandling(conn, sammantrade_id)
     for r in rattade:
         r["tidningsartiklar"] = artiklar.get(r["paragraf"], 0)
+        r |= beslutets_delar(r["beslut"])  # efter rättelserna (#296)
     return _sammantrade(rad) | {
         "tidningsartiklar": artikellankar.antal_per_sammantrade(conn, [sammantrade_id]).get(sammantrade_id, 0),
         "narvaro": _med_parti(conn, sammantrade_id, rad["datum"], pub, gal, [_person(n, personer) for n in narvaro]),
@@ -744,6 +745,7 @@ def las_behandling(conn: psycopg.Connection, sammantrade_id: int, paragraf: int)
     behandling = efter_rattelser(pub.behandling(
         sammantrade_id, Kallelsenummer(conn, [sammantrade_id]).satt(sammantrade_id, _behandling(b))))
     _med_markningar(conn, sammantrade_id, [b], [behandling])
+    behandling |= beslutets_delar(behandling["beslut"])  # efter rättelserna (#296)
     return behandling | _yrkanden_och_voteringar(conn, b, pub, rad["datum"]) | {
         "sammantrade": _sammantrade(rad),
         # Dokumentet behandlingen kommer ifrån när det inte är sammanträdets protokoll (#229), annars None.

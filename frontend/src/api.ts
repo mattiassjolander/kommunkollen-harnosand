@@ -790,7 +790,14 @@ export const MARKNINGAR: { id: Markningsid; namn: string; arende?: true }[] = [
   { id: 'aterkommande', namn: 'Återkommande', arende: true },
 ]
 
-export interface Behandlingsrad {
+/** Beslutet delat i inledningen och att-satserna när API:t läser det, också ett rättat beslut (#296). */
+export interface Beslutsdelar {
+  /** Texten före första att-satsen, eller hela beslutet utan att-satser. null när den saknas. */
+  inledning: string | null
+  att_satser: string[]
+}
+
+export interface Behandlingsrad extends Beslutsdelar {
   paragraf: number
   rubrik: string
   /** Satt när rubriken inte hittades i paragrafen och är hämtad ur protokollets ärendelista. */
@@ -1455,7 +1462,8 @@ export interface Arende {
   /** Summan av behandlingarnas märkningar, med Lång beredning och Återkommande (#162). */
   markningar: Markning[]
   /** Det senaste beslutet, om det inte är ett förslag till ett annat organ. */
-  slutligt_beslut: { sammantrade_id: number; paragraf: number; organ: Organ; datum: string | null; beslut: string } | null
+  slutligt_beslut: ({ sammantrade_id: number; paragraf: number; organ: Organ; datum: string | null; beslut: string } &
+    Beslutsdelar) | null
   /** Publicerade länkar till tidningsartiklar om ärendets behandlingar (#238). */
   artikellankar?: Artikellank[]
 }

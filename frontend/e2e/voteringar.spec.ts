@@ -94,9 +94,9 @@ for (const lage of ['light', 'dark'] as const) {
       await expect(satser.getByRole('listitem')).toHaveCount(1)
       await expect(satser.getByRole('listitem')).toHaveText('att taxan börjar gäller från och med 1 april 2025.')
       await expect(y.getByTestId('yrkandets-personer')).toContainText('Andreas Sjölander')
-      // Ett yrkande utan att-satser har bara inledningen.
+      // Ett yrkande utan att-satser är löptext (#296, samma komponent som besluten).
       const utan = page.getByTestId('yrkande').filter({ hasText: 'Helena Elfvendal (MP) yrkar' })
-      await expect(utan.getByTestId('inledning')).toBeVisible()
+      await expect(utan.getByTestId('lopande')).toBeVisible()
       await expect(utan.getByTestId('att-satser')).toHaveCount(0)
       // Ingen vågrät rullning på mobil.
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)

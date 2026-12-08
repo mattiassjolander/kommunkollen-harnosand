@@ -2,6 +2,7 @@
 import { computed, inject, nextTick, ref, watch, type Ref } from 'vue'
 import Artikellankar from '../../components/Artikellankar.vue'
 import Arendetidslinje from '../../components/Arendetidslinje.vue'
+import AttSatser from '../../components/AttSatser.vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   BEHANDLINGSTYPER, EjInloggad, hamtaBehandling, Saknas, type Behandling, type Jag, type Votering } from '../../api'
@@ -125,7 +126,9 @@ const voteringsrubrik = (v: Votering, antal: number) => (antal > 1 ? `Votering $
 
     <section class="kort" aria-labelledby="beslut-rubrik">
       <h2 id="beslut-rubrik">Beslut</h2>
-      <p v-if="b.beslut" class="beslut" data-testid="beslut">{{ b.beslut }}</p>
+      <!-- Punktlista från två att-satser, annars löptext (#296). -->
+      <AttSatser v-if="b.beslut" class="beslut" data-testid="beslut" :inledning="b.inledning" :att-satser="b.att_satser"
+        :lista-fran="2" />
       <p v-else class="saknas" data-testid="beslut">Protokollet anger inget beslut för paragrafen.</p>
       <p v-if="b.rattelser?.beslut" class="rattelserad">
         <Rattelsemarkering :rattelse="b.rattelser.beslut" falt="beslut" />
@@ -170,10 +173,7 @@ const voteringsrubrik = (v: Votering, antal: number) => (antal > 1 ? `Votering $
       <h2 id="yrk-rubrik">Yrkanden</h2>
       <ul class="yrkanden">
         <li v-for="(y, i) in b.yrkanden" :key="i" data-testid="yrkande">
-          <p v-if="y.inledning" class="yrkandetext" data-testid="inledning">{{ y.inledning }}</p>
-          <ul v-if="y.att_satser.length" class="att-satser" data-testid="att-satser">
-            <li v-for="(a, k) in y.att_satser" :key="k" data-testid="att-sats">{{ a }}</li>
-          </ul>
+          <AttSatser :inledning="y.inledning" :att-satser="y.att_satser" />
           <p v-if="y.personer.length" class="anteckning" data-testid="yrkandets-personer">
             <template v-for="(p, j) in y.personer" :key="p.namn">
               <template v-if="j">, </template>
@@ -445,16 +445,6 @@ const voteringsrubrik = (v: Votering, antal: number) => (antal > 1 ? `Votering $
 }
 .yrkanden > li:last-child {
   border-bottom: none;
-}
-/* Att-satserna som en punktlista under inledningen (#284). */
-.att-satser {
-  margin: 4px 0 0;
-  padding-left: 1.5em;
-  max-width: 80ch;
-  list-style: disc;
-}
-.att-satser li + li {
-  margin-top: 4px;
 }
 .yrkandetext,
 .lopande {

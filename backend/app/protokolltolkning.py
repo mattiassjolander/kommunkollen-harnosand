@@ -1365,6 +1365,15 @@ def _att_satser(rader: list[str]) -> tuple[str, list[str]]:
     return _lopande(delar[0]), [s for d in delar[1:] if (s := _lopande(d))]
 
 
+def beslutets_delar(beslut: str | None) -> dict:
+    """Beslutet delat i inledningen och att-satserna (#296), med samma regel som yrkandena. Delas när API:t läser
+    beslutet, också ett beslut som redaktionen har rättat. Radbrytningarna inuti en sats fogas ihop."""
+    if not beslut:
+        return {"inledning": None, "att_satser": []}
+    inledning, satser = _att_satser(beslut.split("\n"))
+    return {"inledning": inledning or None, "att_satser": satser}
+
+
 def _yrkanden(rader: list[str]) -> list[Yrkande]:
     """Yrkandena under rubriken Yrkande. Raderna behålls tills yrkandena är delade, eftersom var en rad
     börjar avgör både var ett yrkande och var en att-sats börjar (#284). Sidhuvudet "§ 60. Forts." hoppas över."""

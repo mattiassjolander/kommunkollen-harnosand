@@ -3,6 +3,7 @@
 // behandlingarna (ADR-0003).
 import { computed, inject, ref, watch, type Ref } from 'vue'
 import Artikellankar from '../../components/Artikellankar.vue'
+import AttSatser from '../../components/AttSatser.vue'
 import { useRoute } from 'vue-router'
 import { EjInloggad, hamtaArende, Saknas, type Arende, type Jag, type Koppling } from '../../api'
 import { sammantradesdatum } from '../../format'
@@ -92,7 +93,9 @@ const ovriga = computed(() =>
             {{ a.slutligt_beslut.paragraf }}
           </RouterLink>
         </p>
-        <p class="beslut">{{ a.slutligt_beslut.beslut }}</p>
+        <!-- Punktlista från två att-satser, annars löptext (#296). -->
+        <AttSatser class="beslut" data-testid="beslutstext" :inledning="a.slutligt_beslut.inledning"
+          :att-satser="a.slutligt_beslut.att_satser" :lista-fran="2" />
       </template>
       <p v-else class="saknas">
         Inget slutligt beslut finns i protokollen än. Det senaste beslutet är ett förslag till ett annat organ.
