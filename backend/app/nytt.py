@@ -117,7 +117,7 @@ _KALLELSETYP = {"kungorelse": "Kungörelse", "kallelse": "Kallelse", "handlingar
 def _kallelser(conn, fran) -> list[dict]:
     rader = conn.execute(
         """SELECT organ, datum, typ, url, forst_sedd FROM kallelse
-           WHERE forst_sedd > %s ORDER BY datum DESC, id DESC""",
+           WHERE forst_sedd > %s AND ersatt_av IS NULL ORDER BY datum DESC, id DESC""",
         (fran,),
     ).fetchall()
     # Kallelsen länkar till kommunens dokument, som i kalendern.
