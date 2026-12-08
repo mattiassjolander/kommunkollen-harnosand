@@ -6,7 +6,8 @@ Körs som en egen tjänst, oberoende av API:t och frontend:
 
 Varje minut kontrolleras om en planerad tidpunkt har passerat utan att en schemalagd körning
 gjorts för den. Var tjänsten nere vid en tidpunkt körs insamlingen när den startar igen, en gång.
-Samtidigt gallras inloggningsloggen (#227) på poster äldre än 3 månader.
+Samtidigt gallras inloggningsloggen (#227) på poster äldre än 3 månader, och läsarkonton (#306) som inte har
+loggat in på 12 månader. Gallringen görs också när schemat är avstängt.
 """
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ from datetime import datetime
 import httpx
 import psycopg
 
-from . import db, inloggningslogg
+from . import db, inloggningslogg, konton
 from .insamling import InsamlingPagar, Korningsresultat, kor_insamling
 from .main import standardkallor
 from .schema import SVERIGE, Schema
@@ -46,23 +47,37 @@ def kor_om_dags(
         return None
 
 
+def gallra(conn: psycopg.Connection) -> int:
+    """Gallrar inloggningsloggen och läsarkontona. Returnerar antalet gallrade läsarkonton."""
+    inloggningslogg.gallra(conn)
+    antal = konton.gallra_lasarkonton(conn)
+    conn.commit()
+    if antal:
+        log.info("%s läsarkonton gallrades efter 12 månader utan inloggning", antal)
+    return antal
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     url = os.environ["DATABASE_URL"]
     schema = Schema.fran_miljo()
-    if schema is None:
-        log.info("Schemat är avstängt (INSAMLING_DAGAR är tomt). Ingen automatisk insamling.")
-        while True:
-            time.sleep(3600)
     db.migrate(url)
+    if schema is None:
+        log.info("Schemat är avstängt (INSAMLING_DAGAR är tomt). Ingen automatisk insamling, bara gallring.")
+        while True:
+            try:
+                with db.connect(url) as conn:
+                    gallra(conn)
+            except Exception:
+                log.exception("Gallringen misslyckades, försöker igen om en timme")
+            time.sleep(3600)
     log.info("Schemalagd insamling dag %s kl %s. Nästa: %s", schema.dagar, schema.klockan,
              schema.nasta(datetime.now(SVERIGE)).isoformat())
     while True:
         try:
             with db.connect(url) as conn, httpx.Client(timeout=30.0, headers={"User-Agent": "kommunkollen/0.1"}) as client:
-                inloggningslogg.gallra(conn)
-                conn.commit()
-                res =kor_om_dags(conn, standardkallor(), client, schema, datetime.now(SVERIGE))
+                gallra(conn)
+                res = kor_om_dags(conn, standardkallor(), client, schema, datetime.now(SVERIGE))
             if res:
                 log.info("Körning %s: %s. Nästa: %s", res.korning_id, res.status,
                          schema.nasta(datetime.now(SVERIGE)).isoformat())

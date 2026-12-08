@@ -6,6 +6,8 @@
 // - serverloggen och lagringstiden (docker-compose.yaml, x-loggning, och nginx.conf).
 // - inloggningsloggen (#227) och läsmarkeringen för Nytt sedan senast (#239, #258).
 // - kontona, historiken över dem och Senast aktiv (#270, backend/app/konton.py).
+// - läsarkontona (#306, LASARKONTON, backend/app/konton.py): vad som sparas, gallringen efter 12 månader och sidan
+//   Mitt konto (KontoView.vue), där läsaren tar bort sitt konto.
 // - besöksstatistiken med Cloudflare Web Analytics (#242, nginx.conf och webbanalys.ts). Sidan säger om den är på,
 //   utifrån markeringen som nginx lägger in när WEBBANALYS_TOKEN är satt.
 // Personuppgiftsansvarig är den som driver plattformen (organisation). Den och e-posten kommer ur redaktionsuppgifter.ts.
@@ -15,7 +17,7 @@ import { datum } from '../format'
 import { arPlatshallare, REDAKTIONSUPPGIFTER as u } from '../redaktionsuppgifter'
 import { webbanalysPa } from '../webbanalys'
 
-const SENAST_ANDRAD = '2026-12-05'
+const SENAST_ANDRAD = '2026-12-08'
 const epostIfylld = computed(() => !arPlatshallare(u.epost))
 const statistik = webbanalysPa()
 
@@ -25,8 +27,8 @@ const LAGRING = [
     namn: 'kommunkollen_session',
     typ: 'Kaka',
     syfte:
-      'Håller redaktionen inloggad. Kakan innehåller namn, e-postadress och roller, signerade så att de inte går att ' +
-      'ändra. Den sätts bara när någon loggar in.',
+      'Håller dig inloggad, som läsare eller i redaktionen. Kakan innehåller namn, e-postadress och roller, ' +
+      'signerade så att de inte går att ändra. Den sätts bara när du loggar in.',
     livslangd: '14 dagar efter senaste besöket, eller tills du loggar ut.',
   },
   {
@@ -49,9 +51,13 @@ const LAGRING = [
   <p class="ingress" data-testid="integritet-ingress">
     Här står vilka personuppgifter Kommunkollen behandlar, varför vi gör det och vilka rättigheter du har. Kort sagt:
     <template v-if="statistik">
-      vi räknar besök utan kakor och utan personuppgifter, vi har ingen spårning, och som läsare får du ingen kaka.
+      vi räknar besök utan kakor och utan personuppgifter, vi har ingen spårning, och den enda kakan är
+      inloggningskakan, som du bara får när du loggar in.
     </template>
-    <template v-else>vi har ingen besöksstatistik och ingen spårning, och som läsare får du ingen kaka.</template>
+    <template v-else>
+      vi har ingen besöksstatistik och ingen spårning, och den enda kakan är inloggningskakan, som du bara får när du
+      loggar in.
+    </template>
   </p>
 
   <div class="avsnitt" data-testid="integritet-avsnitt">
@@ -86,6 +92,27 @@ const LAGRING = [
         efterfrågades, svarskoden, vilken sida du kom från och vilken webbläsare du använder. Det du söker efter skrivs
         inte i loggen. Vi använder loggen bara för drift och säkerhet och försöker aldrig ta reda på vem du är.
       </p>
+      <h3 id="ip-lasarkonton">Läsare som loggar in</h3>
+      <p>
+        När läsningen kräver inloggning, som under den slutna testlanseringen, loggar varje läsare in med sitt
+        Google-konto. Första gången får du ett läsarkonto.
+      </p>
+      <ul data-testid="lasarkonton">
+        <li>
+          För ditt läsarkonto sparar vi e-postadressen och namnet från Google-kontot, och när kontot skapades och när du
+          senast loggade in (datum). Inget annat sparas om kontot.
+        </li>
+        <li>
+          Redaktionen ser inte läsarnas e-postadresser eller val, bara hur många läsarkonton det finns. Utgivarna ser
+          namnet från Google-kontot i inloggningsloggen, se nedan.
+        </li>
+        <li>
+          Du tar själv bort ditt konto på sidan <RouterLink to="/konto">Mitt konto</RouterLink>. Då raderas kontot och
+          allt som hör till det direkt, också läsmarkeringen och Senast aktiv. Inloggningsloggen behåller sina rader med
+          den pseudonyma koden, och de tas bort efter 3 månader som vanligt.
+        </li>
+        <li>Ett läsarkonto som inte har loggat in på 12 månader tas bort automatiskt, på samma sätt.</li>
+      </ul>
       <h3>Redaktionen</h3>
       <p>
         När någon i redaktionen loggar in får vi namn och e-postadress från Google-kontot. E-postadressen avgör vilka
@@ -96,8 +123,8 @@ const LAGRING = [
       <h3 id="ip-konton">Kontona</h3>
       <ul data-testid="konton">
         <li>
-          För varje konto sparas e-postadress, namn och roller. Utgivarna i redaktionen lägger till, ändrar och tar bort
-          kontona, och bara de ser e-postadresserna.
+          För redaktionens konton sparas e-postadress, namn och roller. Utgivarna i redaktionen lägger till, ändrar och
+          tar bort kontona, och bara de ser e-postadresserna. Läsarkontona beskrivs ovan.
         </li>
         <li>
           För redaktörer och utgivare sparas också partimedlemskap, politiska uppdrag och anställning eller uppdrag i
@@ -107,7 +134,10 @@ const LAGRING = [
           Varje ändring av ett konto sparas i en historik med vem som gjorde den, när och vad som ändrades, med namn och
           utan e-postadress.
         </li>
-        <li>Ett konto som tas bort raderas. Historiken över det finns kvar.</li>
+        <li>
+          Ett konto som tas bort raderas. Historiken över redaktionens konton finns kvar. Om läsarkonton skrivs ingen
+          historik.
+        </li>
       </ul>
       <h3>Den som kontaktar oss</h3>
       <p>Om du mejlar redaktionen får vi din e-postadress och det du skriver.</p>
@@ -127,6 +157,10 @@ const LAGRING = [
           <strong>Redaktionen:</strong> för att bara redaktionen ska kunna ändra uppgifter och för att det ska gå att
           följa vem som har gjort vad.
         </li>
+        <li>
+          <strong>Läsarkonton:</strong> för att du ska kunna logga in och läsa när läsningen kräver inloggning, och för
+          att komma ihåg det du själv väljer, som läsmarkeringen för Nytt sedan senast.
+        </li>
         <li><strong>Den som kontaktar oss:</strong> för att kunna svara och rätta fel.</li>
       </ul>
     </section>
@@ -145,13 +179,18 @@ const LAGRING = [
         (dataskyddslagen 1 kap. 7 §).
       </p>
       <p>Serverloggen, redaktionens uppgifter och mejl till redaktionen behandlas med stöd av berättigat intresse.</p>
+      <p data-testid="lasarkonton-grund">
+        Läsarkontona behandlas med stöd av avtal: du ber om tjänsten när du loggar in, och uppgifterna behövs för att
+        ge dig den (dataskyddsförordningen artikel 6.1 b).
+      </p>
     </section>
 
     <section class="kort" aria-labelledby="ip-google">
       <h2 id="ip-google">Inloggning med Google</h2>
       <p>
-        Bara redaktionen loggar in. Som läsare behöver du inte logga in. Redaktionen loggar in med sina Google-konton.
-        Google ser då att personen loggar in på Kommunkollen och skickar namn och e-postadress till oss. Vi får aldrig
+        Redaktionen loggar in med sina Google-konton. När läsningen kräver inloggning loggar också läsarna in med sina
+        Google-konton. Annars behöver du inte logga in som läsare. Google ser då att du loggar in på Kommunkollen och
+        skickar namn och e-postadress till oss. Vi får aldrig
         lösenordet. Google behandlar uppgifterna enligt
         <a href="https://policies.google.com/privacy?hl=sv">Googles integritetspolicy</a>.
       </p>
@@ -196,7 +235,7 @@ const LAGRING = [
           När du klickar <em>Rensa alla</em> sparar vi en läsmarkering på servern: tiden och kontots pseudonyma kod,
           samma kod som i inloggningsloggen. Ingenting sparas i webbläsaren.
         </li>
-        <li>Läsmarkeringen tas bort automatiskt efter 3 månader.</li>
+        <li>Läsmarkeringen tas bort automatiskt efter 3 månader, och direkt när kontot tas bort.</li>
       </ul>
     </section>
 
@@ -211,10 +250,14 @@ const LAGRING = [
         <dt>Inloggningsloggen</dt>
         <dd>3 månader.</dd>
         <dt>Läsmarkeringen för Nytt sedan senast</dt>
-        <dd>3 månader.</dd>
+        <dd>3 månader, eller tills kontot tas bort.</dd>
         <dt>Senast aktiv</dt>
         <dd>3 månader, eller tills kontot tas bort.</dd>
-        <dt>Kontona</dt>
+        <dt>Läsarkontona</dt>
+        <dd data-testid="lasarkonto-lagringstid">
+          Tills du tar bort kontot på sidan Mitt konto, eller 12 månader efter din senaste inloggning.
+        </dd>
+        <dt>Redaktionens konton</dt>
         <dd>Tills kontot tas bort.</dd>
         <dt>Historiken över kontona</dt>
         <dd>Utan tidsgräns, eftersom den visar vem som har haft vilken behörighet. Den har inga e-postadresser.</dd>
@@ -233,7 +276,7 @@ const LAGRING = [
     <section class="kort" aria-labelledby="ip-kakor">
       <h2 id="ip-kakor">Kakor och lagring</h2>
       <p>
-        Kommunkollen sätter bara en kaka, och bara när någon i redaktionen loggar in. Dessutom sparas två val i
+        Kommunkollen sätter bara en kaka, inloggningskakan, och bara när du loggar in, som läsare eller i redaktionen. Dessutom sparas två val i
         webbläsarens lokala lagring (localStorage), men bara om du själv gör dem. Den lokala lagringen skickas aldrig till
         servern.
       </p>
@@ -317,7 +360,7 @@ const LAGRING = [
           kan föras över till USA enligt EU:s ramverk för dataskydd mellan EU och USA (Data Privacy Framework).
           <template v-if="statistik">Cloudflare tar också emot besöksstatistiken, se ovan.</template>
         </li>
-        <li><strong>Google</strong> får veta när någon i redaktionen loggar in, se ovan.</li>
+        <li><strong>Google</strong> får veta när någon loggar in, se ovan.</li>
         <li>Allt annat finns bara på vår egen server. Vi säljer inga uppgifter och lämnar inte ut dem till någon annan.</li>
       </ul>
     </section>
@@ -334,6 +377,10 @@ const LAGRING = [
         <RouterLink to="/om">rättelsepolicyn</RouterLink>. Om du vill att en uppgift som stämmer ska tas bort, väger vi
         det mot allmänhetens intresse av insyn. Raderna i serverloggen kan vi oftast inte koppla till dig, eftersom vi
         inte vet vilken IP-adress du hade.
+      </p>
+      <p data-testid="ta-bort-konto">
+        Ditt läsarkonto tar du bort själv på sidan <RouterLink to="/konto">Mitt konto</RouterLink>, utan att kontakta
+        oss.
       </p>
       <p data-testid="imy">
         Om du tycker att vi behandlar dina uppgifter fel kan du klaga hos Integritetsskyddsmyndigheten,

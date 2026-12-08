@@ -50,7 +50,18 @@ Inbjudna testpersoner når appen på `https://kommunkollen.mattiastech.se` via e
 - Med `ANONYM_LASNING=false` kräver alla läsande endpoints inloggning, även `/api/kalender` och `/api/status`. Undantaget är kalenderflödena `/kalender/{flöde}.ics` och ics-filen för ett sammanträde, `/kalender/sammantraden/{id}.ics`, som är öppna oavsett `ANONYM_LASNING` (#291). Kalenderappar kan inte logga in, och flödena innehåller bara uppgifter som kommunen själv publicerar. Adresserna har ingen personlig token. Prenumerationen visas alltid på sidan Kalender. Testet `backend/tests/test_oppna_routes.py` anropar varje route utan inloggning och fallerar om någon annan route än de som står i listan är öppen.
 - nginx skickar `X-Robots-Tag: noindex, nofollow` och `robots.txt` med `Disallow: /` medan läsningen är stängd. Värdet kommer från `ANONYM_LASNING`, som compose ger både backend och frontend. Tjänsterna som hämtar förhandsvisningar av delade länkar får ändå hämta sidorna och delningsbilden, men inte `/api` (se Delning i sociala medier nedan).
 - Inloggningssidan säger: "Testversion för inbjudna. Vi sparar din e-postadress och ditt namn från Google för inloggningen."
-- Testpersonerna får rollen `lasare`. Redaktionsarbetet kräver två olika Google-konton, ett med rollen `redaktor` och ett med `utgivare` (ADR-0002). E-postadresserna står bara i `.env` på servern.
+- Testpersonerna får rollen `lasare`, antingen genom tillåtelselistan eller som läsarkonton (se Läsarkonton nedan). Redaktionsarbetet kräver två olika Google-konton, ett med rollen `redaktor` och ett med `utgivare` (ADR-0002). E-postadresserna står bara i `.env` på servern.
+
+**Läsarkonton (#306)**
+
+Med `LASARKONTON=true` får varje Google-konto som klarar inloggningen och inte redan har ett konto ett läsarkonto med rollen `lasare`. Läsaren behöver då inte stå bland kontona. Standard är `false`, och då släpps bara kontona i tabellen in, som förut.
+
+- **Vem som släpps in styrs av Google.** Så länge OAuth-appen i Google Cloud Console har publiceringsstatusen *Testing* kan bara de Google-konton som står bland testanvändarna (Google Auth Platform → Audience → Test users) logga in. Bjud in en läsare genom att lägga till hens Google-konto där. Google tillåter högst 100 testanvändare. Ta bort en läsare därifrån för att stoppa nya inloggningar. Ett läsarkonto som redan finns tar läsaren själv bort på sidan Mitt konto, och det gallras annars efter 12 månader utan inloggning.
+- **Publicera inte appen i Google med `LASARKONTON=true`.** När appen publiceras (*In production*) klarar alla Google-konton inloggningen, och alla skulle få ett läsarkonto. Sätt först `LASARKONTON=false`, eller låt det vara så, om appen ska publiceras utan att läsningen öppnas för alla.
+- Läsningen kräver fortfarande inloggning (`ANONYM_LASNING=false`).
+- Om ett läsarkonto sparas e-postadressen och namnet från Google, när kontot skapades och när det senast loggade in (datum). Läsaren tar bort kontot på sidan Mitt konto (`/konto`), och då raderas kontot och läsmarkeringen direkt. Inloggningsloggen behåller sina rader med den pseudonyma koden och gallras efter 3 månader.
+- Schemaläggaren gallrar läsarkonton som inte har loggat in på 12 månader, också när schemat för insamlingen är avstängt.
+- Sidan Redaktionen visar bara redaktionens konton och antalet läsarkonton, aldrig läsarnas e-postadresser eller val. Utgivaren ger en läsare rollen redaktör genom att lägga till ett konto med läsarens e-postadress. Läsarkontot blir då redaktionens och räknas inte längre som läsarkonto. Med `LASARKONTON=false` syns läsarna på sidan Redaktionen som förut, eftersom utgivaren själv hanterar dem där.
 
 **Före lanseringen (i Cloudflare och Google)**
 
@@ -74,6 +85,7 @@ Inbjudna testpersoner når appen på `https://kommunkollen.mattiastech.se` via e
    PUBLIK_URL=https://kommunkollen.mattiastech.se
    SESSION_HTTPS_ONLY=true
    ANONYM_LASNING=false
+   LASARKONTON=true   # om läsarna ska släppas in via testanvändarna i Google, se Läsarkonton ovan
    TESTENV=false
    BACKUP_MAL=<plats utanför servern>
    ```

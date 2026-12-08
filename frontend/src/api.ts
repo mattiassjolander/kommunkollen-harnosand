@@ -275,6 +275,9 @@ export interface Kontolista {
   konton: Konto[]
   historik: Kontohandelse[]
   partier: string[]
+  /** Läsarkonton (#306): bara antalet. Med LASARKONTON=true är de dolda i `konton`. */
+  antal_lasarkonton: number
+  lasarkonton_dolda: boolean
 }
 
 export interface Kontouppgifter {
@@ -310,6 +313,30 @@ async function skickaKonto(url: string, metod: string, data?: Kontouppgifter): P
 export const laggTillKonto = (data: Kontouppgifter) => skickaKonto('/api/redaktion/konton', 'POST', data)
 export const andraKonto = (id: number, data: Kontouppgifter) => skickaKonto(`/api/redaktion/konton/${id}`, 'PUT', data)
 export const taBortKonto = (id: number) => skickaKonto(`/api/redaktion/konton/${id}`, 'DELETE')
+
+/** Mitt konto (#306): det som sparas om den inloggades konto. Datumen saknas för testanvändarna. */
+export interface MittKonto {
+  epost: string
+  namn: string | null
+  roller: string[]
+  skapad: string | null
+  senast_inloggad: string | null
+  lasarkonto: boolean
+}
+
+export async function hamtaMittKonto(): Promise<MittKonto> {
+  const svar = await fetch('/api/konto')
+  if (svar.status === 401) throw new EjInloggad()
+  if (!svar.ok) throw new Error(`API-fel ${svar.status}`)
+  return svar.json()
+}
+
+/** Tar bort läsarkontot och allt som hör till det. Sessionen avslutas. */
+export async function taBortMittKonto(): Promise<void> {
+  const svar = await fetch('/api/konto', { method: 'DELETE' })
+  if (svar.status === 401) throw new EjInloggad()
+  if (!svar.ok) throw new Error((await svar.json().catch(() => null))?.detail ?? `API-fel ${svar.status}`)
+}
 
 /** Användarmanualen för redaktionen (#241): HTML och innehållsförteckning. 403 för läsare. */
 export interface Hjalp {

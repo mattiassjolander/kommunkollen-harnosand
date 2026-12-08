@@ -3,6 +3,9 @@
 - Google-inloggning (OpenID Connect, authorization code flow). Avstängd utan GOOGLE_CLIENT_ID.
 - Kontona i tabellen `konto` anger vilka Google-konton som släpps in och deras roller (#270, konton.py).
   Tillåtelselistan AUTH_ANVANDARE läses in i tabellen en gång, när tabellen är tom, och finns sedan kvar som reserv.
+- Läsarkonton (#306): med LASARKONTON=true får varje Google-konto som klarar inloggningen och saknar konto ett
+  läsarkonto. Vilka som klarar inloggningen styrs då av testanvändarna i Google Cloud Console (docs/drift.md).
+  Standard är false, och då släpps bara kontona i tabellen in.
 - Testinloggning (TESTENV=true) för utveckling och e2e. Finns inte alls annars.
 - Läsning är öppen för alla som standard. ANONYM_LASNING=false stänger den bakom inloggning.
 - Varje inloggning och nekat försök skrivs i inloggningsloggen (#227), utan e-postadress.
@@ -37,6 +40,7 @@ class Inloggning:
     anvandare: dict[str, frozenset[str]] = field(default_factory=dict)
     testenv: bool = False
     anonym_lasning: bool = False
+    lasarkonton: bool = False  # LASARKONTON: nya Google-konton får ett läsarkonto (#306)
     publik_url: str = ""  # t.ex. https://kommunkollen.example; tomt = härleds från förfrågan
 
     @property
@@ -51,6 +55,7 @@ class Inloggning:
             anvandare=las_anvandare(os.environ.get("AUTH_ANVANDARE", "")),
             testenv=os.environ.get("TESTENV", "false").lower() == "true",
             anonym_lasning=os.environ.get("ANONYM_LASNING", "true").lower() == "true",
+            lasarkonton=os.environ.get("LASARKONTON", "false").lower() == "true",
             publik_url=os.environ.get("PUBLIK_URL", "").rstrip("/"),
         )
 
@@ -190,7 +195,11 @@ def router(http_klient, logg=None) -> APIRouter:
         if claims.get("iss") not in GOOGLE_UTFARDARE or claims.get("aud") != inst.google_client_id:
             return misslyckad()
         epost = str(claims.get("email", "")).lower()
-        roller = request.app.state.konton.roller(epost) if claims.get("email_verified") else None
+        roller = (
+            request.app.state.konton.logga_in(epost, claims.get("name"), skapa=inst.lasarkonton)
+            if claims.get("email_verified") and epost
+            else None
+        )
         if roller is None:
             if logg:
                 logg.nekad("ej-behorig")

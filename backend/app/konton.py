@@ -9,6 +9,11 @@
 - Jävsdeklarationen för Om-sidan: redaktörer och utgivare, utan e-postadress. Ett fält som inte är ifyllt är None,
   och Om-sidan visar då en platshållare.
 - Senast aktiv: när ett inloggat konto senast anropade API:t, högst en gång per 5 minuter, per pseudonym kod.
+- Läsarkonton (#306): ett konto utan rollen redaktör eller utgivare. Med LASARKONTON=true skapas ett läsarkonto vid
+  den första Google-inloggningen, och sidan Redaktionen visar då bara redaktionens konton och antalet läsarkonton.
+  Läsaren tar själv bort sitt konto på sidan Mitt konto, och ett läsarkonto som inte har loggat in på 12 månader
+  gallras i schemaläggaren. Om ett läsarkonto sparas bara e-postadress, namn och två datum (skapat och senast
+  inloggad). Ingen historik skrivs om läsarkonton som skapas, tas bort eller gallras.
 
 E-postadresser skrivs aldrig i loggar, i historiken eller i felmeddelanden.
 """
@@ -52,6 +57,7 @@ FALTNAMN = {
 }
 ROLLNAMN = {"lasare": "läsare", "redaktor": "redaktör", "utgivare": "utgivare"}
 AKTIV_INTERVALL = 5 * 60  # sekunder
+LASARKONTO_SPARAS = "12 months"  # utan inloggning, sedan gallras läsarkontot
 INLASNINGEN = "Inläsningen från AUTH_ANVANDARE"
 
 
@@ -100,13 +106,84 @@ def roller(conn: psycopg.Connection, epost: str) -> frozenset[str] | None:
     return frozenset(rad["roller"]) if rad else None
 
 
+def logga_in(conn: psycopg.Connection, epost: str, namn: str | None, skapa: bool) -> frozenset[str] | None:
+    """En Google-inloggning: sparar dagens datum som senaste inloggning och returnerar rollerna, eller None om kontot
+    inte finns. Med `skapa` (LASARKONTON=true) får den som saknar konto ett läsarkonto med namnet från Google."""
+    epost = epost.strip().lower()
+    if skapa:
+        # ON CONFLICT i stället för ett fångat fel, så att databasen inte skriver adressen i sin logg.
+        conn.execute(
+            "INSERT INTO konto (epost, namn, roller) VALUES (%s, %s, ARRAY['lasare']) ON CONFLICT (epost) DO NOTHING",
+            (epost, " ".join((namn or "").split()) or None),
+        )
+    rad = conn.execute(
+        "UPDATE konto SET senast_inloggad = current_date WHERE epost = %s RETURNING roller", (epost,)
+    ).fetchone()
+    return frozenset(rad["roller"]) if rad else None
+
+
+def ar_lasarkonto(roller) -> bool:
+    return not set(roller) & REDAKTION
+
+
+# Läsarens sida Mitt konto
+
+
+def mitt_konto(conn: psycopg.Connection, epost: str) -> dict | None:
+    """Det som sparas om kontot, för sidan Mitt konto. None om kontot inte finns i tabellen."""
+    rad = conn.execute(
+        "SELECT epost, namn, roller, skapad, senast_inloggad FROM konto WHERE epost = %s", (epost.strip().lower(),)
+    ).fetchone()
+    if rad:
+        rad["lasarkonto"] = ar_lasarkonto(rad["roller"])
+    return rad
+
+
+def radera_kod(conn: psycopg.Connection, kod: str) -> None:
+    """Tar bort det som sparas under kontots pseudonyma kod: läsmarkeringen (#239) och Senast aktiv (#270).
+    Inloggningsloggen behåller sina rader och gallras efter 3 månader som förut."""
+    conn.execute("DELETE FROM lasmarkering WHERE kod = %s", (kod,))
+    conn.execute("DELETE FROM senast_aktiv WHERE kod = %s", (kod,))
+
+
+def ta_bort_mitt_konto(conn: psycopg.Connection, epost: str, hemlighet: str) -> None:
+    """Läsaren tar bort sitt eget läsarkonto, och allt som hör till det raderas direkt. Tabeller med läsarens val
+    ska peka på kontot med ON DELETE CASCADE. Redaktionens konton tas bort av utgivaren på sidan Redaktionen."""
+    epost = epost.strip().lower()
+    rad = conn.execute("SELECT roller FROM konto WHERE epost = %s FOR UPDATE", (epost,)).fetchone()
+    if rad is None:
+        raise Saknas("Kontot finns inte")
+    if not ar_lasarkonto(rad["roller"]):
+        raise Nekad("Redaktionens konton tas bort av utgivaren på sidan Redaktionen")
+    conn.execute("DELETE FROM konto WHERE epost = %s", (epost,))
+    radera_kod(conn, inloggningslogg.kod(hemlighet, epost))
+    conn.commit()
+
+
+def gallra_lasarkonton(conn: psycopg.Connection) -> int:
+    """Tar bort läsarkonton som inte har loggat in på 12 månader. Ett konto som aldrig har loggat in räknas från när
+    det skapades. Returnerar antalet. Läsmarkeringen och Senast aktiv för kontot är redan gallrade efter 3 månader
+    (inloggningslogg.gallra), eftersom en session varar högst 14 dagar efter inloggningen."""
+    return conn.execute(
+        f"""DELETE FROM konto WHERE NOT roller && ARRAY['redaktor', 'utgivare']
+            AND coalesce(senast_inloggad, skapad) < current_date - interval '{LASARKONTO_SPARAS}'"""
+    ).rowcount
+
+
 # Utgivarens sida
 
 
-def lista(conn: psycopg.Connection, hemlighet: str) -> dict:
-    """Allt för sidan Redaktionen: kontona med e-postadress, senaste inloggning och senast aktiv, och historiken."""
+def lista(conn: psycopg.Connection, hemlighet: str, dolj_lasarkonton: bool = False) -> dict:
+    """Allt för sidan Redaktionen: kontona med e-postadress, senaste inloggning och senast aktiv, och historiken.
+
+    Med `dolj_lasarkonton` (LASARKONTON=true) kommer bara redaktionens konton, och läsarkontona bara som ett antal
+    (#306). Med LASARKONTON=false är läsarna de som utgivaren själv har lagt in, och de syns som förut."""
     inloggningslogg.gallra(conn)
-    konton = conn.execute("SELECT * FROM konto ORDER BY namn NULLS FIRST, id").fetchall()
+    villkor = "WHERE roller && ARRAY['redaktor', 'utgivare']" if dolj_lasarkonton else ""
+    konton = conn.execute(f"SELECT * FROM konto {villkor} ORDER BY namn NULLS FIRST, id").fetchall()
+    antal_lasarkonton = conn.execute(
+        "SELECT count(*) AS n FROM konto WHERE NOT roller && ARRAY['redaktor', 'utgivare']"
+    ).fetchone()["n"]
     koder = {k["id"]: inloggningslogg.kod(hemlighet, k["epost"]) for k in konton}
     inloggning = {
         r["kod"]: r["senaste"]
@@ -126,7 +203,13 @@ def lista(conn: psycopg.Connection, hemlighet: str) -> dict:
         "SELECT tid, handelse, namn, utford_av, andringar FROM kontohistorik ORDER BY tid DESC, id DESC"
     ).fetchall()
     conn.commit()
-    return {"konton": konton, "historik": historik, "partier": [*PARTIER, INGET_PARTI]}
+    return {
+        "konton": konton,
+        "historik": historik,
+        "partier": [*PARTIER, INGET_PARTI],
+        "antal_lasarkonton": antal_lasarkonton,
+        "lasarkonton_dolda": dolj_lasarkonton,
+    }
 
 
 def _text(data: dict, falt: str) -> str | None:
@@ -208,21 +291,34 @@ def _finns_redan(conn, epost: str, utom: int | None = None) -> None:
 
 
 def lagg_till(conn: psycopg.Connection, data: dict, epost: str, namn: str) -> dict:
-    """Lägger till ett konto. `epost` och `namn` är den inloggade utgivarens."""
+    """Lägger till ett konto. `epost` och `namn` är den inloggade utgivarens.
+
+    Har adressen redan ett läsarkonto och får det nya kontot rollen redaktör eller utgivare, blir läsarkontot
+    redaktionens (#306). Så kan utgivaren ge en läsare rollen redaktör utan att se läsarkontona."""
     ny = _uppgifter(data)
-    _finns_redan(conn, ny["epost"])
+    befintlig = conn.execute("SELECT roller FROM konto WHERE epost = %s FOR UPDATE", (ny["epost"],)).fetchone()
+    if befintlig and not (ar_lasarkonto(befintlig["roller"]) and not ar_lasarkonto(ny["roller"])):
+        raise Ogiltigt(FINNS_REDAN)
     utford_av = _utforare(conn, epost, namn)
-    try:
+    if befintlig:
         rad = conn.execute(
-            """INSERT INTO konto (epost, namn, roller, partimedlemskap, politiska_uppdrag, anstallning_i_kommunen,
-                                  ansvarig_utgivare)
-               VALUES (%(epost)s, %(namn)s, %(roller)s, %(partimedlemskap)s, %(politiska_uppdrag)s,
-                       %(anstallning_i_kommunen)s, false) RETURNING *""",
+            """UPDATE konto SET namn = %(namn)s, roller = %(roller)s, partimedlemskap = %(partimedlemskap)s,
+                      politiska_uppdrag = %(politiska_uppdrag)s, anstallning_i_kommunen = %(anstallning_i_kommunen)s
+               WHERE epost = %(epost)s RETURNING *""",
             ny,
         ).fetchone()
-    except psycopg.errors.UniqueViolation:
-        conn.rollback()
-        raise Ogiltigt(FINNS_REDAN) from None
+    else:
+        try:
+            rad = conn.execute(
+                """INSERT INTO konto (epost, namn, roller, partimedlemskap, politiska_uppdrag, anstallning_i_kommunen,
+                                      ansvarig_utgivare)
+                   VALUES (%(epost)s, %(namn)s, %(roller)s, %(partimedlemskap)s, %(politiska_uppdrag)s,
+                           %(anstallning_i_kommunen)s, false) RETURNING *""",
+                ny,
+            ).fetchone()
+        except psycopg.errors.UniqueViolation:
+            conn.rollback()
+            raise Ogiltigt(FINNS_REDAN) from None
     andringar = [f"Roller: {_rolltext(ny['roller'])}"]
     andringar += [f"{FALTNAMN[f]}: {ny[f]}" for f in JAVSFALT if ny[f]]
     _historik(conn, "tillagd", ny["namn"], utford_av, andringar)
@@ -234,10 +330,16 @@ def lagg_till(conn: psycopg.Connection, data: dict, epost: str, namn: str) -> di
     return rad
 
 
-def andra(conn: psycopg.Connection, id: int, data: dict, epost: str, namn: str) -> dict:
+def _hamta(conn, id: int, dolj_lasarkonton: bool) -> dict:
+    """Kontot som utgivaren ändrar eller tar bort. Ett dolt läsarkonto (LASARKONTON=true) finns inte för utgivaren."""
     gammal = conn.execute("SELECT * FROM konto WHERE id = %s FOR UPDATE", (id,)).fetchone()
-    if gammal is None:
+    if gammal is None or (dolj_lasarkonton and ar_lasarkonto(gammal["roller"])):
         raise Saknas("Kontot finns inte")
+    return gammal
+
+
+def andra(conn: psycopg.Connection, id: int, data: dict, epost: str, namn: str, dolj_lasarkonton: bool = False) -> dict:
+    gammal = _hamta(conn, id, dolj_lasarkonton)
     ny = _uppgifter(data)
     sig_sjalv = gammal["epost"] == epost
     if sig_sjalv and (ny["roller"] != gammal["roller"] or ny["epost"] != gammal["epost"]):
@@ -279,18 +381,17 @@ def andra(conn: psycopg.Connection, id: int, data: dict, epost: str, namn: str) 
     return rad
 
 
-def ta_bort(conn: psycopg.Connection, id: int, epost: str, namn: str, hemlighet: str) -> None:
-    gammal = conn.execute("SELECT * FROM konto WHERE id = %s FOR UPDATE", (id,)).fetchone()
-    if gammal is None:
-        raise Saknas("Kontot finns inte")
+def ta_bort(conn: psycopg.Connection, id: int, epost: str, namn: str, hemlighet: str,
+            dolj_lasarkonton: bool = False) -> None:
+    gammal = _hamta(conn, id, dolj_lasarkonton)
     if gammal["epost"] == epost:
         raise Nekad("Du kan inte ta bort dig själv")
     if "utgivare" in gammal["roller"] and not _utgivare_kvar(conn, id):
         raise Nekad("Den sista utgivaren kan inte tas bort")
     utford_av = _utforare(conn, epost, namn)
     conn.execute("DELETE FROM konto WHERE id = %s", (id,))
-    # Senast aktiv behövs inte längre när kontot är borttaget.
-    conn.execute("DELETE FROM senast_aktiv WHERE kod = %s", (inloggningslogg.kod(hemlighet, gammal["epost"]),))
+    # Läsmarkeringen och Senast aktiv behövs inte längre när kontot är borttaget.
+    radera_kod(conn, inloggningslogg.kod(hemlighet, gammal["epost"]))
     _historik(conn, "borttagen", gammal["namn"], utford_av, [f"Roller: {_rolltext(gammal['roller'])}"])
     conn.commit()
 
@@ -335,6 +436,12 @@ class Konton:
     def roller(self, epost: str) -> frozenset[str] | None:
         with db.connect(self.database_url) as conn:
             return roller(conn, epost)
+
+    def logga_in(self, epost: str, namn: str | None, skapa: bool) -> frozenset[str] | None:
+        with db.connect(self.database_url) as conn:
+            resultat = logga_in(conn, epost, namn, skapa)
+            conn.commit()
+            return resultat
 
     def aktiv(self, epost: str) -> None:
         """Markerar senast aktiv. Inom 5 minuter från förra markeringen i processen görs inget anrop till databasen,

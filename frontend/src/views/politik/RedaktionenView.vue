@@ -162,6 +162,11 @@ async function taBort(k: Konto) {
         kommunen. Läsare står inte där. Du kan inte ändra dina egna roller eller ta bort dig själv, och den sista
         utgivaren kan inte tas bort.
       </p>
+      <p v-if="lista.lasarkonton_dolda" class="forklaring" data-testid="antal-lasarkonton">
+        Det finns <strong class="siffror">{{ lista.antal_lasarkonton }}</strong>
+        {{ lista.antal_lasarkonton === 1 ? 'läsarkonto' : 'läsarkonton' }}. Läsarnas e-postadresser och val visas inte
+        här. Ge en läsare rollen redaktör genom att lägga till ett konto med läsarens e-postadress.
+      </p>
 
       <form
         v-if="redigerar !== undefined"
