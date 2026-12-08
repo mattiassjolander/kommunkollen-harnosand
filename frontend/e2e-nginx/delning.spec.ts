@@ -87,14 +87,15 @@ async function metataggar(page: Page, request: APIRequestContext, adress: string
 const delningstaggar = (taggar: string[][]) => taggar.filter(([namn]) => /^(og|twitter):/.test(namn))
 
 test.describe('robots.txt', () => {
-  test('stängd läsning: förhandsvisarna får startsidan och bilden, övriga stoppas', async ({ request }) => {
+  test('stängd läsning: förhandsvisarna får sidorna och bilden men inte /api, övriga stoppas', async ({ request }) => {
     test.skip(!STANGD || !DELNING, 'NGINX_STANGD och NGINX_DELNING sätts av CI-jobbet nginx')
     for (const bas of [STANGD!, DELNING!]) {
       const robots = await hamtaRobots(request, bas)
       for (const agent of FORHANDSVISARE) {
-        expect(tillats(robots, agent, '/'), `${agent} /`).toBe(true)
-        expect(tillats(robots, agent, '/delning.png'), `${agent} /delning.png`).toBe(true)
-        for (const sokvag of ['/sammantraden', '/api/status', '/redaktion', '/kalender/alla.ics']) {
+        for (const sokvag of ['/', '/delning.png', '/sammantraden/123', '/arenden/1?flik=2']) {
+          expect(tillats(robots, agent, sokvag), `${agent} ${sokvag}`).toBe(true)
+        }
+        for (const sokvag of ['/api/status', '/api/sammantraden/1']) {
           expect(tillats(robots, agent, sokvag), `${agent} ${sokvag}`).toBe(false)
         }
       }
