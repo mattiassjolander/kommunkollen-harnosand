@@ -17,6 +17,7 @@ import Sokruta from './components/Sokruta.vue'
 import Statusindikator from './components/Statusindikator.vue'
 import Hogtidsrad from './components/Hogtidsrad.vue'
 import Notisikon from './components/Notisikon.vue'
+import { aterstallUrval } from './lasarval'
 import Hogtidssymbol from './components/Hogtidssymbol.vue'
 import Temavaljare from './components/Temavaljare.vue'
 import { useHogtidstema } from './hogtidstema'
@@ -44,6 +45,8 @@ function utloggad() {
 }
 provide('utloggad', utloggad)
 provide('jag', jag)
+// Följda organ och Visa allt (#307) hör till den som är inloggad.
+watch(() => jag.value?.epost, aterstallUrval)
 // Kalendern döljer prenumerationen medan läsningen är stängd, eftersom kalenderappar inte kan logga in (#220).
 provide('oppenLasning', oppenLasning)
 

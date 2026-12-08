@@ -15,6 +15,8 @@ import Kalendermanad from '../components/Kalendermanad.vue'
 import Kalendertider from '../components/Kalendertider.vue'
 import Sammantradesdetaljer from '../components/Sammantradesdetaljer.vue'
 import Sammantradespanel from '../components/Sammantradespanel.vue'
+import Urvalsrad from '../components/Urvalsrad.vue'
+import { noteraUrval, visaAllt } from '../lasarval'
 import {
   VYER,
   dagOchManad,
@@ -68,16 +70,19 @@ const datum = computed(() => {
   return valtHandelse.value?.datum ?? idag.value
 })
 
-onMounted(async () => {
+// Följda organ (#307): API:t ger bara deras sammanträden, utom med Visa allt.
+async function hamta() {
   try {
-    k.value = await hamtaKalender()
+    k.value = await hamtaKalender(visaAllt.value)
+    noteraUrval(k.value.urval)
   } catch (e) {
     if (e instanceof EjInloggad) return utloggad()
     fel.value = e instanceof Error ? e.message : String(e)
   } finally {
     laddar.value = false
   }
-})
+}
+onMounted(hamta)
 
 const handelser = computed(() =>
   (k.value?.handelser ?? []).filter((h) => !valtOrgan.value || h.organ.id === valtOrgan.value),
@@ -182,6 +187,7 @@ function vaxla(organ: string) {
   <p v-if="laddar">Hämtar kalendern…</p>
   <p v-else-if="fel" class="fel" role="alert">{{ fel }}</p>
   <template v-else-if="k">
+    <Urvalsrad @andrad="hamta" />
     <div v-if="vy !== 'lista'" class="navigering" data-testid="kalendernavigering">
       <div class="stegning">
         <button
@@ -250,8 +256,10 @@ function vaxla(organ: string) {
       <label class="filter">
         Organ
         <select v-model="valtOrgan" data-testid="organfilter">
-          <option value="">Alla organ</option>
-          <option v-for="f in k.floden" :key="f.organ" :value="f.organ">{{ f.namn }}</option>
+          <option value="">{{ k.urval ? 'Alla organ som du följer' : 'Alla organ' }}</option>
+          <option v-for="f in k.floden.filter((f) => !k?.urval || k.urval.includes(f.organ))" :key="f.organ" :value="f.organ">
+            {{ f.namn }}
+          </option>
         </select>
       </label>
       <button

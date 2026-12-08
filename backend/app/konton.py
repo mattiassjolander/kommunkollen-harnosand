@@ -14,6 +14,8 @@
   Läsaren tar själv bort sitt konto på sidan Mitt konto, och ett läsarkonto som inte har loggat in på 12 månader
   gallras i schemaläggaren. Om ett läsarkonto sparas bara e-postadress, namn och två datum (skapat och senast
   inloggad). Ingen historik skrivs om läsarkonton som skapas, tas bort eller gallras.
+- Läsarens val (#307, lasarval.py): följda organ och bevakade ärenden, under kontots pseudonyma kod. De raderas
+  med kontot och syns inte för redaktionen.
 
 E-postadresser skrivs aldrig i loggar, i historiken eller i felmeddelanden.
 """
@@ -27,7 +29,7 @@ from dataclasses import dataclass, field
 
 import psycopg
 
-from . import db, inloggningslogg
+from . import db, inloggningslogg, lasarval
 
 log = logging.getLogger("kommunkollen.konton")
 
@@ -140,10 +142,12 @@ def mitt_konto(conn: psycopg.Connection, epost: str) -> dict | None:
 
 
 def radera_kod(conn: psycopg.Connection, kod: str) -> None:
-    """Tar bort det som sparas under kontots pseudonyma kod: läsmarkeringen (#239) och Senast aktiv (#270).
-    Inloggningsloggen behåller sina rader och gallras efter 3 månader som förut."""
+    """Tar bort det som sparas under kontots pseudonyma kod: läsmarkeringen (#239), Senast aktiv (#270) och
+    läsarens val, följda organ och bevakade ärenden (#307). Inloggningsloggen behåller sina rader och gallras efter
+    3 månader som förut."""
     conn.execute("DELETE FROM lasmarkering WHERE kod = %s", (kod,))
     conn.execute("DELETE FROM senast_aktiv WHERE kod = %s", (kod,))
+    lasarval.radera(conn, kod)
 
 
 def ta_bort_mitt_konto(conn: psycopg.Connection, epost: str, hemlighet: str) -> None:
@@ -160,14 +164,24 @@ def ta_bort_mitt_konto(conn: psycopg.Connection, epost: str, hemlighet: str) -> 
     conn.commit()
 
 
-def gallra_lasarkonton(conn: psycopg.Connection) -> int:
+def gallra_lasarkonton(conn: psycopg.Connection, hemlighet: str | None = None) -> int:
     """Tar bort läsarkonton som inte har loggat in på 12 månader. Ett konto som aldrig har loggat in räknas från när
-    det skapades. Returnerar antalet. Läsmarkeringen och Senast aktiv för kontot är redan gallrade efter 3 månader
+    det skapades. Returnerar antalet. Med `hemlighet` raderas kontonas val (#307) direkt, som när läsaren själv tar
+    bort kontot. Läsmarkeringen och Senast aktiv för kontot är redan gallrade efter 3 månader
     (inloggningslogg.gallra), eftersom en session varar högst 14 dagar efter inloggningen."""
-    return conn.execute(
+    rader = conn.execute(
         f"""DELETE FROM konto WHERE NOT roller && ARRAY['redaktor', 'utgivare']
-            AND coalesce(senast_inloggad, skapad) < current_date - interval '{LASARKONTO_SPARAS}'"""
-    ).rowcount
+            AND coalesce(senast_inloggad, skapad) < current_date - interval '{LASARKONTO_SPARAS}' RETURNING epost"""
+    ).fetchall()
+    if hemlighet:
+        for r in rader:
+            radera_kod(conn, inloggningslogg.kod(hemlighet, r["epost"]))
+    return len(rader)
+
+
+def koder(conn: psycopg.Connection, hemlighet: str) -> set[str]:
+    """De pseudonyma koderna för alla konton i tabellen."""
+    return {inloggningslogg.kod(hemlighet, r["epost"]) for r in conn.execute("SELECT epost FROM konto")}
 
 
 # Utgivarens sida
