@@ -20,6 +20,11 @@ Tidsstämplarna tas ur datan, och inga kolumner har lagts till för rutan:
 - förslag som väntar (bara redaktör och utgivare): när utkastet skapades, och bara utkast och granskade uppgifter.
 - nya lagvarningar (#243, bara redaktör och utgivare): när kontrollen först hittade varningen, och bara varningar
   som fortfarande hittas och har status ny.
+- bevakade ärenden (#307): nya behandlingar i ärenden som kontot bevakar, med eller utan beslut, och nya kallelser
+  med en punkt som har ett bevakat diarienummer. Gruppen står först och visas oavsett vilka organ kontot följer.
+
+Följer kontot några organ (#307), tas poster från andra organ bort. Poster utan organ, som nyheterna från kommunen,
+står kvar.
 """
 
 from __future__ import annotations
@@ -28,11 +33,14 @@ from datetime import datetime
 
 import psycopg
 
+from .arenden import serie
 from .schema import SVERIGE
 from .sources.harnosand import organ_ref
 
 # Ordningen grupperna visas i.
-GRUPPER = ("protokoll", "kallelser", "beslut", "voteringar", "nyheter", "publicerat", "forslag", "lagvarningar")
+GRUPPER = (
+    "bevakade", "protokoll", "kallelser", "beslut", "voteringar", "nyheter", "publicerat", "forslag", "lagvarningar",
+)
 
 REDAKTIONSROLLER = {"redaktor", "utgivare"}
 
@@ -62,14 +70,18 @@ def rensa(conn: psycopg.Connection, kod: str) -> datetime:
     return rad["rensad"]
 
 
-def las(conn: psycopg.Connection, kod: str, roller, poster_per_grupp: int | None = None) -> dict:
+def las(conn: psycopg.Connection, kod: str, roller, poster_per_grupp: int | None = None,
+        organ: list[str] | None = None, bevakade: dict[int, set[tuple[str, str]]] | None = None) -> dict:
     """Det som är nytt för kontot, grupperat per typ. En grupp utan poster tas inte med.
 
     `poster_per_grupp` begränsar posterna i varje grupp (de senaste först), till exempel 3 i notispanelen (#258).
-    Antalet räknar alltid alla. Utan gräns kommer alla poster, som vyn Nytt sedan senast behöver."""
+    Antalet räknar alltid alla. Utan gräns kommer alla poster, som vyn Nytt sedan senast behöver.
+
+    `organ` är organen som kontot följer (#307), eller None för alla. `bevakade` är de bevakade ärendena med sina
+    diarienummer (lasarval.bevakade_arenden)."""
     fran = sedan(conn, kod)
     if fran is None:
-        return {"sedan": None, "grupper": []}
+        return {"sedan": None, "grupper": [], "organ": organ}
     poster = {
         "protokoll": _protokoll(conn, fran),
         "kallelser": _kallelser(conn, fran),
@@ -81,12 +93,17 @@ def las(conn: psycopg.Connection, kod: str, roller, poster_per_grupp: int | None
     if REDAKTIONSROLLER & set(roller):
         poster["forslag"] = _uppgifter(conn, fran, "skapad", ("utkast", "granskad"), redaktion=True)
         poster["lagvarningar"] = _lagvarningar(conn, fran)
+    if organ is not None:
+        poster = {typ: [p for p in lista if p["organ"] is None or p["organ"]["id"] in organ]
+                  for typ, lista in poster.items()}
+    if bevakade:
+        poster["bevakade"] = _bevakade(conn, fran, bevakade)
     grupper = [
         {"typ": typ, "antal": len(poster[typ]), "poster": poster[typ][:poster_per_grupp]}
         for typ in GRUPPER
         if poster.get(typ)
     ]
-    return {"sedan": fran, "grupper": grupper}
+    return {"sedan": fran, "grupper": grupper, "organ": organ}
 
 
 def _post(text: str, tid, organ: str | None = None, datum=None, till: str | None = None, url: str | None = None):
@@ -150,6 +167,40 @@ def _behandlingar(conn, fran, villkor: str) -> list[dict]:
               till=f"/politik/sammantraden/{r['id']}/paragraf/{r['paragraf']}")
         for r in rader
     ]
+
+
+def _bevakade(conn, fran, bevakade: dict[int, set[tuple[str, str]]]) -> list[dict]:
+    """Nya behandlingar i de bevakade ärendena och nya kallelser med en punkt som har ett bevakat diarienummer."""
+    rader = conn.execute(
+        f"""SELECT * FROM (
+              SELECT s.id, s.organ, s.datum, b.paragraf, b.rubrik, b.ordning, {_FORST_HAMTAD} AS tid
+              FROM behandling b
+              JOIN sammantrade s ON s.id = b.sammantrade_id
+              JOIN arende_behandling a ON a.sammantrade_id = b.sammantrade_id AND a.paragraf = b.paragraf
+              JOIN dokument d ON d.id = coalesce(b.dokument_id, s.dokument_id)
+              WHERE a.arende_id = ANY(%s)
+            ) x WHERE tid > %s ORDER BY datum DESC NULLS LAST, id DESC, ordning""",
+        (list(bevakade), fran),
+    ).fetchall()
+    ut = [_post(f"§ {r['paragraf']} {r['rubrik']}", r["tid"], r["organ"], r["datum"],
+                till=f"/politik/sammantraden/{r['id']}/paragraf/{r['paragraf']}") for r in rader]
+    nycklar = set().union(*bevakade.values())
+    punkter = conn.execute(
+        """SELECT k.organ, k.datum, k.typ, k.url, k.forst_sedd, p.rubrik, p.sida, p.diarienummer
+           FROM kallelse k JOIN kallelsepunkt p ON p.kallelse_id = k.id
+           WHERE k.forst_sedd > %s AND k.ersatt_av IS NULL AND p.diarienummer && %s
+           ORDER BY k.datum DESC, k.id DESC, p.ordning""",
+        (fran, sorted({d for _, d in nycklar})),
+    ).fetchall()
+    for r in punkter:
+        if any((serie(r["organ"], d), d) in nycklar for d in r["diarienummer"]):
+            # Kallelsen länkar till punktens sida i kommunens dokument, som avvikelserna (kallelsepunkter.py).
+            url = f"{r['url']}#page={r['sida']}" if r["sida"] else r["url"]
+            ut.append(_post(f"{_KALLELSETYP[r['typ']]}: {r['rubrik']}", r["forst_sedd"], r["organ"], r["datum"],
+                            url=url))
+    # Senaste sammanträdet först. Kallelsen till ett kommande sammanträde hamnar därför överst.
+    ut.sort(key=lambda p: (p["datum"] is not None, p["datum"] or p["tid"].date()), reverse=True)
+    return ut
 
 
 # Redaktionens uppgifter som går genom utkast → granskad → publicerad (ADR-0002). Varje fråga ger tid, text,

@@ -27,14 +27,21 @@ test('översikten renderar stat-kort med värde, förändring och källa', async
   await expect(soliditet.getByTestId('kallrad')).toContainText('Kolada (N03106)')
 })
 
-// Nyheterna först och för sig (#276), sedan katalogen (#263): ordningen på översikten, och ett fel i nyheterna
+// Kommande sammanträden (#307), nyheterna för sig (#276), sedan katalogen (#263): ordningen på översikten, och ett fel i nyheterna
 // döljer inte nyckeltalen.
 test('översikten visar nyheterna, katalogen, nyckeltalen och datainsamlingen i den ordningen', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByTestId('statkort')).toHaveCount(8)
   await expect(page.getByTestId('oversikt-nyheter').getByTestId('nyhet')).toHaveCount(5)
   const rubriker = await page.locator('main h1, main h2').allTextContents()
-  expect(rubriker).toEqual(['Översikt', 'Nyheter från kommunen', 'Hitta i Kommunkollen', 'Nyckeltal', 'Datainsamling'])
+  expect(rubriker).toEqual([
+    'Översikt',
+    'Kommande sammanträden', // #307
+    'Nyheter från kommunen',
+    'Hitta i Kommunkollen',
+    'Nyckeltal',
+    'Datainsamling',
+  ])
 })
 
 test('översikten visar nyckeltalen när nyheterna inte går att hämta', async ({ page }) => {

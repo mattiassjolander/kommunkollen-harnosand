@@ -439,7 +439,7 @@ En person som får logga in, med e-postadress, namn och roller (läsare, redakt�
 _Avoid_: Användare, tillåtelselista (om tabellen)
 
 **Läsarkonto**:
-Ett **konto** utan rollen redaktör eller utgivare. Med `LASARKONTON=true` får varje Google-konto som klarar inloggningen ett läsarkonto vid första inloggningen. Det sparar bara e-postadress, namn, när kontot skapades och när det senast loggade in, och senare läsarens val. Läsaren tar själv bort det på sidan **Mitt konto**, och det gallras efter 12 månader utan inloggning. Redaktionen ser bara antalet läsarkonton (#306).
+Ett **konto** utan rollen redaktör eller utgivare. Med `LASARKONTON=true` får varje Google-konto som klarar inloggningen ett läsarkonto vid första inloggningen. Det sparar bara e-postadress, namn, när kontot skapades och när det senast loggade in, och läsarens val: **följda organ** och **bevakningar** (#307). Läsaren tar själv bort det på sidan **Mitt konto**, och det gallras efter 12 månader utan inloggning. Redaktionen ser bara antalet läsarkonton (#306).
 _Avoid_: Användarkonto, prenumerant
 
 **Jävsdeklaration**:
@@ -460,6 +460,15 @@ Det som är nytt för ett inloggat konto sedan kontots föregående inloggning, 
 
 **Läsmarkering**:
 Tiden då ett konto senast klickade *Rensa alla* för Nytt sedan senast. Den sparas på servern med kontots pseudonyma kod och gallras efter 3 månader, som inloggningsloggen.
+
+**Följda organ**:
+De organ som ett inloggat konto har valt på sidan **Mitt konto**. Översikten, Nytt sedan senast, kalendern och notisikonen visar då bara dem, med raden "Visar: … · Visa allt" överst. *Visa allt* gäller bara för stunden. Utan valda organ visas allt. Det som inte hör till något organ, som nyheterna från kommunen, visas alltid (#307).
+_Avoid_: Prenumeration, filter (om valet på kontot)
+
+**Bevakning**:
+Ett ärende som ett inloggat konto bevakar. Ärendet pekas ut med sina diarienummer, i ärendespårningens diarieserie, eftersom ärendets id kan ändras. Nya behandlingar och kallelsepunkter i ärendet visas i gruppen *Bevakade ärenden* i Nytt sedan senast, oavsett följda organ. Partier och politiker kan inte bevakas (#307).
+
+Följda organ och bevakningar sparas med kontots pseudonyma kod, raderas med kontot och syns inte för redaktionen.
 
 **Automatiskt tolkad uppgift**:
 En uppgift som plattformen har läst ut ur ett protokoll utan att någon redaktör har granskat den. Den visas för läsare med en markering om att den inte är granskad. När redaktionen har granskat hela protokollet är det ett **granskat protokoll**, och uppgifterna visas då med datumet för granskningen.
