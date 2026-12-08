@@ -110,8 +110,9 @@ månad som bara anges som inställd) ingår inte. Händelserna:
   DTSTART och högre SEQUENCE med samma UID.
 - **Tid:** DTSTART och DTEND med `TZID=Europe/Stockholm` och en VTIMEZONE. Ett hållet sammanträde har
   protokollets start- och sluttid. Ett planerat sammanträde har planens starttid, och sluttiden är starttiden
-  plus medianlängden för organets sammanträden enligt protokollen (3 timmar för fullmäktige och 4 för övriga
-  utan historik). Beskrivningen säger då att sluttiden är ungefärlig. Utan starttid blir det en heldag.
+  plus organets standardlängd: 8 timmar för kommunstyrelsen och 4 timmar för övriga organ, enligt hur länge
+  sammanträdena normalt pågår (#304). Sluttiden går inte förbi 23.59. Beskrivningen säger då att sluttiden är
+  ungefärlig. Utan starttid blir det en heldag.
 - **Plats:** protokollets, annars kallelsens, annars platsen i organets senaste protokoll. I det sista fallet
   säger beskrivningen att platsen är antagen.
 - **Status:** ett inställt eller borttaget sammanträde finns kvar med `STATUS:CANCELLED` och "Inställt:" eller
