@@ -14,8 +14,8 @@
   Läsaren tar själv bort sitt konto på sidan Mitt konto, och ett läsarkonto som inte har loggat in på 12 månader
   gallras i schemaläggaren. Om ett läsarkonto sparas bara e-postadress, namn och två datum (skapat och senast
   inloggad). Ingen historik skrivs om läsarkonton som skapas, tas bort eller gallras.
-- Läsarens val (#307, lasarval.py): följda organ och bevakade ärenden, under kontots pseudonyma kod. De raderas
-  med kontot och syns inte för redaktionen.
+- Läsarens val (#307, #308, lasarval.py): följda organ, bevakade ärenden och notisinställningar, under kontots
+  pseudonyma kod. De raderas med kontot och syns inte för redaktionen.
 
 E-postadresser skrivs aldrig i loggar, i historiken eller i felmeddelanden.
 """
@@ -143,7 +143,7 @@ def mitt_konto(conn: psycopg.Connection, epost: str) -> dict | None:
 
 def radera_kod(conn: psycopg.Connection, kod: str) -> None:
     """Tar bort det som sparas under kontots pseudonyma kod: läsmarkeringen (#239), Senast aktiv (#270) och
-    läsarens val, följda organ och bevakade ärenden (#307). Inloggningsloggen behåller sina rader och gallras efter
+    läsarens val, följda organ, bevakade ärenden (#307) och notisinställningar (#308). Inloggningsloggen behåller sina rader och gallras efter
     3 månader som förut."""
     conn.execute("DELETE FROM lasmarkering WHERE kod = %s", (kod,))
     conn.execute("DELETE FROM senast_aktiv WHERE kod = %s", (kod,))

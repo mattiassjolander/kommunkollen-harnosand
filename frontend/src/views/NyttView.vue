@@ -2,14 +2,16 @@
 // Vyn Nytt sedan senast (#258): allt som är nytt sedan förra inloggningen eller "Rensa alla", grupperat per typ.
 // Den nås från notispanelen i sidhuvudet och finns inte i navigeringen. Varje grupp visar de 10 senaste posterna
 // och en knapp som fäller ut resten. Läsmarkeringen sparas i databasen per konto, inget sparas i webbläsaren.
-import { inject, nextTick, onMounted, ref, watch, type Ref } from 'vue'
+//
+// Grupper som läsaren har stängt av på sidan Mitt konto (#308) står under en hopfälld rad, "Dolt enligt dina
+// inställningar (N)", så att inget försvinner utan att det märks. N är antalet poster i dem.
+import { computed, inject, nextTick, onMounted, ref, watch, type Ref } from 'vue'
 import { EjInloggad, hamtaNytt, type Jag, type Nytt, type Nyttyp } from '../api'
 import { datumTid } from '../format'
-import { forled, rensaAllt, RUBRIK, uppdateraNytt } from '../nytt'
+import { rensaAllt, uppdateraNytt } from '../nytt'
 import { noteraUrval, visaAllt } from '../lasarval'
+import Nyttgrupp from '../components/Nyttgrupp.vue'
 import Urvalsrad from '../components/Urvalsrad.vue'
-
-const I_GRUPPEN = 10
 
 const jag = inject<Ref<Jag | null>>('jag', ref(null))
 const utloggad = inject<() => void>('utloggad', () => {})
@@ -20,6 +22,8 @@ const fel = ref('')
 const rensar = ref(false)
 const rensat = ref(false)
 const utfallda = ref(new Set<Nyttyp>())
+const visaDolda = ref(false)
+const antalDolda = computed(() => (nytt.value?.dolda ?? []).reduce((s, g) => s + g.antal, 0))
 
 async function hamta() {
   laddar.value = true
@@ -49,6 +53,7 @@ async function rensa() {
     await rensaAllt()
     await hamta()
     utfallda.value = new Set()
+    visaDolda.value = false
     rensat.value = true
     // Knappen försvinner med grupperna, så fokus går till notisikonen i sidhuvudet.
     await nextTick()
@@ -86,7 +91,7 @@ function urvalAndrat() {
             {{ nytt.sedan ? `Sedan ${datumTid(nytt.sedan)}` : 'Det som är nytt sedan förra inloggningen.' }}
           </p>
           <button
-            v-if="nytt.grupper.length"
+            v-if="nytt.grupper.length || nytt.dolda.length"
             type="button"
             class="knapp"
             :disabled="rensar"
@@ -102,37 +107,42 @@ function urvalAndrat() {
         <p v-else-if="!nytt.grupper.length" class="inget" data-testid="nytt-vy-inget">
           {{ nytt.sedan ? `Inget nytt sedan ${datumTid(nytt.sedan)}.` : 'Inget nytt.' }}
         </p>
-        <section
+        <Nyttgrupp
           v-for="g in nytt.grupper"
           :key="g.typ"
-          class="grupp"
-          :aria-labelledby="`nyttvy-${g.typ}`"
-          data-testid="nytt-vy-grupp"
-          :data-typ="g.typ"
-        >
-          <h2 :id="`nyttvy-${g.typ}`">
-            {{ RUBRIK[g.typ] }} <span class="antal tal" data-testid="nytt-vy-antal">{{ g.antal }}</span>
+          :grupp="g"
+          :utfalld="utfallda.has(g.typ)"
+          @vaxla="vaxla(g.typ)"
+        />
+        <div v-if="nytt.dolda.length" class="dolt" data-testid="nytt-vy-dolt">
+          <h2 class="doltrad">
+            <button
+              type="button"
+              class="doltknapp"
+              :aria-expanded="visaDolda"
+              aria-controls="nyttvy-dolda"
+              data-testid="nytt-vy-visa-dolt"
+              @click="visaDolda = !visaDolda"
+            >
+              <span class="pil" aria-hidden="true">{{ visaDolda ? '▾' : '▸' }}</span>
+              Dolt enligt dina inställningar ({{ antalDolda }})
+            </button>
           </h2>
-          <ul :id="`nyttvy-lista-${g.typ}`">
-            <li v-for="(p, i) in utfallda.has(g.typ) ? g.poster : g.poster.slice(0, I_GRUPPEN)" :key="i">
-              <span v-if="forled(p)" class="forled">{{ forled(p) }} · </span>
-              <RouterLink v-if="p.till" :to="p.till">{{ p.text }}</RouterLink>
-              <a v-else-if="p.url" :href="p.url" rel="noopener">{{ p.text }}</a>
-              <template v-else>{{ p.text }}</template>
-            </li>
-          </ul>
-          <button
-            v-if="g.poster.length > I_GRUPPEN"
-            type="button"
-            class="lankknapp"
-            :aria-expanded="utfallda.has(g.typ)"
-            :aria-controls="`nyttvy-lista-${g.typ}`"
-            data-testid="nytt-vy-visa-alla"
-            @click="vaxla(g.typ)"
-          >
-            {{ utfallda.has(g.typ) ? 'Visa färre' : `Visa alla ${g.antal}` }}
-          </button>
-        </section>
+          <div v-show="visaDolda" id="nyttvy-dolda">
+            <p class="ingress">
+              Det här har du stängt av på <RouterLink to="/konto#notiser">Mitt konto</RouterLink>. Det räknas inte i
+              notisikonen.
+            </p>
+            <Nyttgrupp
+              v-for="g in nytt.dolda"
+              :key="g.typ"
+              :grupp="g"
+              :utfalld="utfallda.has(g.typ)"
+              :niva="3"
+              @vaxla="vaxla(g.typ)"
+            />
+          </div>
+        </div>
       </template>
       <p v-if="fel" class="fel" role="alert">{{ fel }}</p>
     </template>
@@ -172,47 +182,37 @@ function urvalAndrat() {
 .knapp:disabled {
   opacity: 0.6;
 }
-.grupp {
-  padding: 16px 0;
+.dolt {
+  padding-top: 16px;
   border-top: 1px solid var(--line);
 }
-.grupp h2 {
-  font-size: 15px;
-  margin-bottom: 6px;
-}
-.antal {
-  display: inline-block;
-  min-width: 20px;
-  margin-left: 4px;
-  padding: 0 6px;
-  border-radius: 4px;
-  background: var(--accent-wash);
-  color: var(--ink);
-  font-size: 12px;
-  text-align: center;
-}
-ul {
+.doltrad {
   margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: 14px;
+  font-size: 15px;
 }
-li {
-  padding: 3px 0;
-}
-.forled {
-  color: var(--ink-secondary);
-}
-.lankknapp {
-  margin-top: 6px;
+/* Hela raden är klickytan, minst 24 px hög (WCAG 2.5.8). */
+.doltknapp {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
   padding: 0;
   border: none;
   background: none;
-  color: var(--accent);
+  color: var(--ink-secondary);
   font: inherit;
-  font-size: 13px;
-  text-decoration: underline;
+  font-weight: 600;
   cursor: pointer;
+}
+.doltknapp:hover {
+  color: var(--ink);
+}
+.pil {
+  display: inline-block;
+  width: 1em;
+}
+#nyttvy-dolda .ingress {
+  margin-top: 4px;
 }
 .fel {
   color: var(--status-critical);

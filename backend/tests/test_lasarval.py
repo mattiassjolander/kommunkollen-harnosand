@@ -58,7 +58,7 @@ def test_nytt_och_kalendern_visar_bara_de_valda_organen_och_allt_utan_val(api, d
     logga_in(api, "lasare", database_url)
 
     # Utan val visas allt.
-    assert api.get("/api/konto/val").json() == {"organ": [], "bevakningar": []}
+    assert api.get("/api/konto/val").json() == {"organ": [], "bevakningar": [], "avstangda": []}
     g = grupper(api)
     assert {p["organ"]["id"] for p in g["protokoll"]["poster"]} == {"KS", "SOC"}
     assert "kallelser" in g

@@ -13,7 +13,7 @@ const AVSNITT = [
   'Inloggning med Google',
   'Inloggningsloggen',
   'Nytt sedan senast',
-  'Följ nämnder och bevaka ärenden', // #307
+  'Följ nämnder, bevaka ärenden och notiser', // #307, #308
   'Hur länge vi sparar uppgifterna',
   'Kakor och lagring',
   'Besöksstatistik',

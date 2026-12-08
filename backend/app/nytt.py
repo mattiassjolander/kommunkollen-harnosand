@@ -25,6 +25,10 @@ Tidsstämplarna tas ur datan, och inga kolumner har lagts till för rutan:
 
 Följer kontot några organ (#307), tas poster från andra organ bort. Poster utan organ, som nyheterna från kommunen,
 står kvar.
+
+Grupper som kontot har stängt av i notisinställningarna (#308, lasarval.NOTISVAL) står i "dolda" i stället för i
+"grupper". De räknas inte i notisikonens antal och visas inte i panelen. Vyn /nytt visar dem under raden "Dolt enligt
+dina inställningar", så att inget försvinner utan att det märks.
 """
 
 from __future__ import annotations
@@ -71,17 +75,19 @@ def rensa(conn: psycopg.Connection, kod: str) -> datetime:
 
 
 def las(conn: psycopg.Connection, kod: str, roller, poster_per_grupp: int | None = None,
-        organ: list[str] | None = None, bevakade: dict[int, set[tuple[str, str]]] | None = None) -> dict:
+        organ: list[str] | None = None, bevakade: dict[int, set[tuple[str, str]]] | None = None,
+        dolda: set[str] | None = None) -> dict:
     """Det som är nytt för kontot, grupperat per typ. En grupp utan poster tas inte med.
 
     `poster_per_grupp` begränsar posterna i varje grupp (de senaste först), till exempel 3 i notispanelen (#258).
     Antalet räknar alltid alla. Utan gräns kommer alla poster, som vyn Nytt sedan senast behöver.
 
     `organ` är organen som kontot följer (#307), eller None för alla. `bevakade` är de bevakade ärendena med sina
-    diarienummer (lasarval.bevakade_arenden)."""
+    diarienummer (lasarval.bevakade_arenden). `dolda` är grupperna som kontot har stängt av (#308,
+    lasarval.dolda_grupper): de kommer i "dolda" i stället för i "grupper"."""
     fran = sedan(conn, kod)
     if fran is None:
-        return {"sedan": None, "grupper": [], "organ": organ}
+        return {"sedan": None, "grupper": [], "dolda": [], "organ": organ}
     poster = {
         "protokoll": _protokoll(conn, fran),
         "kallelser": _kallelser(conn, fran),
@@ -103,7 +109,13 @@ def las(conn: psycopg.Connection, kod: str, roller, poster_per_grupp: int | None
         for typ in GRUPPER
         if poster.get(typ)
     ]
-    return {"sedan": fran, "grupper": grupper, "organ": organ}
+    dolda = dolda or set()
+    return {
+        "sedan": fran,
+        "grupper": [g for g in grupper if g["typ"] not in dolda],
+        "dolda": [g for g in grupper if g["typ"] in dolda],
+        "organ": organ,
+    }
 
 
 def _post(text: str, tid, organ: str | None = None, datum=None, till: str | None = None, url: str | None = None):

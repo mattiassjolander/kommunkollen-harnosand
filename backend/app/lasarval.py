@@ -1,4 +1,4 @@
-"""Läsarens val (#307): följda organ och bevakade ärenden, på sidan Mitt konto.
+"""Läsarens val (#307, #308): följda organ, bevakade ärenden och notisinställningar, på sidan Mitt konto.
 
 - **Följda organ.** Läsaren väljer bland de fem organen. Med minst ett valt organ visar Översikten, Nytt sedan
   senast, kalendern och notisikonen bara de organen. Utan val visas allt. Det som inte hör till något organ, som
@@ -8,6 +8,10 @@
   "Ärenden för kännedom" har stående diarienummer och räknas inte. Ett ärende utan diarienummer kan inte bevakas.
   Nya behandlingar och kallelsepunkter i ett bevakat ärende visas i gruppen Bevakade ärenden i Nytt, oavsett organ.
 - Partier och politiker kan inte bevakas (#307, beslut 3): det kan avslöja en politisk åsikt.
+- **Notisinställningar (#308).** Läsaren väljer vilka grupper i Nytt sedan senast som räknas som nytt. Allt är
+  påslaget som standard, och bara de avstängda sparas. En avstängd grupp räknas inte i notisikonens antal och syns
+  inte i panelen. I vyn /nytt står den under raden "Dolt enligt dina inställningar". Notiserna finns bara i appen:
+  ingen e-post, inga push-notiser och ingen ics.
 
 Valen sparas under kontots pseudonyma kod (`inloggningslogg.kod`), aldrig med e-postadressen, och skrivs inte i
 någon logg. De raderas med kontot (`konton.radera_kod`), och val vars kod inte längre hör till något konto gallras
@@ -162,6 +166,46 @@ def bevakningar(conn: psycopg.Connection, kod: str) -> list[dict]:
     return ut
 
 
+# Notisinställningar (#308)
+
+# Valen i den ordning de står på sidan Mitt konto, och grupperna i Nytt som varje val gäller (nytt.GRUPPER).
+# Protokoll och beslut är ett val. Förslag och lagvarningar finns bara för redaktör och utgivare.
+NOTISVAL: dict[str, tuple[str, ...]] = {
+    "protokoll": ("protokoll", "beslut"),
+    "voteringar": ("voteringar",),
+    "kallelser": ("kallelser",),
+    "bevakade": ("bevakade",),
+    "nyheter": ("nyheter",),
+    "publicerat": ("publicerat",),
+    "forslag": ("forslag",),
+    "lagvarningar": ("lagvarningar",),
+}
+
+
+def avstangda(conn: psycopg.Connection, kod: str) -> list[str]:
+    """De avstängda valen i sidans ordning. Tom lista = allt är påslaget."""
+    valda = {r["grupp"] for r in conn.execute("SELECT grupp FROM avstangd_notis WHERE kod = %s", (kod,))}
+    return [v for v in NOTISVAL if v in valda]
+
+
+def spara_avstangda(conn: psycopg.Connection, kod: str, val) -> list[str]:
+    if not isinstance(val, list) or not all(isinstance(v, str) for v in val):
+        raise Ogiltigt("De avstängda grupperna ska vara en lista")
+    okanda = sorted(set(val) - set(NOTISVAL))
+    if okanda:
+        raise Ogiltigt(f"Gruppen {okanda[0]} finns inte")
+    conn.execute("DELETE FROM avstangd_notis WHERE kod = %s", (kod,))
+    for v in dict.fromkeys(val):
+        conn.execute("INSERT INTO avstangd_notis (kod, grupp) VALUES (%s, %s)", (kod, v))
+    conn.commit()
+    return avstangda(conn, kod)
+
+
+def dolda_grupper(conn: psycopg.Connection, kod: str) -> set[str]:
+    """Grupperna i Nytt (nytt.GRUPPER) som kontot har stängt av."""
+    return {g for v in avstangda(conn, kod) for g in NOTISVAL[v]}
+
+
 # Radering och gallring
 
 
@@ -169,6 +213,7 @@ def radera(conn: psycopg.Connection, kod: str) -> None:
     """Tar bort kontots val. Anropas av konton.radera_kod, när kontot tas bort."""
     conn.execute("DELETE FROM foljt_organ WHERE kod = %s", (kod,))
     conn.execute("DELETE FROM bevakning WHERE kod = %s", (kod,))
+    conn.execute("DELETE FROM avstangd_notis WHERE kod = %s", (kod,))
 
 
 def gallra(conn: psycopg.Connection, koder: set[str]) -> int:
@@ -178,4 +223,6 @@ def gallra(conn: psycopg.Connection, koder: set[str]) -> int:
         "DELETE FROM foljt_organ WHERE NOT kod = ANY(%s) RETURNING kod", (lista,))}
     borttagna |= {r["kod"] for r in conn.execute(
         "DELETE FROM bevakning WHERE NOT kod = ANY(%s) RETURNING kod", (lista,))}
+    borttagna |= {r["kod"] for r in conn.execute(
+        "DELETE FROM avstangd_notis WHERE NOT kod = ANY(%s) RETURNING kod", (lista,))}
     return len(borttagna)
