@@ -8,6 +8,7 @@
 // - kontona, historiken över dem och Senast aktiv (#270, backend/app/konton.py).
 // - läsarkontona (#306, LASARKONTON, backend/app/konton.py): vad som sparas, gallringen efter 12 månader och sidan
 //   Mitt konto (KontoView.vue), där läsaren tar bort sitt konto.
+// - följda organ och bevakade ärenden (#307, backend/app/lasarval.py): vad som sparas och att det raderas med kontot.
 // - besöksstatistiken med Cloudflare Web Analytics (#242, nginx.conf och webbanalys.ts). Sidan säger om den är på,
 //   utifrån markeringen som nginx lägger in när WEBBANALYS_TOKEN är satt.
 // Personuppgiftsansvarig är den som driver plattformen (organisation). Den och e-posten kommer ur redaktionsuppgifter.ts.
@@ -100,7 +101,8 @@ const LAGRING = [
       <ul data-testid="lasarkonton">
         <li>
           För ditt läsarkonto sparar vi e-postadressen och namnet från Google-kontot, och när kontot skapades och när du
-          senast loggade in (datum). Inget annat sparas om kontot.
+          senast loggade in (datum). Följer du nämnder eller bevakar ärenden sparas också de valen, se
+          <a href="#ip-folj-och-bevaka">Följ nämnder och bevaka ärenden</a>. Inget annat sparas om kontot.
         </li>
         <li>
           Redaktionen ser inte läsarnas e-postadresser eller val, bara hur många läsarkonton det finns. Utgivarna ser
@@ -108,7 +110,8 @@ const LAGRING = [
         </li>
         <li>
           Du tar själv bort ditt konto på sidan <RouterLink to="/konto">Mitt konto</RouterLink>. Då raderas kontot och
-          allt som hör till det direkt, också läsmarkeringen och Senast aktiv. Inloggningsloggen behåller sina rader med
+          allt som hör till det direkt, också läsmarkeringen, Senast aktiv, nämnderna du följer och ärendena du bevakar.
+          Inloggningsloggen behåller sina rader med
           den pseudonyma koden, och de tas bort efter 3 månader som vanligt.
         </li>
         <li>Ett läsarkonto som inte har loggat in på 12 månader tas bort automatiskt, på samma sätt.</li>
@@ -159,7 +162,8 @@ const LAGRING = [
         </li>
         <li>
           <strong>Läsarkonton:</strong> för att du ska kunna logga in och läsa när läsningen kräver inloggning, och för
-          att komma ihåg det du själv väljer, som läsmarkeringen för Nytt sedan senast.
+          att komma ihåg det du själv väljer, som läsmarkeringen för Nytt sedan senast, nämnderna du följer och ärendena
+          du bevakar.
         </li>
         <li><strong>Den som kontaktar oss:</strong> för att kunna svara och rätta fel.</li>
       </ul>
@@ -239,6 +243,30 @@ const LAGRING = [
       </ul>
     </section>
 
+    <section class="kort" aria-labelledby="ip-folj-och-bevaka">
+      <h2 id="ip-folj-och-bevaka">Följ nämnder och bevaka ärenden</h2>
+      <p>
+        På sidan <RouterLink to="/konto">Mitt konto</RouterLink> kan den som är inloggad välja vilka nämnder och andra
+        organ som ska visas, och se de ärenden som den bevakar. Det gäller läsare och redaktionen.
+      </p>
+      <ul data-testid="folj-och-bevaka">
+        <li>
+          Vi sparar organen du följer och diarienumren för ärendena du bevakar, med kontots pseudonyma kod, samma kod som
+          i inloggningsloggen. Ingen e-postadress och ingen tidpunkt sparas med valen, och ingenting sparas i
+          webbläsaren. <em>Visa allt</em> gäller bara för stunden och sparas inte.
+        </li>
+        <li>Redaktionen ser inte dina val, och de skrivs inte i någon logg.</li>
+        <li>
+          Det går inte att bevaka partier eller enskilda politiker. Det skulle kunna avslöja en politisk åsikt, som är en
+          känslig personuppgift.
+        </li>
+        <li>
+          Valen raderas direkt när kontot tas bort, också när ett läsarkonto tas bort automatiskt efter 12 månader utan
+          inloggning. Du kan när som helst ändra dem eller sluta bevaka ett ärende på sidan Mitt konto.
+        </li>
+      </ul>
+    </section>
+
     <section class="kort" aria-labelledby="ip-lagringstid">
       <h2 id="ip-lagringstid">Hur länge vi sparar uppgifterna</h2>
       <dl class="uppgifter">
@@ -253,6 +281,8 @@ const LAGRING = [
         <dd>3 månader, eller tills kontot tas bort.</dd>
         <dt>Senast aktiv</dt>
         <dd>3 månader, eller tills kontot tas bort.</dd>
+        <dt>Följda organ och bevakade ärenden</dt>
+        <dd data-testid="val-lagringstid">Tills du ändrar dem eller kontot tas bort.</dd>
         <dt>Läsarkontona</dt>
         <dd data-testid="lasarkonto-lagringstid">
           Tills du tar bort kontot på sidan Mitt konto, eller 12 månader efter din senaste inloggning.

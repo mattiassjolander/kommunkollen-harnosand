@@ -8,6 +8,7 @@ import { useRoute } from 'vue-router'
 import { datumTid } from '../format'
 import { antalNytt, forled, kortAntal, panelensNytt, rensaAllt, RUBRIK, uppdateraNytt } from '../nytt'
 import { oppenPanel } from '../sidhuvudpanel'
+import Urvalsrad from './Urvalsrad.vue'
 
 const oppen = ref(false)
 const rensar = ref(false)
@@ -111,6 +112,8 @@ onBeforeUnmount(() => {
       data-testid="notis-panel"
     >
       <h2 id="notis-rubrik" class="rubrik">Nytt sedan senast</h2>
+      <!-- Följda organ (#307): bara de visas, utom med Visa allt. Bevakade ärenden står först, oavsett organ. -->
+      <Urvalsrad @andrad="uppdateraNytt" />
       <template v-if="panelensNytt?.grupper.length">
         <p v-if="panelensNytt.sedan" class="sedan">Sedan {{ datumTid(panelensNytt.sedan) }}</p>
         <section

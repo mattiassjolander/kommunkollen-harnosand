@@ -158,6 +158,7 @@ async function hamta<T>(url: string): Promise<T> {
 
 // Nytt sedan senast (#239): det som är nytt sedan föregående inloggning eller "Rensa alla", per typ.
 export type Nyttyp =
+  | 'bevakade'
   | 'protokoll'
   | 'kallelser'
   | 'beslut'
@@ -184,9 +185,17 @@ export interface Nyttgrupp {
 export interface Nytt {
   sedan: string | null
   grupper: Nyttgrupp[]
+  /** Organen som visas (#307): de som kontot följer, eller null för alla. */
+  organ: string[] | null
 }
-/** `poster` begränsar posterna per grupp (notispanelen ber om 3). Utan den kommer alla. */
-export const hamtaNytt = (poster?: number) => hamta<Nytt>(`/api/nytt${poster ? `?poster=${poster}` : ''}`)
+/** `poster` begränsar posterna per grupp (notispanelen ber om 3). Utan den kommer alla. `alla` = Visa allt (#307). */
+export function hamtaNytt(poster?: number, alla = false): Promise<Nytt> {
+  const q = new URLSearchParams()
+  if (poster) q.set('poster', String(poster))
+  if (alla) q.set('alla', 'true')
+  const fraga = q.toString()
+  return hamta<Nytt>(`/api/nytt${fraga ? `?${fraga}` : ''}`)
+}
 export async function rensaNytt(): Promise<void> {
   const svar = await fetch('/api/nytt/rensning', { method: 'POST' })
   if (svar.status === 401) throw new EjInloggad()
@@ -337,6 +346,38 @@ export async function taBortMittKonto(): Promise<void> {
   if (svar.status === 401) throw new EjInloggad()
   if (!svar.ok) throw new Error((await svar.json().catch(() => null))?.detail ?? `API-fel ${svar.status}`)
 }
+
+// Läsarens val (#307): följda organ och bevakade ärenden. Valen skickas i anropens innehåll, inte i adressen.
+export interface Bevakning {
+  /** Null när diarienumret inte längre finns i något ärende. */
+  arende: { id: number; rubrik: string | null; senast: string | null } | null
+  diarienummer: string[]
+  nycklar: { serie: string; diarienummer: string }[]
+}
+export interface Lasarval {
+  organ: string[]
+  bevakningar: Bevakning[]
+}
+
+async function skickaVal<T>(url: string, metod: string, data: unknown): Promise<T> {
+  const svar = await fetch(url, {
+    method: metod,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  })
+  if (svar.status === 401) throw new EjInloggad()
+  if (!svar.ok) throw new Error((await svar.json().catch(() => null))?.detail ?? `API-fel ${svar.status}`)
+  return svar.json()
+}
+
+export const hamtaLasarval = () => hamta<Lasarval>('/api/konto/val')
+export const sparaFoljdaOrgan = (organ: string[]) =>
+  skickaVal<{ organ: string[] }>('/api/konto/organ', 'PUT', { organ })
+export const bevakaArende = (arende_id: number) => skickaVal<unknown>('/api/konto/bevakningar', 'POST', { arende_id })
+export const slutaBevakaArende = (arende_id: number) =>
+  skickaVal<unknown>('/api/konto/bevakningar/borttagning', 'POST', { arende_id })
+export const slutaBevaka = (nycklar: Bevakning['nycklar']) =>
+  skickaVal<unknown>('/api/konto/bevakningar/borttagning', 'POST', { nycklar })
 
 /** Användarmanualen för redaktionen (#241): HTML och innehållsförteckning. 403 för läsare. */
 export interface Hjalp {
@@ -1494,6 +1535,10 @@ export interface Arende {
     Beslutsdelar) | null
   /** Publicerade länkar till tidningsartiklar om ärendets behandlingar (#238). */
   artikellankar?: Artikellank[]
+  /** Bevaka ärendet (#307): ett ärende utan diarienummer kan inte bevakas. */
+  kan_bevakas: boolean
+  /** Om den inloggade bevakar ärendet, null utan inloggning. */
+  bevakas: boolean | null
 }
 
 export const hamtaArende = (id: number | string) => hamtaEllerSaknas<Arende>(`/api/arenden/${id}`)
@@ -2232,10 +2277,13 @@ export interface Kalender {
   idag: string
   floden: { organ: string; namn: string; flode: string }[]
   handelser: Kalenderhandelse[]
+  /** Organen som visas (#307): de som kontot följer, eller null för alla. */
+  urval: string[] | null
 }
 
-export async function hamtaKalender(): Promise<Kalender> {
-  const svar = await fetch('/api/kalender')
+/** `alla` = Visa allt (#307): också organ som kontot inte följer. */
+export async function hamtaKalender(alla = false): Promise<Kalender> {
+  const svar = await fetch(alla ? '/api/kalender?alla=true' : '/api/kalender')
   if (svar.status === 401) throw new EjInloggad()
   if (!svar.ok) throw new Error(`API-fel ${svar.status}`)
   return svar.json()

@@ -2,9 +2,25 @@
 // Mitt konto (#306): det som sparas om den inloggades konto, och läsaren tar bort sitt läsarkonto. Då raderas kontot
 // och allt som hör till det direkt (backend/app/konton.py, ta_bort_mitt_konto). Redaktionens konton tas bort av
 // utgivaren på sidan Redaktionen. Ändras det som sparas ska IntegritetView.vue ändras samtidigt.
+//
+// Följ nämnder och bevaka ärenden (#307): läsaren väljer organ, och Översikten, Nytt sedan senast, kalendern och
+// notisikonen visar då bara dem. Bevakade ärenden listas med en länk och Sluta bevaka. Partier och politiker kan inte
+// bevakas. Valen hör till kontot och raderas med det.
 import { inject, nextTick, onMounted, ref, watch, type Ref } from 'vue'
-import { EjInloggad, hamtaMittKonto, taBortMittKonto, type Jag, type MittKonto } from '../api'
+import {
+  EjInloggad,
+  hamtaLasarval,
+  hamtaMittKonto,
+  slutaBevaka,
+  sparaFoljdaOrgan,
+  taBortMittKonto,
+  type Bevakning,
+  type Jag,
+  type MittKonto,
+} from '../api'
 import { datum } from '../format'
+import { foljda, hamtaOrganlista, organlista, visaAllt } from '../lasarval'
+import { uppdateraNytt } from '../nytt'
 
 const ROLLER: Record<string, string> = { lasare: 'läsare', redaktor: 'redaktör', utgivare: 'utgivare' }
 
@@ -21,16 +37,63 @@ const borttaget = ref(false)
 const bekraftaKnapp = ref<HTMLButtonElement | null>(null)
 const taBortKnapp = ref<HTMLButtonElement | null>(null)
 
+// Följ nämnder och bevakade ärenden (#307).
+const valda = ref<string[]>([])
+const sparar = ref(false)
+const sparat = ref('')
+const valfel = ref('')
+const bevakningar = ref<Bevakning[]>([])
+const bevakningsbesked = ref('')
+const bevakningsrubrik = ref<HTMLElement | null>(null)
+
 async function hamta() {
   laddar.value = true
   fel.value = ''
   try {
-    konto.value = await hamtaMittKonto()
+    const [k, val] = await Promise.all([hamtaMittKonto(), hamtaLasarval(), hamtaOrganlista()])
+    konto.value = k
+    valda.value = val.organ
+    bevakningar.value = val.bevakningar
   } catch (e) {
     if (e instanceof EjInloggad) return utloggad()
     fel.value = 'Kontot kunde inte hämtas.'
   } finally {
     laddar.value = false
+  }
+}
+
+async function sparaOrgan() {
+  sparar.value = true
+  sparat.value = ''
+  valfel.value = ''
+  try {
+    const { organ } = await sparaFoljdaOrgan(valda.value)
+    valda.value = organ
+    foljda.value = organ
+    visaAllt.value = false
+    sparat.value = organ.length ? 'Sparat. Du följer nu de valda organen.' : 'Sparat. Du ser alla organ.'
+    void uppdateraNytt()
+  } catch (e) {
+    if (e instanceof EjInloggad) return utloggad()
+    valfel.value = 'Valet kunde inte sparas. Försök igen.'
+  } finally {
+    sparar.value = false
+  }
+}
+
+async function sluta(b: Bevakning) {
+  valfel.value = ''
+  try {
+    await slutaBevaka(b.nycklar)
+    bevakningar.value = bevakningar.value.filter((x) => x !== b)
+    bevakningsbesked.value = `Du bevakar inte längre ${b.arende?.rubrik ?? b.diarienummer.join(', ')}.`
+    void uppdateraNytt()
+    // Knappen försvinner med raden, så fokus går till rubriken.
+    await nextTick()
+    bevakningsrubrik.value?.focus()
+  } catch (e) {
+    if (e instanceof EjInloggad) return utloggad()
+    valfel.value = 'Bevakningen kunde inte tas bort. Försök igen.'
   }
 }
 
@@ -106,16 +169,78 @@ watch(jag, (j) => {
             </dd>
           </dl>
           <p>
-            Vi sparar också en läsmarkering när du rensar <RouterLink to="/nytt">Nytt sedan senast</RouterLink>, och
-            när du senast använde plattformen. Inget annat sparas om kontot. Läs mer i
+            Vi sparar också en läsmarkering när du rensar <RouterLink to="/nytt">Nytt sedan senast</RouterLink>, när
+            du senast använde plattformen, och nämnderna du följer och ärendena du bevakar. Inget annat sparas om
+            kontot. Redaktionen ser inte dina val. Läs mer i
             <RouterLink to="/integritet#ip-lasarkonton">integritetspolicyn</RouterLink>.
           </p>
+        </section>
+
+        <section id="folj-namnder" class="kort" aria-labelledby="konto-folj" data-testid="folj-namnder">
+          <h2 id="konto-folj">Följ nämnder</h2>
+          <p>
+            Välj de organ som du vill följa. Översikten, Nytt sedan senast, kalendern och notisikonen visar då bara
+            dem, med raden "Visar" överst och en knapp för att visa allt för stunden. Väljer du inget visas allt.
+            Nyheter från kommunen och bevakade ärenden visas alltid.
+          </p>
+          <form @submit.prevent="sparaOrgan">
+            <fieldset class="organval">
+              <legend>Organ som du följer</legend>
+              <label v-for="o in organlista" :key="o.id" class="val" :data-organ="o.id">
+                <input v-model="valda" type="checkbox" :value="o.id" data-testid="folj-organ" />
+                {{ o.namn }}
+              </label>
+            </fieldset>
+            <button type="submit" class="knapp" :disabled="sparar" data-testid="spara-organ">Spara</button>
+            <p v-if="sparat" class="klart" role="status" data-testid="organ-sparat">{{ sparat }}</p>
+          </form>
+        </section>
+
+        <section class="kort" aria-labelledby="konto-bevakade" data-testid="bevakade-arenden">
+          <h2 id="konto-bevakade" ref="bevakningsrubrik" tabindex="-1">Bevakade ärenden</h2>
+          <p>
+            Du bevakar ett ärende med knappen Bevaka ärendet på ärendets sida. Nya behandlingar, beslut och kallelser i
+            ärendet visas då i gruppen Bevakade ärenden i Nytt sedan senast, oavsett vilka organ du följer. Partier och
+            politiker går inte att bevaka.
+          </p>
+          <p v-if="bevakningsbesked" class="klart" role="status" data-testid="bevakning-borttagen">
+            {{ bevakningsbesked }}
+          </p>
+          <ul v-if="bevakningar.length" class="bevakningar">
+            <li
+              v-for="b in bevakningar"
+              :key="b.nycklar.map((n) => `${n.serie}:${n.diarienummer}`).join(' ')"
+              data-testid="bevakning"
+            >
+              <span class="bevakning">
+                <RouterLink v-if="b.arende" :to="`/politik/arenden/${b.arende.id}`">
+                  {{ b.arende.rubrik ?? `Ärende ${b.arende.id}` }}
+                </RouterLink>
+                <span v-else>Inget ärende hittades</span>
+                <span class="dnr">Dnr {{ b.diarienummer.join(', ') }}</span>
+              </span>
+              <button
+                type="button"
+                class="knapp"
+                :aria-label="`Sluta bevaka ${b.arende?.rubrik ?? b.diarienummer.join(', ')}`"
+                data-testid="sluta-bevaka"
+                @click="sluta(b)"
+              >
+                Sluta bevaka
+              </button>
+            </li>
+          </ul>
+          <p v-else data-testid="inga-bevakningar">Du bevakar inga ärenden.</p>
+          <p v-if="valfel" class="fel" role="alert">{{ valfel }}</p>
         </section>
 
         <section v-if="konto.lasarkonto" class="kort" aria-labelledby="konto-ta-bort">
           <h2 id="konto-ta-bort">Ta bort mitt konto</h2>
           <ul>
-            <li>Kontot och allt som hör till det raderas direkt, också läsmarkeringen. Det går inte att ångra.</li>
+            <li>
+              Kontot och allt som hör till det raderas direkt, också läsmarkeringen, nämnderna du följer och ärendena du
+              bevakar. Det går inte att ångra.
+            </li>
             <li>
               Inloggningsloggen behåller sina rader om dina inloggningar, med namnet från Google och en pseudonym kod
               men utan din e-postadress. Raderna tas bort efter 3 månader.
@@ -204,6 +329,62 @@ watch(jag, (j) => {
 }
 .epost {
   overflow-wrap: anywhere;
+}
+.organval {
+  border: 0;
+  margin: 0 0 16px;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+.organval legend {
+  padding: 0;
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+/* Hela etiketten är klickytan, minst 24 px hög (WCAG 2.5.8). */
+.val {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  cursor: pointer;
+}
+.val input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.kort .bevakningar {
+  list-style: none;
+  padding: 0;
+  margin: 16px 0 0;
+}
+.bevakningar li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.bevakningar li + li {
+  margin-top: 0;
+}
+.bevakning {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.dnr {
+  color: var(--ink-secondary);
+  font-size: 13px;
+}
+#konto-bevakade:focus {
+  outline: none;
 }
 .bekrafta p {
   margin-bottom: 12px;

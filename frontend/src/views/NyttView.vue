@@ -5,7 +5,9 @@
 import { inject, nextTick, onMounted, ref, watch, type Ref } from 'vue'
 import { EjInloggad, hamtaNytt, type Jag, type Nytt, type Nyttyp } from '../api'
 import { datumTid } from '../format'
-import { forled, rensaAllt, RUBRIK } from '../nytt'
+import { forled, rensaAllt, RUBRIK, uppdateraNytt } from '../nytt'
+import { noteraUrval, visaAllt } from '../lasarval'
+import Urvalsrad from '../components/Urvalsrad.vue'
 
 const I_GRUPPEN = 10
 
@@ -23,7 +25,8 @@ async function hamta() {
   laddar.value = true
   fel.value = ''
   try {
-    nytt.value = await hamtaNytt()
+    nytt.value = await hamtaNytt(undefined, visaAllt.value)
+    noteraUrval(nytt.value.organ)
   } catch (e) {
     if (e instanceof EjInloggad) return utloggad()
     fel.value = 'Det nya kunde inte hämtas.'
@@ -63,6 +66,11 @@ onMounted(() => {
 watch(jag, (j) => {
   if (j) void hamta()
 })
+// Visa allt (#307) gäller också notispanelen, så att siffran stämmer med vyn.
+function urvalAndrat() {
+  void hamta()
+  void uppdateraNytt()
+}
 </script>
 
 <template>
@@ -72,6 +80,7 @@ watch(jag, (j) => {
     <template v-else>
       <p v-if="laddar && !nytt" class="ingress">Hämtar …</p>
       <template v-else-if="nytt">
+        <Urvalsrad @andrad="urvalAndrat" />
         <div class="huvud">
           <p class="ingress">
             {{ nytt.sedan ? `Sedan ${datumTid(nytt.sedan)}` : 'Det som är nytt sedan förra inloggningen.' }}

@@ -18,7 +18,7 @@ from fastapi.responses import FileResponse, RedirectResponse
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import arenden, artikellankar, aterkommande, detaljplaner, hjalp, inloggningslogg, konton, lagvarningar, protokollgranskning, krockar, motstridigheter, namnvarianter, nyheter, nytt, partiforslag, processer, partitillhorighet, auth, avvikelser, protokollavvikelser, budgetforslag, db, planforutsattningar, rankningar, rattelser, ekonomi, floden, ledamoter, motionarer, motioner, kalender, kommande, markningar, protokoll, resultatbro, sammansattning, sammantradesplan, serier, skatteunderlag, sokindex, sokvektorer, statistik, status, styrande_dokument, topplistor, undersokningar, uppfoljning
+from . import arenden, artikellankar, aterkommande, detaljplaner, hjalp, inloggningslogg, konton, lagvarningar, lasarval, protokollgranskning, krockar, motstridigheter, namnvarianter, nyheter, nytt, partiforslag, processer, partitillhorighet, auth, avvikelser, protokollavvikelser, budgetforslag, db, planforutsattningar, rankningar, rattelser, ekonomi, floden, ledamoter, motionarer, motioner, kalender, kommande, markningar, protokoll, resultatbro, sammansattning, sammantradesplan, serier, skatteunderlag, sokindex, sokvektorer, statistik, status, styrande_dokument, topplistor, undersokningar, uppfoljning
 from . import voteringsoversikt
 from .behandlingstyper import TYPER
 from .auth import Anvandare, Inloggning, krav_roll
@@ -188,11 +188,15 @@ def create_app(
         return anv
 
     @app.get("/api/nytt")
-    def nytt_sedan_senast(poster: int | None = Query(None, ge=1, le=100),
+    def nytt_sedan_senast(poster: int | None = Query(None, ge=1, le=100), alla: bool = False,
                           anv: Anvandare = Depends(inloggad)) -> dict:
-        """`poster` begränsar posterna per grupp, till exempel 3 i notispanelen. Utan den kommer alla."""
+        """`poster` begränsar posterna per grupp, till exempel 3 i notispanelen. Utan den kommer alla.
+
+        Följer kontot några organ visas bara de, utom med `alla` (Visa allt, #307). Bevakade ärenden visas alltid."""
+        kod = inloggningslogg.kod(hemlighet, anv.epost)
         with db.connect(database_url) as conn:
-            return nytt.las(conn, inloggningslogg.kod(hemlighet, anv.epost), anv.roller, poster)
+            bevakade = lasarval.bevakade_arenden(conn, lasarval.nycklar(conn, kod))
+            return nytt.las(conn, kod, anv.roller, poster, lasarval.urval(conn, kod, alla), bevakade)
 
     @app.post("/api/nytt/rensning")
     def rensa_nytt(anv: Anvandare = Depends(inloggad)) -> dict:
@@ -232,6 +236,62 @@ def create_app(
             raise kontofel(e) from None
         request.session.clear()
         return {"ok": True}
+
+    # Läsarens val (#307): följda organ och bevakade ärenden, under kontots pseudonyma kod. Valen står i anropens
+    # innehåll och aldrig i adressen, så att de inte hamnar i någon åtkomstlogg. Ingenting om dem loggas.
+    def valfel(e: Exception) -> HTTPException:
+        return HTTPException(404 if isinstance(e, lasarval.Saknas) else 422, str(e))
+
+    def arende_id_ur(data: dict) -> int:
+        arende_id = data.get("arende_id")
+        if not isinstance(arende_id, int) or isinstance(arende_id, bool):
+            raise HTTPException(422, "Ange ärendet")
+        return arende_id
+
+    @app.get("/api/konto/val")
+    def las_val(anv: Anvandare = Depends(inloggad)) -> dict:
+        kod = inloggningslogg.kod(hemlighet, anv.epost)
+        with db.connect(database_url) as conn:
+            return {"organ": lasarval.foljda(conn, kod), "bevakningar": lasarval.bevakningar(conn, kod)}
+
+    @app.put("/api/konto/organ")
+    def spara_organ(data: dict, anv: Anvandare = Depends(inloggad)) -> dict:
+        try:
+            with db.connect(database_url) as conn:
+                return {"organ": lasarval.spara_foljda(conn, inloggningslogg.kod(hemlighet, anv.epost),
+                                                       data.get("organ"))}
+        except lasarval.Ogiltigt as e:
+            raise valfel(e) from None
+
+    @app.post("/api/konto/bevakningar")
+    def bevaka_arende(data: dict, anv: Anvandare = Depends(inloggad)) -> dict:
+        try:
+            with db.connect(database_url) as conn:
+                lasarval.bevaka(conn, inloggningslogg.kod(hemlighet, anv.epost), arende_id_ur(data))
+        except (lasarval.Ogiltigt, lasarval.Saknas) as e:
+            raise valfel(e) from None
+        return {"bevakas": True}
+
+    @app.post("/api/konto/bevakningar/borttagning")
+    def sluta_bevaka(data: dict, anv: Anvandare = Depends(inloggad)) -> dict:
+        """Med `arende_id` slutar kontot bevaka ärendet. Med `nycklar` ({serie, diarienummer}) tas just de bort,
+        som på sidan Mitt konto, där ett diarienummer kan sakna ärende."""
+        kod = inloggningslogg.kod(hemlighet, anv.epost)
+        try:
+            with db.connect(database_url) as conn:
+                if "nycklar" in data:
+                    nycklar = data["nycklar"]
+                    if not isinstance(nycklar, list) or not all(
+                        isinstance(n, dict) and isinstance(n.get("serie"), str)
+                        and isinstance(n.get("diarienummer"), str) for n in nycklar
+                    ):
+                        raise HTTPException(422, "Ange diarienumren")
+                    lasarval.sluta_bevaka(conn, kod, {(n["serie"], n["diarienummer"]) for n in nycklar})
+                else:
+                    lasarval.sluta_bevaka_arende(conn, kod, arende_id_ur(data))
+        except lasarval.Saknas as e:
+            raise valfel(e) from None
+        return {"bevakas": False}
 
     # Användarmanualen för redaktionen (#241). Läsare får 403, också för skärmbilderna.
     @app.get("/api/redaktion/hjalp", dependencies=[Depends(krav_roll("redaktor", "utgivare"))])
@@ -669,14 +729,19 @@ def create_app(
             raise HTTPException(404, f"§ {paragraf} finns inte i sammanträdet {sammantrade_id}")
         return resultat
 
-    @app.get("/api/arenden/{arende_id}", dependencies=[Depends(krav_roll("lasare"))])
-    def arende(arende_id: int) -> dict:
+    @app.get("/api/arenden/{arende_id}")
+    def arende(arende_id: int, anv: Anvandare | None = Depends(krav_roll("lasare"))) -> dict:
         """Ärendets väg genom organen: behandlingarna i tidsordning och kopplingarna mellan dem."""
         with db.connect(database_url) as conn:
             resultat = arenden.las_arende(conn, arende_id)
             if resultat is not None:
                 # Publicerade länkar till tidningsartiklar om ärendets behandlingar (#238).
                 resultat["artikellankar"] = artikellankar.for_arende(conn, arende_id)
+                # Bevaka ärendet (#307): bara för den som är inloggad. Ett ärende utan diarienummer kan inte bevakas.
+                resultat["kan_bevakas"] = bool(lasarval.arendets_nycklar(conn, arende_id))
+                resultat["bevakas"] = (
+                    lasarval.bevakar(conn, inloggningslogg.kod(hemlighet, anv.epost), arende_id) if anv else None
+                )
         if resultat is None:
             raise HTTPException(404, f"Ärendet {arende_id} finns inte")
         return resultat
@@ -684,17 +749,26 @@ def create_app(
     def _bas(request: Request) -> str:
         return os.environ.get("PUBLIK_URL", "").rstrip("/") or str(request.base_url).rstrip("/")
 
-    @app.get("/api/kalender", dependencies=[Depends(krav_roll("lasare"))])
-    def kalender_api(organ: str | None = None) -> dict:
-        """Sammanträdena för sidan Kalender: kommande och de senaste 12 månaderna, med flödenas adresser."""
+    @app.get("/api/kalender")
+    def kalender_api(organ: str | None = None, alla: bool = False,
+                     anv: Anvandare | None = Depends(krav_roll("lasare"))) -> dict:
+        """Sammanträdena för sidan Kalender: kommande och de senaste 12 månaderna, med flödenas adresser.
+
+        Följer kontot några organ (#307) kommer bara deras sammanträden, utom med `alla` (Visa allt). `urval` är
+        organen som visas, eller None för alla. Kalenderflödena (.ics) påverkas inte."""
         if organ is not None and organ not in ORGAN:
             raise HTTPException(422, f"Organet {organ} finns inte")
         with db.connect(database_url) as conn:
-            return {
-                "idag": kalender.idag().isoformat(),
-                "floden": [{"organ": o, "namn": ORGAN[o].namn, "flode": s} for o, s in kalender.SLUG.items()],
-                "handelser": kalender.handelser(conn, organ),
-            }
+            urval = lasarval.urval(conn, inloggningslogg.kod(hemlighet, anv.epost) if anv else None, alla)
+            handelser = kalender.handelser(conn, organ)
+        if urval is not None:
+            handelser = [h for h in handelser if h["organ"]["id"] in urval]
+        return {
+            "idag": kalender.idag().isoformat(),
+            "floden": [{"organ": o, "namn": ORGAN[o].namn, "flode": s} for o, s in kalender.SLUG.items()],
+            "handelser": handelser,
+            "urval": urval,
+        }
 
     # Kalenderflödena och ics-filen för ett sammanträde är öppna oavsett ANONYM_LASNING (#291), eftersom
     # kalenderappar inte kan logga in. De innehåller bara uppgifter som kommunen själv publicerar, och adresserna

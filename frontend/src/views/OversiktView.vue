@@ -3,9 +3,11 @@ import { computed, inject, onMounted, ref } from 'vue'
 import {
   EjInloggad,
   hamtaEkonomi,
+  hamtaKalender,
   hamtaNyheter,
   hamtaStatus,
   type GlobalStatus,
+  type Kalender,
   type Nyhetslista,
   type Nyckeltalsgrupp,
   varianter,
@@ -14,6 +16,10 @@ import { datumTid } from '../format'
 import Nyhetslistan from '../components/Nyhetslista.vue'
 import Statkort from '../components/Statkort.vue'
 import StatusMarkering from '../components/StatusMarkering.vue'
+import Urvalsrad from '../components/Urvalsrad.vue'
+import { langtDatum, tidstext } from '../kalender'
+import { noteraUrval, visaAllt } from '../lasarval'
+import { organfarg } from '../organ'
 
 // Urvalet på översikten: de nyckeltal i kravspec 3.1 som säger mest om läget, ett per område.
 // Alla finns också i ekonomivyn med hela tidsserien.
@@ -70,11 +76,29 @@ const fel = ref<string | null>(null)
 const nyheter = ref<Nyhetslista | null>(null)
 const nyhetsfel = ref(false)
 const utloggad = inject<() => void>('utloggad', () => {})
+// Kommande sammanträden (#307): de närmaste ur kalendern. Följer den inloggade några organ visas bara deras, med
+// raden "Visar" överst. Hämtas för sig, som nyheterna.
+const KOMMANDE = 5
+const kalender = ref<Kalender | null>(null)
+const kalenderfel = ref(false)
+function hamtaKommande() {
+  hamtaKalender(visaAllt.value)
+    .then((k) => {
+      kalender.value = k
+      noteraUrval(k.urval)
+    })
+    .catch(() => (kalenderfel.value = true))
+}
+const kommande = computed(() => {
+  const k = kalender.value
+  return k ? k.handelser.filter((h) => h.datum >= k.idag && h.status !== 'borttaget').slice(0, KOMMANDE) : []
+})
 
 onMounted(async () => {
   hamtaNyheter(5)
     .then((n) => (nyheter.value = n))
     .catch(() => (nyhetsfel.value = true))
+  hamtaKommande()
   try {
     const [ekonomi, s] = await Promise.all([hamtaEkonomi(), hamtaStatus()])
     grupper.value = ekonomi.grupper
@@ -112,6 +136,27 @@ const medFel = computed(() => (status.value ? status.value.kallor_kontrollerade 
       egna och offentliga källor.
     </p>
   </header>
+
+  <Urvalsrad @andrad="hamtaKommande" />
+
+  <section class="sektion" aria-labelledby="kommande-rubrik" data-testid="oversikt-kommande">
+    <h2 id="kommande-rubrik">Kommande sammanträden</h2>
+    <p v-if="kalenderfel" class="kort fel">Kunde inte hämta sammanträdena.</p>
+    <p v-else-if="!kalender">Hämtar sammanträden…</p>
+    <div v-else class="kort">
+      <p v-if="!kommande.length" class="ingress">Inga kommande sammanträden är planerade.</p>
+      <ul v-else class="kommande">
+        <li v-for="h in kommande" :key="h.id" data-testid="oversikt-sammantrade" :data-organ="h.organ.id">
+          <strong class="organnamn" :style="{ '--organ': organfarg(h.organ.id) }">{{ h.organ.namn }}</strong>
+          <RouterLink :to="{ path: '/politik/kalender', query: { vy: 'lista', sammantrade: String(h.id) } }">
+            {{ langtDatum(h.datum) }}
+          </RouterLink>
+          <span class="tid">{{ h.status === 'installt' ? 'Inställt' : tidstext(h) }}</span>
+        </li>
+      </ul>
+      <RouterLink to="/politik/kalender" class="lank nyheter-lank">Hela kalendern</RouterLink>
+    </div>
+  </section>
 
   <section class="sektion" aria-labelledby="nyheter-rubrik" data-testid="oversikt-nyheter">
     <h2 id="nyheter-rubrik">Nyheter från kommunen</h2>
@@ -326,6 +371,35 @@ const medFel = computed(() => (status.value ? status.value.kallor_kontrollerade 
 }
 .fel {
   color: var(--status-critical);
+}
+/* Kommande sammanträden: organets färg står bredvid namnet, aldrig ensam (design.md, Organfärger). */
+.kommande {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.kommande li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 6px 0;
+}
+.kommande li + li {
+  border-top: 1px solid var(--line);
+}
+.organnamn {
+  border-left: 4px solid var(--organ);
+  padding-left: 8px;
+  min-width: 11em;
+}
+.kommande a {
+  display: inline-block;
+  min-height: 24px;
+}
+.tid {
+  color: var(--ink-secondary);
+  font-size: 13px;
 }
 /* Felmeddelandena står i en ruta: röd text på sidans grå bakgrund når inte kontrastkravet 4,5:1. */
 .kort.fel {

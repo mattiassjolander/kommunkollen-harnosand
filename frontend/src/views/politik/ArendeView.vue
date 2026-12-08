@@ -1,11 +1,22 @@
 <script setup lang="ts">
 // Ärendespårning (vy 8): ärendets väg genom organen i tidsordning, med kopplingarna mellan
-// behandlingarna (ADR-0003).
+// behandlingarna (ADR-0003). Den som är inloggad kan bevaka ärendet (#307): nytt i ärendet visas då i gruppen
+// Bevakade ärenden i Nytt sedan senast. Ärendet pekas ut med sina diarienummer.
 import { computed, inject, ref, watch, type Ref } from 'vue'
 import Artikellankar from '../../components/Artikellankar.vue'
 import AttSatser from '../../components/AttSatser.vue'
 import { useRoute } from 'vue-router'
-import { EjInloggad, hamtaArende, Saknas, type Arende, type Jag, type Koppling } from '../../api'
+import {
+  bevakaArende,
+  EjInloggad,
+  hamtaArende,
+  Saknas,
+  slutaBevakaArende,
+  type Arende,
+  type Jag,
+  type Koppling,
+} from '../../api'
+import { uppdateraNytt } from '../../nytt'
 import { sammantradesdatum } from '../../format'
 import Kallelsemarkering from '../../components/Kallelsemarkering.vue'
 import Kopplingsmarkering from '../../components/Kopplingsmarkering.vue'
@@ -39,6 +50,32 @@ async function ladda() {
   }
 }
 watch(() => route.params.id, ladda, { immediate: true })
+// Bevakningen hör till den som är inloggad.
+watch(() => jag.value?.epost, () => void ladda())
+
+// Bevaka ärendet (#307)
+const bevakar = ref(false)
+const bevakningsbesked = ref('')
+const bevakningsfel = ref('')
+async function vaxlaBevakning() {
+  if (!a.value) return
+  bevakar.value = true
+  bevakningsfel.value = ''
+  try {
+    if (a.value.bevakas) await slutaBevakaArende(a.value.id)
+    else await bevakaArende(a.value.id)
+    a.value = { ...a.value, bevakas: !a.value.bevakas }
+    bevakningsbesked.value = a.value.bevakas
+      ? 'Du bevakar ärendet. Nytt i ärendet visas i Nytt sedan senast.'
+      : 'Du bevakar inte längre ärendet.'
+    void uppdateraNytt()
+  } catch (e) {
+    if (e instanceof EjInloggad) return utloggad()
+    bevakningsfel.value = e instanceof Error ? e.message : 'Det gick inte. Försök igen.'
+  } finally {
+    bevakar.value = false
+  }
+}
 
 const lank = (s: { id: number }, paragraf: number) => `/politik/sammantraden/${s.id}/paragraf/${paragraf}`
 const nyckel = (s: { id: number }, paragraf: number) => `${s.id}:${paragraf}`
@@ -74,6 +111,26 @@ const ovriga = computed(() =>
       <p v-if="a.diarienummer.length" class="ingress" data-testid="arende-diarienummer">
         Diarienummer {{ a.diarienummer.join(', ') }}
       </p>
+      <div v-if="jag && a.bevakas !== null" class="bevakning" data-testid="arende-bevakning">
+        <button
+          v-if="a.kan_bevakas"
+          type="button"
+          class="knapp"
+          :class="{ aktiv: a.bevakas }"
+          :disabled="bevakar"
+          data-testid="bevaka-arendet"
+          @click="vaxlaBevakning"
+        >
+          {{ a.bevakas ? 'Sluta bevaka' : 'Bevaka ärendet' }}
+        </button>
+        <p v-else class="ingress">Ärendet har inget diarienummer och kan inte bevakas.</p>
+        <p class="besked" role="status" data-testid="bevakningsbesked">
+          <template v-if="bevakningsbesked">
+            {{ bevakningsbesked }} Dina bevakningar finns på <RouterLink to="/konto">Mitt konto</RouterLink>.
+          </template>
+        </p>
+        <p v-if="bevakningsfel" class="fel" role="alert">{{ bevakningsfel }}</p>
+      </div>
       <p class="ingress">
         Ett ärende kan få nya diarienummer när det går vidare till ett annat organ. Behandlingarna kopplas ihop via
         diarienummer och via hänvisningar i beslutsunderlaget.
@@ -166,6 +223,37 @@ const ovriga = computed(() =>
 </template>
 
 <style scoped>
+.bevakning {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin: 12px 0;
+}
+.bevakning .besked {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-secondary);
+}
+.knapp {
+  font: inherit;
+  font-size: 13px;
+  min-height: 32px;
+  padding: 6px 14px;
+  border-radius: var(--radius);
+  border: 1px solid var(--accent);
+  background: var(--surface);
+  color: var(--accent);
+  cursor: pointer;
+}
+.knapp.aktiv {
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+.knapp:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
 .markningsrad {
   margin: 8px 0 0;
 }

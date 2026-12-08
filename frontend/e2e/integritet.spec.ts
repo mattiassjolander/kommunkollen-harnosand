@@ -13,6 +13,7 @@ const AVSNITT = [
   'Inloggning med Google',
   'Inloggningsloggen',
   'Nytt sedan senast',
+  'Följ nämnder och bevaka ärenden', // #307
   'Hur länge vi sparar uppgifterna',
   'Kakor och lagring',
   'Besöksstatistik',
@@ -175,4 +176,14 @@ test('utan statistik laddas sidan inte om vid byte till redaktionen', async ({ p
   await page.getByRole('link', { name: 'Redaktion', exact: true }).first().click()
   await expect(page).toHaveURL(/\/redaktion\//)
   expect(await page.evaluate(() => (window as unknown as { kvar?: boolean }).kvar)).toBe(true)
+})
+
+test('Integritetspolicyn beskriver följda organ och bevakade ärenden (#307)', async ({ page }) => {
+  await page.goto('/integritet')
+  const val = page.getByTestId('folj-och-bevaka')
+  await expect(val).toContainText('pseudonyma kod')
+  await expect(val).toContainText('Redaktionen ser inte dina val')
+  await expect(val).toContainText('partier eller enskilda politiker')
+  await expect(val).toContainText('raderas direkt när kontot tas bort')
+  await expect(page.getByTestId('val-lagringstid')).toHaveText('Tills du ändrar dem eller kontot tas bort.')
 })

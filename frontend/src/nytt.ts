@@ -3,8 +3,10 @@
 import { computed, ref } from 'vue'
 import { hamtaNytt, rensaNytt, type Nytt, type Nyttpost, type Nyttyp } from './api'
 import { datum } from './format'
+import { noteraUrval, visaAllt } from './lasarval'
 
 export const RUBRIK: Record<Nyttyp, string> = {
+  bevakade: 'Bevakade ärenden',
   protokoll: 'Sammanträden med nytt protokoll',
   kallelser: 'Nya kallelser',
   beslut: 'Nya beslut',
@@ -27,7 +29,8 @@ export const antalNytt = computed(() => (panelensNytt.value?.grupper ?? []).redu
 /** Hämtar det nya för notispanelen. Går det inte visas ikonen utan siffra, och sidan fungerar som vanligt. */
 export async function uppdateraNytt(): Promise<void> {
   try {
-    panelensNytt.value = await hamtaNytt(I_PANELEN)
+    panelensNytt.value = await hamtaNytt(I_PANELEN, visaAllt.value)
+    noteraUrval(panelensNytt.value.organ)
   } catch {
     panelensNytt.value = null
   }
