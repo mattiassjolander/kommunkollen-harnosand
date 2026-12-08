@@ -52,8 +52,8 @@ def lagra_punkter(conn: psycopg.Connection, kallelse_id: int, f: Foredragningsli
              for i, p in enumerate(f.punkter)],
         )
     conn.execute(
-        "UPDATE kallelse SET punkter_status = %s, punkter_fel = %s, punkter_lasta = %s WHERE id = %s",
-        (f.status, Jsonb(list(f.fel)), last, kallelse_id),
+        "UPDATE kallelse SET punkter_status = %s, punkter_fel = %s, punkter_lasta = %s, sidor = %s WHERE id = %s",
+        (f.status, Jsonb(list(f.fel)), last, f.sidor, kallelse_id),
     )
 
 

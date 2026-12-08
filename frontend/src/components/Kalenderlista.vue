@@ -130,6 +130,14 @@ watch(() => props.valt, visaValt)
             <span v-else-if="flik === 'tidigare' && !installt(h)" class="anteckning">
               Protokollet finns inte i Kommunkollen än
             </span>
+            <!-- Före protokollet: sammanträdets sida med kallelsens ärenden (#314). -->
+            <RouterLink
+              v-if="!h.protokoll && h.kallelsens_punkter"
+              :to="`/politik/sammantraden/${h.id}`"
+              data-testid="kallelsens-arenden"
+            >
+              Ärendena enligt kallelsen
+            </RouterLink>
             <a v-if="h.kallelse" :href="h.kallelse.url" rel="noopener" data-testid="kallelse">
               {{ h.kallelse.typ === 'kungorelse' ? 'Kungörelse' : 'Kallelse' }}
             </a>
