@@ -362,6 +362,7 @@ def _kallelsepunkter(conn: psycopg.Connection, omf: Omfang) -> Iterator[Grupp]:
                   AND coalesce(s.datum, s.plan_datum) = k.datum
                 ORDER BY s.dokument_id IS NULL, s.id LIMIT 1) AS protokoll
         FROM kallelsepunkt p JOIN kallelse k ON k.id = p.kallelse_id
+        WHERE k.ersatt_av IS NULL
         ORDER BY p.id
         """
     ).fetchall()

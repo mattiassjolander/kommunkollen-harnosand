@@ -479,10 +479,13 @@ def lagra_kallelser(conn: psycopg.Connection, kallelser: list, webbsandningar: l
     """Sparar kallelser och webbsändningar. En kallelse som lästs behåller sin plats även när den inte läses igen.
 
     `lasta_listor` i svaret: antalet kallelser vars föredragningslista lästes (#109), så att behandlingarna
-    kan kompletteras med diarienumren (`kallelsepunkter.komplettera`)."""
+    kan kompletteras med diarienumren (`kallelsepunkter.komplettera`).
+
+    `ersatta` i svaret: antalet kallelser som bytt adress hos kommunen och fått en ersättare (#303, se
+    `_ersatt_adress`)."""
     from .kallelsepunkter import lagra_punkter
 
-    antal = {"nya": 0, "andrade": 0, "oforandrade": 0, "lasta_listor": 0}
+    antal = {"nya": 0, "andrade": 0, "oforandrade": 0, "lasta_listor": 0, "ersatta": 0}
     for k in kallelser:
         fore = conn.execute("SELECT id, tid, plats, pdf_last, punkter_status FROM kallelse WHERE url = %s",
                             (k.url,)).fetchone()
@@ -511,6 +514,7 @@ def lagra_kallelser(conn: psycopg.Connection, kallelser: list, webbsandningar: l
         else:
             conn.execute("UPDATE kallelse SET senast_sedd = %s WHERE url = %s", (hamtad, k.url))
             antal["oforandrade"] += 1
+    antal["ersatta"] = _ersatt_adress(conn, kallelser)
     for w in webbsandningar:
         rad = conn.execute(
             """
@@ -522,6 +526,35 @@ def lagra_kallelser(conn: psycopg.Connection, kallelser: list, webbsandningar: l
             (w.organ, w.datum, w.url, w.titel, hamtad, hamtad, korning_id),
         ).fetchone()
         antal["nya" if rad["ny"] else "oforandrade"] += 1
+    return antal
+
+
+def _ersatt_adress(conn: psycopg.Connection, kallelser: list) -> int:
+    """Kallelser som bytt adress hos kommunen ersätts av den nya (#303). Returnerar antalet nya ersättningar.
+
+    En kallelse som inte finns i listan längre, och som har samma organ, datum, typ och exakt samma titel som
+    en enda kallelse i listan med en annan adress, får den kallelsen som ersättare. Listan har bara de organ
+    vars sida kunde läsas, så ett organ vars sida inte gick att läsa berörs inte. En kallelse som finns i
+    listan igen är inte längre ersatt. Raden och dess punkter ligger kvar som historik.
+    """
+    if not kallelser:
+        return 0
+    adresser = sorted({k.url for k in kallelser})
+    i_listan: dict[tuple, set[str]] = {}
+    for k in kallelser:
+        i_listan.setdefault((k.organ, k.datum, k.typ, k.titel), set()).add(k.url)
+    conn.execute("UPDATE kallelse SET ersatt_av = NULL WHERE ersatt_av IS NOT NULL AND url = ANY(%s)", (adresser,))
+    antal = 0
+    for r in conn.execute(
+        "SELECT id, organ, datum, typ, titel FROM kallelse WHERE ersatt_av IS NULL AND NOT (url = ANY(%s))",
+        (adresser,),
+    ).fetchall():
+        nya = i_listan.get((r["organ"], r["datum"], r["typ"], r["titel"]), set())
+        if len(nya) != 1:  # ingen ersättare, eller flera med samma titel: ingen gissning
+            continue
+        conn.execute("UPDATE kallelse SET ersatt_av = (SELECT id FROM kallelse WHERE url = %s) WHERE id = %s",
+                     (next(iter(nya)), r["id"]))
+        antal += 1
     return antal
 
 
