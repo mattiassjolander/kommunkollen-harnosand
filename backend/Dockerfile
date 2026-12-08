@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM python:3.12-slim
+FROM python:3.15-slim
 
 # OCR för protokoll som bara innehåller bilder (#52): Tesseract och svensk språkdata (tessdata_best).
 RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr \
