@@ -833,6 +833,8 @@ export interface Behandlingsrad extends Beslutsdelar {
   diarienummer: string[]
   /** Satt när diarienumret står i kallelsen men inte i protokollet. */
   diarienummer_kallelse?: Diarienummerkallelse | null
+  /** Underlaget ur kallelsen på punktens sida, när paragrafen paras ihop med en punkt (#314). */
+  underlag?: Kallelseunderlag | null
   beslut: string | null
   /** Paragrafens text när den saknar underrubriker och beslut, t.ex. "Inga frågor har inkommit …" (#124). */
   paragraftext?: string
@@ -1328,7 +1330,68 @@ export async function sattLagvarningsstatus(
   return svar.json()
 }
 
-export const hamtaSammantrade = (id: number | string) => hamtaEllerSaknas<Sammantrade>(`/api/sammantraden/${id}`)
+export const hamtaSammantrade = (id: number | string) =>
+  hamtaEllerSaknas<Sammantrade | KommandeSammantrade>(`/api/sammantraden/${id}`)
+
+/** En punkts underlag i kommunens PDF (#314): sidorna och länken till den första. Ingen kopia sparas. */
+export interface Kallelseunderlag {
+  fran: number
+  /** Sidan före nästa punkt med en sida, eller dokumentets sista. null när sidantalet inte är känt. */
+  till: number | null
+  storlek: number | null
+  /** Kommunens PDF på sidan, eller null när kallelsen inte längre finns på kommunens webbplats. */
+  url: string | null
+  /** Bara på protokollets behandlingar. */
+  titel?: string
+  typ?: 'kungorelse' | 'kallelse' | 'handlingar'
+}
+
+/** En tidigare behandling i ärendet, för en punkt i kallelsen (#314). */
+export interface Tidigarebehandling {
+  sammantrade: { id: number; datum: string | null; organ: Organ }
+  paragraf: number
+  rubrik: string | null
+  beslut: string | null
+  utfall: Vagutfall
+}
+
+export interface Kallelsepunkt {
+  ordning: number
+  /** Kallelsens paragrafnummer, preliminärt. */
+  paragraf: number | null
+  rubrik: string
+  diarienummer: string[]
+  sida: number | null
+  underlag: Kallelseunderlag | null
+  /** Ärendena med tidigare behandlingar, genom automatiska och bekräftade kopplingar (ADR-0003). */
+  arenden: { id: number; behandlingar: Tidigarebehandling[] }[]
+}
+
+/** Ett planerat sammanträde med en läst kallelse, före protokollet (#314). */
+export interface KommandeSammantrade {
+  id: number
+  kommande: true
+  organ: Organ
+  datum: string
+  starttid: string | null
+  plats: string | null
+  plats_kalla: 'protokoll' | 'kallelse' | 'antagen' | null
+  status: 'planerat' | 'installt' | 'borttaget' | 'hallet'
+  kallelse: {
+    titel: string
+    typ: 'kungorelse' | 'kallelse' | 'handlingar'
+    /** Kommunens PDF på sidan 1, eller null när den inte längre finns där. */
+    url: string | null
+    storlek: number | null
+    sidor: number | null
+    status: 'last' | 'delvis_fel'
+    finns_inte_langre: boolean
+    senast_sedd: string
+  }
+  punkter: Kallelsepunkt[]
+  antal: { punkter: number; med_underlag: number; arenden_med_tidigare_behandlingar: number }
+  avvikelser: Avvikelse[]
+}
 export const hamtaBehandling = (id: number | string, paragraf: number | string) =>
   hamtaEllerSaknas<Behandling>(`/api/sammantraden/${id}/behandlingar/${paragraf}`)
 
@@ -2221,6 +2284,8 @@ export interface Kalenderhandelse {
   handlingar: { titel: string; url: string; storlek: number | null }[]
   webbsandning: { url: string; inspelning: boolean } | null
   protokoll: boolean
+  /** Föredragningslistan i kallelsen är läst: sammanträdet har en sida före protokollet (#314). */
+  kallelsens_punkter: boolean
   sekvens: number
   andrad: string | null
   plan_url: string | null

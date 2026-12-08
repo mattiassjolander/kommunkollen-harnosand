@@ -9,6 +9,7 @@ import {
 import { tidsintervall, namnOchParti, rosttext, sammantradesdatum } from '../../format'
 import Harledningsmarkering from '../../components/Harledningsmarkering.vue'
 import Kallelsemarkering from '../../components/Kallelsemarkering.vue'
+import Underlagslank from '../../components/Underlagslank.vue'
 import Periodmarkering from '../../components/Periodmarkering.vue'
 import Partimarkering from '../../components/Partimarkering.vue'
 import Protokollkalla from '../../components/Protokollkalla.vue'
@@ -115,6 +116,10 @@ const voteringsrubrik = (v: Votering, antal: number) => (antal > 1 ? `Votering $
       <p v-if="b.markningar.length" class="markningsrad"><Markningar :markningar="b.markningar" /></p>
       <p class="markering"><Tolkningsmarkering :ocr="b.sammantrade.ocr" :granskad="b.sammantrade.granskad" /></p>
       <Protokollkalla :protokoll="b.kalla ?? b.sammantrade.protokoll" :paragraf="b.paragraf" />
+      <!-- Underlaget ur kallelsen på punktens sida i kommunens PDF (#314). -->
+      <p v-if="b.underlag" class="ingress">
+        <Underlagslank :underlag="b.underlag" etikett="Underlag ur kallelsen," />
+      </p>
     </header>
 
     <Lagvarningsmarkering :sammantrade-id="b.sammantrade.id" :paragraf="b.paragraf" />

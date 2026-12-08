@@ -121,6 +121,17 @@ export function paragraftext(nummer: number[]): string {
 
 const veckodagsdatum = new Intl.DateTimeFormat('sv-SE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: TZ })
 
+/** "54 MB" eller "320 kB" för en fil hos kommunen. */
+export function filstorlek(byte: number): string {
+  return byte >= 1_000_000 ? `${(byte / 1_000_000).toFixed(0)} MB` : `${Math.max(1, Math.round(byte / 1_000))} kB`
+}
+
+/** "s. 142–159", "s. 142" eller "från s. 142" för en punkts sidor i kallelsen (#314). */
+export function sidtext(fran: number, till: number | null): string {
+  if (till === null) return `från s. ${fran}`
+  return fran === till ? `s. ${fran}` : `s. ${fran}–${till}`
+}
+
 /** "måndag 28 september 2026" för ett sammanträdesdatum (YYYY-MM-DD). */
 export function sammantradesdatum(iso: string | null): string {
   if (!iso) return 'Datum okänt'

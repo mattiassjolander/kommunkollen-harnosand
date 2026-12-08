@@ -141,6 +141,8 @@ def handelser(conn: psycopg.Connection, organ: str | None = None, sammantrade_id
             "kallelse": None,
             "handlingar": [],
             "webbsandning": None,
+            # Sammanträdet har en sida enligt kallelsen före protokollet (#314): föredragningslistan är läst.
+            "kallelsens_punkter": False,
         })
     _koppla_kallelser(conn, ut)
     return ut
@@ -157,7 +159,7 @@ def _koppla_kallelser(conn: psycopg.Connection, handelser_: list[dict]) -> None:
     datum = sorted({date.fromisoformat(h["datum"]) for h in handelser_})
     for k in conn.execute(
         """
-        SELECT organ, datum, tid, typ, titel, url, storlek, plats FROM kallelse
+        SELECT organ, datum, tid, typ, titel, url, storlek, plats, punkter_status FROM kallelse
         WHERE datum BETWEEN %s AND %s AND ersatt_av IS NULL ORDER BY forst_sedd, id
         """,
         (datum[0], datum[-1]),
@@ -165,6 +167,8 @@ def _koppla_kallelser(conn: psycopg.Connection, handelser_: list[dict]) -> None:
         dagens = per_dag.get((k["organ"], k["datum"].isoformat()), [])
         mal = [narmast(k["tid"], dagens)] if k["tid"] and len(dagens) > 1 else dagens
         for h in (x for x in mal if x is not None):
+            if k["punkter_status"] in ("last", "delvis_fel"):
+                h["kallelsens_punkter"] = True
             if k["typ"] == "handlingar":
                 h["handlingar"].append({"titel": k["titel"], "url": k["url"], "storlek": k["storlek"]})
                 continue
@@ -258,7 +262,9 @@ def _vevent(h: dict, bas: str) -> list[str]:
         d = date.fromisoformat(h["datum"])
         rader += [f"DTSTART;VALUE=DATE:{d.strftime('%Y%m%d')}",
                   f"DTEND;VALUE=DATE:{(d + timedelta(days=1)).strftime('%Y%m%d')}"]
-    sida = f"{bas}/politik/sammantraden/{h['id']}" if h["protokoll"] else f"{bas}/kalender?sammantrade={h['id']}"
+    # Sammanträdessidan när protokollet finns eller kallelsen är läst (#314), annars sammanträdet i kalendern.
+    sida = (f"{bas}/politik/sammantraden/{h['id']}" if h["protokoll"] or h["kallelsens_punkter"]
+            else f"{bas}/kalender?sammantrade={h['id']}")
     beskrivning = []
     if h["status"] == "installt":
         beskrivning.append("Sammanträdet är inställt.")

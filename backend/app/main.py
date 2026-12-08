@@ -19,7 +19,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import arenden, artikellankar, aterkommande, detaljplaner, hjalp, inloggningslogg, konton, lagvarningar, protokollgranskning, krockar, motstridigheter, namnvarianter, nyheter, nytt, partiforslag, processer, partitillhorighet, auth, avvikelser, protokollavvikelser, budgetforslag, db, planforutsattningar, rankningar, rattelser, ekonomi, floden, ledamoter, motionarer, motioner, kalender, kommande, markningar, protokoll, resultatbro, sammansattning, sammantradesplan, serier, skatteunderlag, sokindex, sokvektorer, statistik, status, styrande_dokument, topplistor, undersokningar, uppfoljning
-from . import voteringsoversikt
+from . import kallelseunderlag, voteringsoversikt
 from .behandlingstyper import TYPER
 from .auth import Anvandare, Inloggning, krav_roll
 from .insamling import InsamlingPagar, kor_insamling
@@ -643,6 +643,9 @@ def create_app(
                 # Sammanträdets alla publicerade länkar till tidningsartiklar (#238, #273), en gång per adress.
                 resultat["artikellankar"] = artikellankar.for_sammantrade(conn, sammantrade_id)
             till = protokoll.omdirigering(conn, sammantrade_id) if resultat is None else None
+            if resultat is None and till is None:
+                # Ett planerat sammanträde med en läst kallelse (#314): punkterna med underlag och ärendekedja.
+                resultat = kallelseunderlag.kommande(conn, sammantrade_id)
         if till is not None:
             # Sammanträdet har slagits ihop med ett annat (#229).
             return RedirectResponse(f"/api/sammantraden/{till}", status_code=308)

@@ -53,7 +53,13 @@ const tidigare = () => props.h.datum < props.idag
           Sammanträdets sida med protokollet
         </RouterLink>
       </li>
-      <li v-else-if="!installt(h)" class="anteckning">
+      <!-- Före protokollet har sammanträdet en sida när kallelsen är läst (#314). -->
+      <li v-else-if="h.kallelsens_punkter">
+        <RouterLink :to="`/politik/sammantraden/${h.id}`" data-testid="sammantradets-sida">
+          Sammanträdets sida med kallelsens ärenden
+        </RouterLink>
+      </li>
+      <li v-if="!h.protokoll && !installt(h)" class="anteckning">
         {{ tidigare() ? 'Protokollet finns inte i Kommunkollen än.' : 'Protokollet kommer efter sammanträdet.' }}
       </li>
       <li v-if="h.kallelse">
