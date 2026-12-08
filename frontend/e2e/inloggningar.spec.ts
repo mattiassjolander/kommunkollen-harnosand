@@ -20,14 +20,16 @@ test('utgivaren ser testinloggningen i inloggningsloggen', async ({ page }) => {
   await expect(inloggningar.filter({ hasText: 'Test (redaktor)' }).first()).toContainText('läsare, redaktör')
 
   // Exakt namn: Test (redaktor+utgivare) kan också finnas i loggen.
+  // Kontona står nyast först. Utan SESSION_SECRET får ett testkonto en ny kod när servern startas om, så med en
+  // e2e-databas från en tidigare körning kan samma namn stå på flera rader. Den översta är den här körningens.
   const rad = (namn: string) =>
-    page.getByTestId('konto').filter({ has: page.getByRole('rowheader', { name: namn, exact: true }) })
-  const konto = rad('Test (redaktor)')
-  await expect(konto).toHaveCount(1)
-  await expect(konto.locator('code')).toHaveText(/^[0-9a-f]{12}$/)
+    page.getByTestId('konto').filter({ has: page.getByRole('rowheader', { name: namn, exact: true }) }).first()
+  await expect(rad('Test (redaktor)').locator('code')).toHaveText(/^[0-9a-f]{12}$/)
+  // Varje rad har sin egen kod: samma kod på två rader vore samma konto två gånger.
+  const koder = await page.getByTestId('konto').locator('code').allTextContents()
+  expect(new Set(koder).size).toBe(koder.length)
   // Senast aktiv (#270): utgivaren har anropat API:t, så kontot har en tid.
-  // Nyast först. Utan SESSION_SECRET får kontot en ny kod när servern startas om, så äldre rader kan finnas.
-  await expect(rad('Test (utgivare)').first().getByTestId('senast-aktiv')).toHaveText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/)
+  await expect(rad('Test (utgivare)').getByTestId('senast-aktiv')).toHaveText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/)
 
   await expect(page.getByRole('heading', { name: 'Nekade försök per dag' })).toBeVisible()
   await expect(page.locator('main')).not.toContainText('@')
