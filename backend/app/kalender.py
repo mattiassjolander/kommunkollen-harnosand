@@ -158,7 +158,7 @@ def _koppla_kallelser(conn: psycopg.Connection, handelser_: list[dict]) -> None:
     for k in conn.execute(
         """
         SELECT organ, datum, tid, typ, titel, url, storlek, plats FROM kallelse
-        WHERE datum BETWEEN %s AND %s ORDER BY forst_sedd, id
+        WHERE datum BETWEEN %s AND %s AND ersatt_av IS NULL ORDER BY forst_sedd, id
         """,
         (datum[0], datum[-1]),
     ):

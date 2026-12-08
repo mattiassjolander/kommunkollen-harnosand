@@ -138,6 +138,7 @@ export interface Kallkorning {
   antal_nya: number
   antal_andrade: number
   antal_oforandrade: number
+  antal_ersatta: number // kallelser som bytt adress hos kommunen (#303)
   fel: string | null
   senaste_publicering: string | null
   startad: string

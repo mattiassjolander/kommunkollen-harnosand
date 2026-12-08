@@ -78,7 +78,7 @@ def korningslogg(conn: psycopg.Connection, antal: int) -> list[dict]:
     kallrader = conn.execute(
         """
         SELECT k.korning_id, k.datakalla_id, d.titel, k.status, k.antal_nya, k.antal_andrade,
-               k.antal_oforandrade, k.fel, k.kallans_senaste_publicering AS senaste_publicering,
+               k.antal_oforandrade, k.antal_ersatta, k.fel, k.kallans_senaste_publicering AS senaste_publicering,
                k.startad, k.avslutad
         FROM kallkorning k JOIN datakalla d ON d.id = k.datakalla_id
         WHERE k.korning_id = ANY(%s)
