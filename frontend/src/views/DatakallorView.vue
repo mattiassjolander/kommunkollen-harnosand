@@ -155,7 +155,10 @@ const UTLOSARE = { manuell: 'Manuell', schema: 'Schemalagd' }
             <td>{{ r.titel }}</td>
             <td><StatusMarkering :status="r.status" /></td>
             <td class="tal hoger">{{ tal(r.antal_nya) }}</td>
-            <td class="tal hoger">{{ tal(r.antal_andrade) }}</td>
+            <td class="tal hoger">
+              {{ tal(r.antal_andrade) }}
+              <span v-if="r.antal_ersatta" class="ersatta">varav {{ tal(r.antal_ersatta) }} ersatta adresser</span>
+            </td>
             <td class="tal hoger">{{ tal(r.antal_oforandrade) }}</td>
             <td class="feltext">{{ r.fel ?? '' }}</td>
           </tr>
@@ -213,6 +216,12 @@ const UTLOSARE = { manuell: 'Manuell', schema: 'Schemalagd' }
 }
 .hoger {
   text-align: right !important;
+}
+.ersatta {
+  display: block;
+  font-size: 12px;
+  color: var(--ink-secondary);
+  white-space: nowrap;
 }
 .feltext {
   margin: 4px 0 0;

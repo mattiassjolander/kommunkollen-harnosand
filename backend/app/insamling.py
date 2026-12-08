@@ -28,6 +28,7 @@ class Kallresultat:
     antal_nya: int = 0
     antal_andrade: int = 0
     antal_oforandrade: int = 0
+    antal_ersatta: int = 0  # kallelser som bytt adress hos kommunen (#303)
     fel: str | None = None
     senaste_publicering: date | None = None
 
@@ -138,11 +139,15 @@ def _lagra(conn: psycopg.Connection, kalla: Datakalla, hamtning: Hamtning, korni
         sammantradesplan.lagra_beslut(conn, kalender.idag(), korning_id, hamtad)
     if hamtning.kallelser or hamtning.webbsandningar:
         antal = sammantradesplan.lagra_kallelser(conn, hamtning.kallelser, hamtning.webbsandningar, korning_id, hamtad)
-        if antal.pop("lasta_listor") and kallelsepunkter.komplettera(conn):
+        # En ersatt kallelse används inte längre i kopplingen till paragraferna (#303).
+        if (antal.pop("lasta_listor") or antal["ersatta"]) and kallelsepunkter.komplettera(conn):
             koppla(conn)
         res.antal_nya += antal["nya"]
         res.antal_andrade += antal["andrade"]
         res.antal_oforandrade += antal["oforandrade"]
+        # En ersatt kallelse är en ändrad rad, och räknas också för sig så att det syns i loggen.
+        res.antal_andrade += antal["ersatta"]
+        res.antal_ersatta += antal["ersatta"]
     for v in hamtning.val:
         antal = sammansattning.lagra(conn, v, korning_id, hamtad)
         res.antal_nya += antal["nya"]
@@ -291,10 +296,11 @@ def _kor(
         conn.execute(
             """
             INSERT INTO kallkorning (korning_id, datakalla_id, status, antal_nya, antal_andrade, antal_oforandrade,
+                                     antal_ersatta,
                                      fel, kallans_senaste_publicering, startad, avslutad)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, now())
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now())
             """,
-            (korning_id, kalla.id, res.status, res.antal_nya, res.antal_andrade, res.antal_oforandrade,
+            (korning_id, kalla.id, res.status, res.antal_nya, res.antal_andrade, res.antal_oforandrade, res.antal_ersatta,
              res.fel, res.senaste_publicering, startad),
         )
         conn.commit()
@@ -315,7 +321,8 @@ def _kor(
 
     resultat = [
         Kallresultat(datakalla_id=r["datakalla_id"], status=r["status"], antal_nya=r["antal_nya"],
-                     antal_andrade=r["antal_andrade"], antal_oforandrade=r["antal_oforandrade"], fel=r["fel"],
+                     antal_andrade=r["antal_andrade"], antal_oforandrade=r["antal_oforandrade"],
+                     antal_ersatta=r["antal_ersatta"], fel=r["fel"],
                      senaste_publicering=r["kallans_senaste_publicering"])
         for r in conn.execute(
             "SELECT * FROM kallkorning WHERE korning_id = %s ORDER BY startad", (korning_id,))

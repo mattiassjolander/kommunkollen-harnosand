@@ -30,7 +30,7 @@ def att_lasa(conn, fran: date, status: str = "ej_last") -> list[dict]:
     return conn.execute(
         """
         SELECT k.id, k.organ, k.datum, k.titel, k.url, k.storlek FROM kallelse k
-        WHERE k.punkter_status = %s AND k.datum >= %s
+        WHERE k.punkter_status = %s AND k.datum >= %s AND k.ersatt_av IS NULL
           AND EXISTS (SELECT 1 FROM sammantrade s JOIN behandling b ON b.sammantrade_id = s.id
                       WHERE s.organ = k.organ AND s.datum = k.datum AND cardinality(b.diarienummer) = 0)
         ORDER BY k.datum, k.id

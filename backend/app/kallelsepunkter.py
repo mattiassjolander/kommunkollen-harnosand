@@ -101,7 +101,7 @@ def _kallelser_per_sammantrade(conn: psycopg.Connection) -> dict[int, list[dict]
     ut: dict[int, list[dict]] = {}
     for k in conn.execute(
         "SELECT id, organ, datum, tid, typ, titel, url, punkter_status, punkter_fel FROM kallelse "
-        "WHERE punkter_status <> 'ej_last' ORDER BY forst_sedd DESC, id DESC"
+        "WHERE punkter_status <> 'ej_last' AND ersatt_av IS NULL ORDER BY forst_sedd DESC, id DESC"
     ):
         dagens = per_dag.get((k["organ"], k["datum"]), [])
         mal = [narmast(k["tid"], dagens)] if k["tid"] and len(dagens) > 1 else dagens

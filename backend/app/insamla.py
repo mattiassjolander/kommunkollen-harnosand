@@ -25,7 +25,8 @@ def main() -> None:
             raise SystemExit(str(e)) from None
     print(f"Körning {res.korning_id}: {res.status}")
     for k in res.kallor:
-        print(f"  {k.datakalla_id}: {k.status} (nya {k.antal_nya}, ändrade {k.antal_andrade}, oförändrade {k.antal_oforandrade})" + (f" – {k.fel}" if k.fel else ""))
+        print(f"  {k.datakalla_id}: {k.status} (nya {k.antal_nya}, ändrade {k.antal_andrade}, oförändrade {k.antal_oforandrade}"
+              + (f", ersatta adresser {k.antal_ersatta}" if k.antal_ersatta else "") + ")" + (f" – {k.fel}" if k.fel else ""))
 
 
 if __name__ == "__main__":
