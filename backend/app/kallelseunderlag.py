@@ -120,8 +120,17 @@ def forslaget(k: dict, p: dict) -> dict | None:
             satser[-1] = f"{satser[-1]}\n{rad}"
         else:
             fore.append(rad)
-    inledning = " ".join(t for t in (p["forslag_inledning"], *fore) if t) or None
-    return {"inledning": inledning, "att_satser": satser}
+    # En tabellrad (#321) står på en egen rad, med sina tabbtecken.
+    inledning = ""
+    for t in (p["forslag_inledning"], *fore):
+        if t:
+            ny_rad = inledning and ("\t" in t or "\t" in inledning.rsplit("\n", 1)[-1])
+            inledning = f"{inledning}\n{t}" if ny_rad else f"{inledning} {t}" if inledning else t
+    inledning = inledning or None
+    # Tabellerna som inte kunde läsas ut säkert (#321), med länken till sidan i kommunens PDF.
+    olasta = [{"sida": s, "url": None if k["borta"] else f"{k['url']}#page={s}"}
+              for s in p.get("forslag_olasta_tabeller") or []]
+    return {"inledning": inledning, "att_satser": satser, "olasta_tabeller": olasta}
 
 
 def underlag(k: dict, intervall: tuple[int, int | None] | None) -> dict | None:

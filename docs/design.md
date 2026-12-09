@@ -240,6 +240,7 @@ Visuellt språk för hur säker en uppgift är. Det används konsekvent i tabell
 | Länk till tidningsartikel (#238) | Rutan Tidningsartiklar med artikelns titel som extern länk, källan och datumet, och texten att länkarna är tillagda av redaktionen och kan ligga bakom betalvägg. Länken öppnas i en ny flik utan referens (`noopener noreferrer`). Inga bilder eller annat innehåll hämtas från tidningen |
 | AI-analys (ej bekräftad) | Streckad kantlinje och etiketten **Analys**, aldrig samma stil som fakta |
 | Ofullständigt underlag | Grå skraffering och texten "Ofullständigt underlag" |
+| Tabell som inte kunde läsas ut (#321) | Ikonen ! och texten "Tabellen kunde inte läsas ut ur dokumentet" med streckad kantlinje i `--line-strong`, och länken "Se tabellen i protokollet, s. N" (eller i kallelsen) till sidan i kommunens PDF. Tabellens rader står som löptext, aldrig som en gissad tabell |
 | Saknas | Tomt med texten "Uppgift saknas", aldrig noll |
 
 ## Märkningar
@@ -307,6 +308,14 @@ Yrkandena (#284) visas på paragrafsidan under rubriken Yrkanden, ett block per 
 - **Personerna** står under, i 13 px `--ink-muted`, med länk till ledamotens sida och partiets förkortning som text, som i dag. Inga partifärger.
 - Beslutet och förslaget till beslut visas med en rad per att-sats (`white-space: pre-line`) på paragrafsidan, sammanträdet och ärendet, och propositionsordningen som löptext. De ändras inte.
 - Sammanträdet och ärendet visar inte yrkandena, bara beslutet. Där läsaren ser ett yrkande ser det likadant ut.
+
+### Tabeller i beslut och förslag till beslut
+
+En tabell i ett beslut eller förslag till beslut (#321), till exempel ersättarnas tjänstgöringsordning, visas som en tabell där den står i texten (`Beslutstabell.vue`), på paragrafsidan, sammanträdet, ärendet och sammanträdessidan före protokollet.
+
+- **En riktig `table`.** Den första raden är rubriker (`th scope="col"`, 13 px fet i `--ink-secondary`), och den första kolumnen blir inte radrubriker. Cellerna är 13 px med hårlinjer i `--line` mellan raderna, som andra tabeller. Streck och tomma celler visas som i dokumentet. Inga partifärger, partierna står som förkortningar.
+- **På en smal skärm** rullar tabellen i sidled i en ram som går att fokusera med tangentbordet (`tabindex="0"`, `role="region"`) och har en etikett för skärmläsare, "Tabell i beslutet § 186" eller "Tabell i förslaget § 210". Texten krymper inte, och sidan rullar inte i sidled.
+- **En tabell som inte kunde läsas ut** visas aldrig gissad. Raderna står som löptext, och under texten står rutan "Tabellen kunde inte läsas ut ur dokumentet. Se tabellen i protokollet, s. 30" (eller i kallelsen) med ikonen ! och streckad kantlinje i `--line-strong` (`OlastTabell.vue`). Länken går till kommunens PDF på sidan (`#page=N`), och sidan står i texten. Finns dokumentet inte kvar står sidan utan länk. Rutan visas på paragrafsidan, sammanträdet och sammanträdessidan före protokollet, men inte när redaktionen har rättat beslutet.
 
 ## Begreppsförklaringar
 

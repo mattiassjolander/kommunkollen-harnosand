@@ -105,7 +105,7 @@ const ovriga = computed(() =>
         </p>
         <!-- Punktlista från två att-satser, annars löptext (#296). -->
         <AttSatser class="beslut" data-testid="beslutstext" :inledning="a.slutligt_beslut.inledning"
-          :att-satser="a.slutligt_beslut.att_satser" :lista-fran="2" />
+          :att-satser="a.slutligt_beslut.att_satser" :lista-fran="2" tabelletikett="Tabell i det slutliga beslutet" />
       </template>
       <p v-else class="saknas">
         Inget slutligt beslut finns i protokollen än. Det senaste beslutet är ett förslag till ett annat organ.

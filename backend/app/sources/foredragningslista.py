@@ -35,10 +35,12 @@ from __future__ import annotations
 import io
 import re
 import unicodedata
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from pypdf import PdfReader
+
+from .. import tabeller
 
 # Diarienummer överst på en paragrafsida: "SKN/2026-717", "KS/2026-504", "MNP/2026-5", "KS 2025-000475",
 # och samhällsnämndens serie för bygg- och miljöärenden, "SAM-2026-2266".
@@ -90,7 +92,9 @@ class Punkt:
 @dataclass(frozen=True)
 class Forslag:
     inledning: str | None  # "Kommunstyrelsen föreslår kommunfullmäktige besluta", None om bara rubriken står
-    text: str  # en rad per att-sats eller rad i en uppställning
+    text: str  # en rad per att-sats eller rad i en uppställning, och en per tabellrad med tabbtecken (#321)
+    # Sidorna i PDF:en (från 1) med en tabell i förslaget som inte kunde läsas ut säkert (#321).
+    olasta_tabeller: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -254,7 +258,9 @@ def _forslag(rader: list[str], start: int) -> Forslag | None:
     # Övriga radbrytningar står kvar, så att uppställningen inte flyter ihop.
     ut: list[str] = []
     for r in rader[i:slut]:
-        if ut and not r.lower().startswith("att ") and (
+        if tabeller.ar_tabellrad(r) or (ut and tabeller.ar_tabellrad(ut[-1])):
+            ut.append(r)  # en tabellrad (#321) står för sig själv
+        elif ut and not r.lower().startswith("att ") and (
                 r[:1].islower() or r[:1].isdigit()
                 or (ut[-1].lower().startswith("att ") and not ut[-1].endswith((",", ".", ";", ":"))
                     and not r.endswith(")"))):
@@ -298,6 +304,11 @@ def _tjansteskrivelse(rader: list[str], organ: str) -> tuple[list[str], str, For
     return [dnr], _TJ_PREFIX.sub("", " ".join(rubrik)).strip(), _forslag(rader, forslag)
 
 
+def _med_olasta(f: Forslag | None, osakra: list[tuple[int, str]]) -> Forslag | None:
+    """Förslaget med sidorna för de osäkra tabeller som står i det (#321)."""
+    return replace(f, olasta_tabeller=tuple(tabeller.olasta(f.text, osakra))) if f is not None else None
+
+
 def las(pdf: bytes | str | Path, organ: str) -> Foredragningslista:
     """Föredragningslistan med diarienummer ur en kallelse, kungörelse eller handlingar."""
     from ..arenden import LIKHETSGRANS, likhet
@@ -324,6 +335,20 @@ def las(pdf: bytes | str | Path, organ: str) -> Foredragningslista:
             return _rader(reader.pages[i].extract_text(extraction_mode="layout") or "")
         except Exception:
             return text(i)
+
+    def med_tabeller(rader: list[str], sida: int) -> tuple[list[str], list[tuple[int, str]]]:
+        """Sidans rader (sidan från 1) med tabellerna ur layouttexten som tabbseparerade rader (#321), och de
+        osäkra tabellerna."""
+        try:
+            lay = reader.pages[sida - 1].extract_text(extraction_mode="layout") or ""
+        except Exception:
+            return rader, []
+        u = tabeller.satt_in(rader, [sida] * len(rader), {sida: lay})
+        return u.rader, u.osakra
+
+    def paragrafforslag(rader: list[str], sida: int) -> Forslag | None:
+        trader, osakra = med_tabeller(rader, sida)
+        return _med_olasta(_paragrafforslag(trader, organ), osakra)
 
     # Tabellen: från rubriken "Paragraf Rubrik Sida" till första paragrafsidan.
     tabell: list[_Rad] = []
@@ -408,13 +433,17 @@ def las(pdf: bytes | str | Path, organ: str) -> Foredragningslista:
                 t = para_pa_rubrik(rubrik, -1, lambda x: x.pdf_sida is None)
             if t is not None and t.pdf_sida is None:
                 t.dnr, t.pdf_sida, t.sidrubrik = dnr, i, rubrik
-                t.forslag = _paragrafforslag(rader, organ) if p is not None else None
+                t.forslag = paragrafforslag(rader, i) if p is not None else None
             if huvud[0] >= langd:
                 break
             continue
         if med_sidhuvud and tabellsidor and all(s in funna_sidor for s in tabellsidor):
             break  # bilagorna efter föredragningslistan
         if (tj := _tjansteskrivelse(rader, organ)) is not None:
+            if tj[2] is not None:
+                trader, osakra = med_tabeller(rader, i)
+                if (ttj := _tjansteskrivelse(trader, organ)) is not None and ttj[2] is not None:
+                    tj = (tj[0], tj[1], _med_olasta(ttj[2], osakra))
             tjansteskrivelser.append((i, *tj))
             continue
         if med_sidhuvud:
@@ -430,7 +459,7 @@ def las(pdf: bytes | str | Path, organ: str) -> Foredragningslista:
         elif (t := para_pa_rubrik(rubrik, sist, lambda x: x.pdf_sida is None)) is None:
             continue
         t.dnr, t.pdf_sida, t.sidrubrik = dnr, i, rubrik
-        t.forslag = _paragrafforslag(rader, organ)
+        t.forslag = paragrafforslag(rader, i)
         sist = tabell.index(t)
         utan_sidhuvud = True
         if t is tabell[-1]:

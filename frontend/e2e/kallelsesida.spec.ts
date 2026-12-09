@@ -72,6 +72,7 @@ function kommande(id: number, andra: Partial<KommandeSammantrade> = {}): Kommand
         forslag: {
           inledning: 'Kommunstyrelsen föreslår kommunfullmäktige besluta',
           att_satser: ['att avslå motionen,', 'att uppdra åt samhällsnämnden att utreda cykelvägarna.'],
+          olasta_tabeller: [],
         },
         arenden: [{ id: 77, behandlingar: [tidigare] }],
       },

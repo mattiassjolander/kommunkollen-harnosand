@@ -397,12 +397,12 @@ def _lagra_behandling(conn: psycopg.Connection, sammantrade_id: int, ordning: in
     behandling_id = conn.execute(
         """
         INSERT INTO behandling (sammantrade_id, ordning, paragraf, rubrik, rubrik_ur_arendelistan, diarienummer, beslut,
-                                paragraftext, propositionsordning, motionarer, dokument_id)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id
+                                paragraftext, propositionsordning, motionarer, dokument_id, olasta_tabeller)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id
         """,
         (sammantrade_id, ordning, b.paragraf, b.rubrik, b.rubrik_ur_arendelistan, b.diarienummer, b.beslut,
          b.paragraftext, b.propositionsordning, Jsonb([{"namn": n, "parti": p} for n, p in b.motionarer]),
-         dokument_id),
+         dokument_id, b.olasta_tabeller),
     ).fetchone()["id"]
     with conn.cursor() as cur:
         cur.executemany(
@@ -647,6 +647,14 @@ def _behandling(r: dict) -> dict:
     return ut
 
 
+def olasta_tabeller(b: dict, rattad: dict, url: str | None) -> list[dict]:
+    """Tabellerna i beslutet som inte kunde läsas ut säkert (#321): sidan i PDF:en och länken till den. Inga när
+    redaktionen har rättat beslutet, eftersom texten då är redaktionens."""
+    if "beslut" in (rattad.get("rattelser") or {}):
+        return []
+    return [{"sida": s, "url": f"{url}#page={s}" if url else None} for s in b.get("olasta_tabeller") or []]
+
+
 def protokoll_for(conn: psycopg.Connection, sammantrade_ids: list[int]) -> dict[int, dict | None]:
     """Protokollet (originalet och plattformens kopia) per sammanträde, None för ett sammanträde utan protokoll."""
     return {r["id"]: _sammantrade(r)["protokoll"]
@@ -689,6 +697,10 @@ def las_sammantrade(conn: psycopg.Connection, sammantrade_id: int) -> dict | Non
         r["tidningsartiklar"] = artiklar.get(r["paragraf"], 0)
         r["underlag"] = underlag.get(r["paragraf"])
         r |= beslutets_delar(r["beslut"])  # efter rättelserna (#296)
+    dokumentens_url = {d["dokument_id"]: d["url"] for d in dokument_for(conn, sammantrade_id)}
+    for b, r in zip(behandlingar, rattade):
+        url = dokumentens_url.get(b["dokument_id"]) if b["dokument_id"] else rad["dokument_url"]
+        r["olasta_tabeller"] = olasta_tabeller(b, r, url)
     return _sammantrade(rad) | {
         "tidningsartiklar": artikellankar.antal_per_sammantrade(conn, [sammantrade_id]).get(sammantrade_id, 0),
         "narvaro": _med_parti(conn, sammantrade_id, rad["datum"], pub, gal, [_person(n, personer) for n in narvaro]),
@@ -749,6 +761,7 @@ def las_behandling(conn: psycopg.Connection, sammantrade_id: int, paragraf: int)
         sammantrade_id, Kallelsenummer(conn, [sammantrade_id]).satt(sammantrade_id, _behandling(b))))
     _med_markningar(conn, sammantrade_id, [b], [behandling])
     behandling |= beslutets_delar(behandling["beslut"])  # efter rättelserna (#296)
+    behandling["olasta_tabeller"] = olasta_tabeller(b, behandling, kalla["url"] if kalla else rad["dokument_url"])
     # Underlaget ur kallelsen på punktens sida (#314).
     behandling["underlag"] = kallelseunderlag.underlag_per_paragraf(conn, sammantrade_id).get(paragraf)
     return behandling | _yrkanden_och_voteringar(conn, b, pub, rad["datum"]) | {

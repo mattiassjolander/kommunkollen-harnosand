@@ -24,6 +24,8 @@ from datetime import date
 
 from pypdf import PdfReader
 
+from . import tabeller
+
 PARTILOS = "-"  # "(-)" i protokollet. None betyder att protokollet inte anger parti.
 
 
@@ -145,6 +147,9 @@ class Behandling:
     paragraftext: str | None = None
     # Sidan där paragrafen börjar, som den numreras i protokollet (#47).
     sida: int | None = None
+    # Sidorna i PDF:en (från 1) med en tabell i beslutet som inte kunde läsas ut säkert (#321). Beslutet har då
+    # tabellens rader som i dag, och webbplatsen visar en reservruta med en länk till sidan.
+    olasta_tabeller: list[int] = field(default_factory=list)
 
 
 @dataclass
@@ -1133,6 +1138,14 @@ def _behandlingar(t: Tolkning, lop: list[str], layout: list[str] | None = None) 
                 paragraftext = _stycke([r for r in kropp[k:] if not re.fullmatch(r"_+", r)]) or None
         rubrik = " ".join(rubrik_rader).strip()
         beslut = _beslutstext(kropp[j:])
+        olasta: list[int] = []
+        # Tabeller i beslutet (#321) läses ur layouttexten. Inte ur OCR-text, där kolumnlägena inte är säkra.
+        if beslut is not None and layout and not t.ocr:
+            sidor_i = [sidindex[x] for x in range(i + 1, slut)]
+            utlast = tabeller.satt_in(kropp, [s + 1 for s in sidor_i],
+                                      {s + 1: layout[s] for s in set(sidor_i) if s < len(layout)})
+            beslut = _beslutstext(utlast.rader[j:])
+            olasta = tabeller.olasta(beslut, utlast.osakra)
         if not dnr:
             # Diarienumret kan stå på en egen rad direkt efter paragrafnumret.
             for r in kropp[:2]:
@@ -1163,6 +1176,7 @@ def _behandlingar(t: Tolkning, lop: list[str], layout: list[str] | None = None) 
             rubrik_ur_arendelistan=ur_listan,
             paragraftext=paragraftext,
             sida=sidor[i],
+            olasta_tabeller=olasta,
         ))
 
 
@@ -1205,14 +1219,17 @@ def _under_rubriken_beslut(rader: list[str]) -> str | None:
 
 
 def _stycke(rader: list[str]) -> str:
-    """Sätter ihop rader till stycken. En rad som börjar med 'att' eller '-' blir en ny rad."""
+    """Sätter ihop rader till stycken. En rad som börjar med 'att' eller '-' blir en ny rad. En tabellrad (#321) står
+    kvar som den är, med cellerna åtskilda av tabbtecken."""
     ut: list[str] = []
     for r in rader:
-        if ut and not re.match(r"^(att\b|-|•|\d+\.)", r):
+        if tabeller.ar_tabellrad(r):
+            ut.append(r)
+        elif ut and not tabeller.ar_tabellrad(ut[-1]) and not re.match(r"^(att\b|-|•|\d+\.)", r):
             ut[-1] = f"{ut[-1][:-1]}{r}" if ut[-1].endswith("-") and not ut[-1].endswith(" -") else f"{ut[-1]} {r}"
         else:
             ut.append(r)
-    return "\n".join(" ".join(s.split()) for s in ut)
+    return "\n".join(s if tabeller.ar_tabellrad(s) else " ".join(s.split()) for s in ut)
 
 
 # Yrkanden, propositionsordning och reservationer
@@ -1362,7 +1379,24 @@ def _att_satser(rader: list[str]) -> tuple[str, list[str]]:
             delar.append([_PUNKT.sub("", r)])
         else:
             delar[-1].append(r)
-    return _lopande(delar[0]), [s for d in delar[1:] if (s := _lopande(d))]
+    return _med_tabeller(delar[0]), [s for d in delar[1:] if (s := _med_tabeller(d))]
+
+
+def _med_tabeller(rader: list[str]) -> str:
+    """Rader till löpande text, utom tabellraderna (#321), som står kvar på egna rader med sina tabbtecken."""
+    delar: list[str] = []
+    text: list[str] = []
+    for r in rader:
+        if tabeller.ar_tabellrad(r):
+            if text:
+                delar.append(_lopande(text))
+                text = []
+            delar.append(r)
+        else:
+            text.append(r)
+    if text:
+        delar.append(_lopande(text))
+    return "\n".join(d for d in delar if d)
 
 
 def beslutets_delar(beslut: str | None) -> dict:

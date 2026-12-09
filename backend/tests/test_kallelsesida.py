@@ -92,7 +92,7 @@ def test_planerat_sammantrade_med_last_kallelse_har_en_sida(api, kf):
     assert s["avvikelser"] == []
     # Förslaget till beslut ur kallelsen (#319), och inget för en punkt där det inte kunde läsas.
     assert s["punkter"][1]["forslag"] == {"inledning": "Kommunstyrelsen föreslår kommunfullmäktige besluta",
-                                          "att_satser": ["att anse motionen besvarad."]}
+                                          "att_satser": ["att anse motionen besvarad."], "olasta_tabeller": []}
     assert s["punkter"][0]["forslag"] is None
 
 
@@ -131,10 +131,11 @@ def test_forslagets_att_satser():
         "inledning": "Valberedningen föreslår kommunfullmäktige besluta",
         "att_satser": [NL.join(["att välja följande:", "Ledamot (3 st) Ersättare (2 st)",
                                 "Jonas Bergström (S) Hans Rosengren (S)"]),
-                       "att som ordförande utse Jonas Bergström (S)."]}
+                       "att som ordförande utse Jonas Bergström (S)."], "olasta_tabeller": []}
     # Text före den första att-satsen fortsätter inledningen, och utan att-satser är allt inledning.
     assert forslag(None, "Kommunfullmäktige beslutar att lägga ärendet till handlingarna.") == {
-        "inledning": "Kommunfullmäktige beslutar att lägga ärendet till handlingarna.", "att_satser": []}
+        "inledning": "Kommunfullmäktige beslutar att lägga ärendet till handlingarna.", "att_satser": [],
+        "olasta_tabeller": []}
 
 
 def test_utan_last_kallelse_ingen_sida(api, database_url):
