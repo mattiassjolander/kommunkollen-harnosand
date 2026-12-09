@@ -136,7 +136,8 @@ const voteringsrubrik = (v: Votering, antal: number) => (antal > 1 ? `Votering $
       <h2 id="beslut-rubrik">Beslut</h2>
       <!-- Punktlista från två att-satser, annars löptext (#296). -->
       <AttSatser v-if="b.beslut" class="beslut" data-testid="beslut" :inledning="b.inledning" :att-satser="b.att_satser"
-        :lista-fran="2" />
+        :lista-fran="2" :tabelletikett="`Tabell i beslutet § ${b.paragraf}`" :olasta-tabeller="b.olasta_tabeller"
+        dokument="protokollet" />
       <p v-else class="saknas" data-testid="beslut">Protokollet anger inget beslut för paragrafen.</p>
       <p v-if="b.rattelser?.beslut" class="rattelserad">
         <Rattelsemarkering :rattelse="b.rattelser.beslut" falt="beslut" />

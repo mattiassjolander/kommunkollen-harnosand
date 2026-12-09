@@ -276,7 +276,8 @@ const delegation = computed(
           </span>
           <!-- Punktlista från två att-satser, annars löptext (#296). -->
           <AttSatser v-if="b.beslut" class="beslut" data-testid="beslutstext" :inledning="b.inledning"
-            :att-satser="b.att_satser" :lista-fran="2" />
+            :att-satser="b.att_satser" :lista-fran="2" :tabelletikett="`Tabell i beslutet § ${b.paragraf}`"
+            :olasta-tabeller="b.olasta_tabeller" dokument="protokollet" />
           <p v-else-if="b.paragraftext" class="beslut" data-testid="paragraftext">{{ b.paragraftext }}</p>
         </li>
       </ol>

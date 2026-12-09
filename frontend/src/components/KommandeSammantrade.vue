@@ -122,7 +122,8 @@ function utfall(b: Tidigarebehandling): string {
           <h3>Förslag till beslut</h3>
           <!-- Punktlista från två att-satser, annars löptext, som besluten (#296). -->
           <AttSatser class="forslagstext" :inledning="p.forslag.inledning" :att-satser="p.forslag.att_satser"
-            :lista-fran="2" />
+            :lista-fran="2" :tabelletikett="`Tabell i förslaget${p.paragraf ? ` § ${p.paragraf}` : ''}`"
+            :olasta-tabeller="p.forslag.olasta_tabeller" dokument="kallelsen" />
         </div>
         <div v-for="a in p.arenden" :key="a.id" class="tidigare" data-testid="tidigare-behandlingar">
           <h3>Tidigare behandlingar</h3>

@@ -876,7 +876,20 @@ export const MARKNINGAR: { id: Markningsid; namn: string; arende?: true }[] = [
   { id: 'aterkommande', namn: 'Återkommande', arende: true },
 ]
 
-/** Beslutet delat i inledningen och att-satserna när API:t läser det, också ett rättat beslut (#296). */
+/**
+ * En tabell i ett beslut eller förslag till beslut som inte kunde läsas ut säkert (#321). Texten har då tabellens
+ * rader som löptext, och sidan visas med en länk till dokumentet. `url` är null när dokumentet inte finns kvar.
+ */
+export interface OlastTabell {
+  /** Sidan i PDF:en, från 1. */
+  sida: number
+  url: string | null
+}
+
+/**
+ * Beslutet delat i inledningen och att-satserna när API:t läser det, också ett rättat beslut (#296). En tabell (#321)
+ * står på egna rader i texten, en rad per tabellrad med cellerna åtskilda av tabbtecken.
+ */
 export interface Beslutsdelar {
   /** Texten före första att-satsen, eller hela beslutet utan att-satser. null när den saknas. */
   inledning: string | null
@@ -894,6 +907,8 @@ export interface Behandlingsrad extends Beslutsdelar {
   /** Underlaget ur kallelsen på punktens sida, när paragrafen paras ihop med en punkt (#314). */
   underlag?: Kallelseunderlag | null
   beslut: string | null
+  /** Tabellerna i beslutet som inte kunde läsas ut (#321). Inga när redaktionen har rättat beslutet. */
+  olasta_tabeller?: OlastTabell[]
   /** Paragrafens text när den saknar underrubriker och beslut, t.ex. "Inga frågor har inkommit …" (#124). */
   paragraftext?: string
   /** Behandlingstyp, automatiskt klassad ur rubrik och beslut (eller rättad). null = kunde inte klassas. */
@@ -1421,6 +1436,8 @@ export interface Kallelseforslag {
   inledning: string | null
   /** Att-satserna. En uppställning efter en sats (ledamöter och ersättare) hör till den, med radbrytningarna kvar. */
   att_satser: string[]
+  /** Tabellerna i förslaget som inte kunde läsas ut (#321), med länken till sidan i kallelsen. */
+  olasta_tabeller: OlastTabell[]
 }
 
 export interface Kallelsepunkt {
