@@ -1,11 +1,14 @@
 <script setup lang="ts">
 // Sammanträdessidan före protokollet (#314): kallelsens punkter i ordning med preliminär paragraf, rubrik,
-// diarienummer, underlaget i kommunens PDF och ärendets tidigare behandlingar. När protokollet kommer är det samma
+// diarienummer, underlaget i kommunens PDF, förslaget till beslut (#319) och ärendets tidigare behandlingar med
+// märkningar. När protokollet kommer är det samma
 // sida (samma sammanträde), och den visar behandlingarna i stället. Plattformen sparar ingen kopia av PDF:en.
 import { computed } from 'vue'
 import type { KommandeSammantrade, Tidigarebehandling } from '../api'
 import { filstorlek, sammantradesdatum } from '../format'
+import AttSatser from './AttSatser.vue'
 import Avvikelsetext from './Avvikelsetext.vue'
+import Markningar from './Markningar.vue'
 import Underlagslank from './Underlagslank.vue'
 
 const props = defineProps<{ s: KommandeSammantrade }>()
@@ -115,6 +118,12 @@ function utfall(b: Tidigarebehandling): string {
             >Ärendet<template v-if="p.arenden.length > 1"> {{ i + 1 }}</template></RouterLink
           >
         </p>
+        <div v-if="p.forslag" class="forslag" data-testid="forslag">
+          <h3>Förslag till beslut</h3>
+          <!-- Punktlista från två att-satser, annars löptext, som besluten (#296). -->
+          <AttSatser class="forslagstext" :inledning="p.forslag.inledning" :att-satser="p.forslag.att_satser"
+            :lista-fran="2" />
+        </div>
         <div v-for="a in p.arenden" :key="a.id" class="tidigare" data-testid="tidigare-behandlingar">
           <h3>Tidigare behandlingar</h3>
           <ul>
@@ -124,6 +133,7 @@ function utfall(b: Tidigarebehandling): string {
               >:
               <span class="beslut">{{ kortBeslut(b) }}</span>
               <span class="utfall"> ({{ utfall(b) }})</span>
+              <Markningar v-if="b.markningar.length" :markningar="b.markningar" class="chips" />
             </li>
           </ul>
         </div>
@@ -255,6 +265,23 @@ function utfall(b: Tidigarebehandling): string {
   font-size: 13px;
   color: var(--accent);
 }
+.forslag {
+  margin: 8px 0 0 60px;
+  max-width: 80ch;
+  font-size: 14px;
+}
+.forslag h3 {
+  margin: 0 0 2px;
+  font-size: 13px;
+}
+/* En uppställning efter en att-sats behåller sina rader, som i kallelsen. */
+.forslagstext :deep(p),
+.forslagstext :deep(li) {
+  white-space: pre-line;
+}
+.chips {
+  margin-left: 6px;
+}
 .tidigare {
   margin: 8px 0 0 60px;
   padding: 12px 16px;
@@ -289,6 +316,7 @@ function utfall(b: Tidigarebehandling): string {
 }
 @media (max-width: 640px) {
   .punktinfo,
+  .forslag,
   .tidigare {
     margin-left: 0;
   }

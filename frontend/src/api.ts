@@ -1411,6 +1411,16 @@ export interface Tidigarebehandling {
   rubrik: string | null
   beslut: string | null
   utfall: Vagutfall
+  /** Märkningarna på behandlingen (#162, #319). */
+  markningar: Markning[]
+}
+
+/** Förslaget till beslut ur kallelsen (#319). */
+export interface Kallelseforslag {
+  /** "Kommunstyrelsen föreslår kommunfullmäktige besluta", null när bara rubriken står. */
+  inledning: string | null
+  /** Att-satserna. En uppställning efter en sats (ledamöter och ersättare) hör till den, med radbrytningarna kvar. */
+  att_satser: string[]
 }
 
 export interface Kallelsepunkt {
@@ -1421,6 +1431,8 @@ export interface Kallelsepunkt {
   diarienummer: string[]
   sida: number | null
   underlag: Kallelseunderlag | null
+  /** Förslaget till beslut, null när det inte kunde läsas eller listan bara delvis är läst. */
+  forslag: Kallelseforslag | null
   /** Ärendena med tidigare behandlingar, genom automatiska och bekräftade kopplingar (ADR-0003). */
   arenden: { id: number; behandlingar: Tidigarebehandling[] }[]
 }

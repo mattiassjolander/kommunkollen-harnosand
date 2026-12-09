@@ -18,6 +18,10 @@ kallelsen". När protokollet kommer är det samma sida (samma sammanträde), och
   samma serie, med samma regel som kopplingarna (ADR-0003, `arenden`): inte samlingspunkter och inte
   stående diarienummer. Punkten visar de ärenden behandlingarna hör till, alltså bara automatiska och
   bekräftade kopplingar. Inga nya kopplingsregler tillkommer.
+- **Förslaget till beslut** (#319) står under varje punkt när det kunde läsas ur paragrafsidan eller
+  tjänsteskrivelsen (`foredragningslista`). Som sidorna visas det bara när föredragningslistan är helt läst,
+  eftersom en delvis läst lista kan ha parat ihop sidan med fel punkt.
+- **Märkningarna** (#162) står på varje tidigare behandling, med samma regler som på sammanträdets sida.
 - **Efter protokollet** paras punkterna ihop med protokollets paragrafer som i #109 (`kallelsepunkter`), och
   varje behandling får länken "Underlag ur kallelsen" på punktens sida.
 """
@@ -29,7 +33,7 @@ from datetime import date
 
 import psycopg
 
-from . import behandlingar
+from . import behandlingar, markningar
 from .arenden import SAMLING, STAENDE_GRANS, serie, utfall
 from .sources.harnosand import organ_ref
 
@@ -101,6 +105,25 @@ def dokumentet(k: dict) -> dict:
     }
 
 
+def forslaget(k: dict, p: dict) -> dict | None:
+    """Punktens förslag till beslut ur kallelsen, inget när föredragningslistan bara delvis är läst."""
+    if p["forslag"] is None or k["punkter_status"] != "last":
+        return None
+    # En att-sats per rad som börjar med "att". Raderna efter den (en uppställning av ledamöter och ersättare) hör
+    # till den, med radbrytningarna kvar. Rader före den första att-satsen fortsätter inledningen.
+    fore: list[str] = []
+    satser: list[str] = []
+    for rad in p["forslag"].split("\n"):
+        if rad.lower().startswith("att "):
+            satser.append(rad)
+        elif satser:
+            satser[-1] = f"{satser[-1]}\n{rad}"
+        else:
+            fore.append(rad)
+    inledning = " ".join(t for t in (p["forslag_inledning"], *fore) if t) or None
+    return {"inledning": inledning, "att_satser": satser}
+
+
 def underlag(k: dict, intervall: tuple[int, int | None] | None) -> dict | None:
     """En punkts underlag: sidorna, och länken till kommunens PDF på den första när kallelsen finns kvar.
     Inget underlag när föredragningslistan bara delvis är läst."""
@@ -137,12 +160,12 @@ def _arenden_per_punkt(conn: psycopg.Connection, organ: str, datum: date, punkte
     alla = sorted({a for ids in arende_ids.values() for a in ids})
     per_arende: dict[int, list[dict]] = {}
     if alla:
-        for b in behandlingar.las(conn, arenden=alla):
+        for b in markningar.las(conn, arenden=alla):
             if b["datum"] is not None and b["datum"] < datum:
                 per_arende.setdefault(b["arende_id"], []).append({
                     "sammantrade": {"id": b["sammantrade_id"], "datum": b["datum"], "organ": organ_ref(b["organ"])},
                     "paragraf": b["paragraf"], "rubrik": b["rubrik"], "beslut": b["beslut"],
-                    "utfall": utfall(b["beslut"]),
+                    "utfall": utfall(b["beslut"]), "markningar": b["markningar"],
                 })
     ut = []
     for p in punkter:
@@ -177,6 +200,7 @@ def kommande(conn: psycopg.Connection, sammantrade_id: int) -> dict | None:
             "diarienummer": list(p["diarienummer"]),
             "sida": p["sida"],
             "underlag": underlag(k, iv),
+            "forslag": forslaget(k, p),
             "arenden": a,
         })
     avvikelser = []

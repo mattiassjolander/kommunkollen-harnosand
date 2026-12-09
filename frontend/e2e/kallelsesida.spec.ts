@@ -39,6 +39,11 @@ function kommande(id: number, andra: Partial<KommandeSammantrade> = {}): Kommand
     rubrik: 'Svar på motion om cykelvägar',
     beslut: 'Kommunstyrelsen föreslår kommunfullmäktige att avslå motionen.',
     utfall: { typ: 'forslag' as const, organ: 'kommunfullmäktige' },
+    markningar: [
+      { id: 'votering' as const, text: 'Votering 9–6' },
+      { id: 'reservation' as const, text: 'Reservation C, MP' },
+      { id: 'oenighet' as const, text: 'Oenighet' },
+    ],
   }
   return {
     id,
@@ -60,16 +65,20 @@ function kommande(id: number, andra: Partial<KommandeSammantrade> = {}): Kommand
       senast_sedd: '2026-12-08',
     },
     punkter: [
-      { ordning: 0, paragraf: 170, rubrik: 'Val av justerare', diarienummer: [], sida: null, underlag: null, arenden: [] },
+      { ordning: 0, paragraf: 170, rubrik: 'Val av justerare', diarienummer: [], sida: null, underlag: null, forslag: null, arenden: [] },
       {
         ordning: 1, paragraf: 171, rubrik: 'Svar på motion om cykelvägar', diarienummer: ['KS/2026-100'], sida: 142,
         underlag: { fran: 142, till: 159, storlek: 54_000_000, url: `${PDF}#page=142` },
+        forslag: {
+          inledning: 'Kommunstyrelsen föreslår kommunfullmäktige besluta',
+          att_satser: ['att avslå motionen,', 'att uppdra åt samhällsnämnden att utreda cykelvägarna.'],
+        },
         arenden: [{ id: 77, behandlingar: [tidigare] }],
       },
-      { ordning: 2, paragraf: 172, rubrik: 'Mål och budget 2027', diarienummer: ['KS/2026-200'], sida: null, underlag: null, arenden: [] },
+      { ordning: 2, paragraf: 172, rubrik: 'Mål och budget 2027', diarienummer: ['KS/2026-200'], sida: null, underlag: null, forslag: null, arenden: [] },
       {
         ordning: 3, paragraf: 173, rubrik: 'Avsägelser och fyllnadsval', diarienummer: [], sida: 170,
-        underlag: { fran: 170, till: 300, storlek: 54_000_000, url: `${PDF}#page=170` }, arenden: [],
+        underlag: { fran: 170, till: 300, storlek: 54_000_000, url: `${PDF}#page=170` }, forslag: null, arenden: [],
       },
     ],
     antal: { punkter: 4, med_underlag: 2, arenden_med_tidigare_behandlingar: 1 },
@@ -130,7 +139,21 @@ test('ett planerat sammanträde med läst kallelse har en sida med punkterna och
   await expect(tidigare.getByTestId('tidigare-behandling')).toContainText(
     'Kommunstyrelsen 2026-12-01 § 180: Kommunstyrelsen föreslår kommunfullmäktige att avslå motionen. (Förslag till kommunfullmäktige)',
   )
-  await expect(tidigare.getByRole('link')).toHaveAttribute('href', '/politik/sammantraden/9001/paragraf/180')
+  await expect(tidigare.getByRole('link').first()).toHaveAttribute('href', '/politik/sammantraden/9001/paragraf/180')
+  // Märkningarna på den tidigare behandlingen, med samma färger som på sammanträdets sida (#319).
+  const chips = tidigare.getByTestId('markning')
+  await expect(chips).toHaveText(['Votering 9–6', 'Reservation C, MP', 'Oenighet'])
+  await expect(chips.first()).toHaveClass(/fylld votering/)
+  // Förslaget till beslut ur kallelsen, med en rad per att-sats (#319).
+  const forslag = motion.getByTestId('forslag')
+  await expect(forslag.getByRole('heading', { level: 3 })).toHaveText('Förslag till beslut')
+  // Två att-satser blir en punktlista, som besluten.
+  await expect(forslag.getByTestId('inledning')).toHaveText('Kommunstyrelsen föreslår kommunfullmäktige besluta')
+  await expect(forslag.getByTestId('att-sats')).toHaveText([
+    'att avslå motionen,',
+    'att uppdra åt samhällsnämnden att utreda cykelvägarna.',
+  ])
+  await expect(punkter.nth(0).getByTestId('forslag')).toHaveCount(0)
 
   await klickytor(page, '[data-testid="kallelsen"]')
   await klickytor(page, '[data-testid="punkter"]')

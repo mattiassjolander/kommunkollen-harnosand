@@ -13,15 +13,17 @@ from test_sammantradesplaner import kor
 from app import db, kallelseunderlag
 from app.arenden import koppla
 from app.kallelsepunkter import lagra_punkter
-from app.sources.foredragningslista import Foredragningslista, Punkt
+from app.sources.foredragningslista import Foredragningslista, Forslag, Punkt
 
 KF_URL = "https://harnosand.se/download/18.1/1/Handlingar%20kommunfullm%C3%A4ktige%202026-12-14.pdf"
 NY_URL = "https://harnosand.se/download/18.2/2/Handlingar%20kommunfullm%C3%A4ktige%202026-12-14.pdf"
+NL = "\n"
 SEDD = datetime(2026, 12, 8, 6, 0, tzinfo=timezone.utc)
 
 PUNKTER = (
     Punkt(1, "Val av justerare", (), None),
-    Punkt(2, "Svar på motion om cykelvägar", ("KS/2026-100",), 142),
+    Punkt(2, "Svar på motion om cykelvägar", ("KS/2026-100",), 142, forslag=Forslag(
+        "Kommunstyrelsen föreslår kommunfullmäktige besluta", "att anse motionen besvarad.")),
     Punkt(3, "Mål och budget 2027", ("KS/2026-200",), None),
     Punkt(4, "Detaljplan för Västra Ön", ("KS/2026-300",), 160),
     Punkt(5, "Avsägelser och fyllnadsval", (), 170),
@@ -88,6 +90,10 @@ def test_planerat_sammantrade_med_last_kallelse_har_en_sida(api, kf):
                                            "url": f"{KF_URL}#page=142"}
     assert s["antal"] == {"punkter": 5, "med_underlag": 3, "arenden_med_tidigare_behandlingar": 0}
     assert s["avvikelser"] == []
+    # Förslaget till beslut ur kallelsen (#319), och inget för en punkt där det inte kunde läsas.
+    assert s["punkter"][1]["forslag"] == {"inledning": "Kommunstyrelsen föreslår kommunfullmäktige besluta",
+                                          "att_satser": ["att anse motionen besvarad."]}
+    assert s["punkter"][0]["forslag"] is None
 
 
 def test_sidintervallen():
@@ -113,6 +119,24 @@ def test_omlasningen_med_alla_tar_aven_kallelser_med_sidantal(api, database_url)
         assert [k["id"] for k in att_lasa(conn, date(2026, 1, 1), alla=True)] == [med, utan]
 
 
+def test_forslagets_att_satser():
+    def forslag(inledning, text):
+        return kallelseunderlag.forslaget({"punkter_status": "last"},
+                                          {"forslag_inledning": inledning, "forslag": text})
+
+    # En uppställning hör till att-satsen före den, med radbrytningarna kvar.
+    assert forslag("Valberedningen föreslår kommunfullmäktige besluta", NL.join([
+        "att välja följande:", "Ledamot (3 st) Ersättare (2 st)", "Jonas Bergström (S) Hans Rosengren (S)",
+        "att som ordförande utse Jonas Bergström (S)."])) == {
+        "inledning": "Valberedningen föreslår kommunfullmäktige besluta",
+        "att_satser": [NL.join(["att välja följande:", "Ledamot (3 st) Ersättare (2 st)",
+                                "Jonas Bergström (S) Hans Rosengren (S)"]),
+                       "att som ordförande utse Jonas Bergström (S)."]}
+    # Text före den första att-satsen fortsätter inledningen, och utan att-satser är allt inledning.
+    assert forslag(None, "Kommunfullmäktige beslutar att lägga ärendet till handlingarna.") == {
+        "inledning": "Kommunfullmäktige beslutar att lägga ärendet till handlingarna.", "att_satser": []}
+
+
 def test_utan_last_kallelse_ingen_sida(api, database_url):
     with db.connect(database_url) as conn:
         s = planerat(conn, "KS", date(2026, 12, 15))
@@ -129,6 +153,7 @@ def test_delvis_last_foredragningslista_ger_inga_sidlankar(api, database_url):
         conn.commit()
     svar = api.get(f"/api/sammantraden/{s}").json()
     assert [p["underlag"] for p in svar["punkter"]] == [None] * 5
+    assert [p["forslag"] for p in svar["punkter"]] == [None] * 5  # förslaget kan höra till fel punkt
     assert svar["antal"]["med_underlag"] == 0
     [a] = svar["avvikelser"]
     assert "kunde bara delvis läsas (Sidan 9 i föredragningslistan hittades inte)" in a["text"]
@@ -237,6 +262,9 @@ def test_arendekedjan_for_en_punkt_utan_kopplingsforslag(skolapi, database_url):
     assert b["rubrik"] == "Svar på motion om kontinuitet i allmän förskola"
     assert b["utfall"]["typ"] in ("beslut", "forslag")
     assert skolapi.get(f"/api/arenden/{arende['id']}").status_code == 200
+    # Märkningarna (#319) är desamma som på sammanträdets sida.
+    protokollet = skolapi.get(f"/api/sammantraden/{oktober}").json()
+    assert b["markningar"] == next(r["markningar"] for r in protokollet["behandlingar"] if r["paragraf"] == 105)
     assert andra["arenden"] == []
     assert svar["antal"]["arenden_med_tidigare_behandlingar"] == 1
 
