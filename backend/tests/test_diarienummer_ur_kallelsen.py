@@ -98,6 +98,39 @@ def test_en_bilaga_med_sidnummer_byter_inte_till_listan_med_sidhuvud():
     assert dnr(f)[215] == ["KS/2026-547"] and dnr(f)[229] == ["KS/2026-353"]
 
 
+def test_forslaget_till_beslut():
+    kf = {p.paragraf: p.forslag for p in fl.las(KALLELSER / "kf-2026-12-14-urval.pdf", "KF").punkter}
+    # Rubriken "Kommunfullmäktiges beslut" hör inte till inledningen, och uppställningen behåller sina rader.
+    assert kf[215] == fl.Forslag("Valberedningen föreslår kommunfullmäktige besluta", "\n".join([
+        "att till styrelse för Invest i Härnösand AB för mandatperioden 2027–2030 välja följande",
+        "Ledamot (3 st) Ersättare (2 st)",
+        "Jonas Bergström (S) Hans Rosengren (S)",
+        "Eva-Clara Viklund (M) Christina Lindberg (C)",
+        "Knapp Britta Thyr (MP)",
+        "att som ordförande utse Jonas Bergström (S),",
+        "att som vice ordförande utse Eva-Clara Viklund (M),",
+        "att som ombud välja Christian Wasell (M), samt",
+        "att som ersättare till ombud välja Monica Fahlén (S) och Natalia Sjöberg (V).",
+    ]))
+    # Texten slutar vid Sammanfattning, och en rad som börjar med en siffra fortsätter den förra.
+    assert kf[229].text.split("\n")[0] == "att anta majoritetens Årsplan 2027,"
+    assert "dnr. 2025-000511 § 193)," in kf[229].text and "Sammanfattning" not in kf[229].text
+    # En tjänsteskrivelse: inledningen på två rader blir en.
+    assert kf[230] == fl.Forslag("Kommunstyrelseförvaltningen föreslår kommunstyrelsen föreslå kommunfullmäktige besluta",
+                                 "att anta 10-årig investeringsplan 2026–2035.")
+    # Två inledningar: den som säger vem som föreslår gäller. Rubriken "Lagstiftning" avslutar förslaget.
+    sam = {p.paragraf: p.forslag for p in fl.las(KALLELSER / "sam-2026-09-24-urval.pdf", "SAM").punkter}
+    assert sam[100].inledning == "Samhällsförvaltningen föreslår samhällsnämnden besluta"
+    assert sam[100].text.endswith("att tomtplatsen utgör 4000 m2.")
+    ks = {p.paragraf: p.forslag for p in fl.las(KALLELSER / "kf-2026-10-26-1315-handlingar-foredragningslista.pdf",
+                                                "KF").punkter}
+    assert ks[150].inledning == "Kommunstyrelsen föreslår kommunfullmäktige besluta"
+    # En att-sats som fortsätter på en rad med stor bokstav.
+    assert ks[151].text == ("att i enlighet med revisionens förslag bevilja förbundsdirektionen i Räddningstjänsten "
+                            "Höga kusten-Ådalen och enskilda förtroendevalda i densamma ansvarsfrihet för år 2025.")
+    assert ks[145] is None  # val av justerare har ingen paragrafsida
+
+
 def test_tabell_utan_kolumnen_sida():
     f = fl.las(KALLELSER / "skol-2026-09-03-urval.pdf", "SKOL")
     assert f.status == "last", f.fel

@@ -74,6 +74,12 @@ test('rutan står mellan sammanställningen och Behandlingar, med backendens rad
   await expect(p5.getByRole('link')).toHaveAttribute('href', `/politik/sammantraden/${data.id}/paragraf/5`)
   await expect(p5.getByTestId('i-korthet-votering').first()).toContainText('Votering 37–6')
   await expect(p5.getByTestId('i-korthet-reservation')).toContainText(/Reservation: ([A-Z]+, )*SD(, [A-Z]+)*/)
+  // Votering och Reservation har samma fyllning som märkningarna (#319).
+  await expect(p5.getByTestId('i-korthet-votering').first().locator('.chip')).toHaveClass(/fylld votering/)
+  await expect(p5.getByTestId('i-korthet-reservation').locator('.chip')).toHaveClass(/fylld reservation/)
+  const fyllning = await p5.getByTestId('i-korthet-votering').first().locator('.chip')
+    .evaluate((e) => getComputedStyle(e).backgroundColor)
+  expect(fyllning).not.toBe('rgba(0, 0, 0, 0)')
   // Ingen beslutstext.
   await expect(ruta.locator('.beslut')).toHaveCount(0)
   // Få rader: ingen länk "Visa alla".

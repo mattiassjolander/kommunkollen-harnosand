@@ -3,7 +3,9 @@
 // Urvalet och raderna räknas i backend (protokollsammanstallning.py) ur märkningarna (#162), i protokollets ordning
 // och högst 8 rader. Har protokollet fler visar "Visa alla N" samma urval i Behandlingar (filtret `visa=i_korthet`).
 // Plattformen värderar inte, så rutan säger aldrig "viktigaste" och aldrig att besluten var eniga: det finns ingen
-// märkning "Enig". Chipsen är neutrala konturchips utan partifärg, och partierna står som förkortningar (design.md).
+// märkning "Enig". Votering, Reservation och Oenighet har samma fyllning som i Märkningar (#174, #319), och
+// "Yrkanden från" har Oenighetens, eftersom det är oenigheten chipet visar. Återremitterad och Bordlagd är
+// konturchips. Ingen partifärg, och partierna står som förkortningar (design.md).
 import { nextTick } from 'vue'
 import type { IKorthetRad, Sammanstallning, Sammanstallningsfilter } from '../api'
 import { parti } from '../format'
@@ -50,16 +52,16 @@ const fler = () => props.iKorthet.antal > props.iKorthet.rader.length
           </RouterLink>
           <ul class="detaljer" aria-label="Märkningar">
             <li v-for="(v, i) in r.voteringar" :key="`v${i}`" data-testid="i-korthet-votering">
-              <span class="chip">{{ v.text }}</span>
+              <span class="chip fylld votering">{{ v.text }}</span>
               <span v-if="v.vann" class="vann">Bifölls: {{ v.vann }}</span>
             </li>
             <li v-if="r.reservation" data-testid="i-korthet-reservation">
-              <span class="chip">{{ reservation(r.reservation) }}</span>
+              <span class="chip fylld reservation">{{ reservation(r.reservation) }}</span>
             </li>
             <li v-if="r.yrkanden_fran.length" data-testid="i-korthet-yrkanden">
-              <span class="chip">Yrkanden från: {{ partier(r.yrkanden_fran) }}</span>
+              <span class="chip fylld oenighet">Yrkanden från: {{ partier(r.yrkanden_fran) }}</span>
             </li>
-            <li v-if="baraOenighet(r)"><span class="chip">Oenighet</span></li>
+            <li v-if="baraOenighet(r)"><span class="chip fylld oenighet">Oenighet</span></li>
             <li v-if="r.aterremitterad"><span class="chip">Återremitterad</span></li>
             <li v-if="r.bordlagd"><span class="chip">Bordlagd</span></li>
           </ul>
@@ -143,7 +145,7 @@ const fler = () => props.iKorthet.antal > props.iKorthet.rader.length
   align-items: center;
   gap: 6px;
 }
-/* Neutrala konturchips som bara är text, 20 px höga (design.md, Märkningar). */
+/* Chips som bara är text, 20 px höga (design.md, Märkningar). */
 .chip {
   display: inline-flex;
   align-items: center;
@@ -154,6 +156,22 @@ const fler = () => props.iKorthet.antal > props.iKorthet.rader.length
   line-height: 18px;
   color: var(--ink);
   white-space: nowrap;
+}
+.fylld {
+  border-color: transparent;
+  font-weight: 500;
+}
+.votering {
+  background: var(--markning-votering);
+  color: var(--markning-votering-text);
+}
+.reservation {
+  background: var(--markning-reservation);
+  color: var(--markning-reservation-text);
+}
+.oenighet {
+  background: var(--markning-oenighet);
+  color: var(--markning-oenighet-text);
 }
 .vann {
   font-size: 12px;

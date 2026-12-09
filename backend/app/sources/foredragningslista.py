@@ -22,6 +22,10 @@ Sida. Kallelserna finns i tre former:
   följs direkt av bilagorna. Diarienumret tas då ur tjänsteskrivelsens sidhuvud ("Dnr SOC/2026-189")
   för de paragrafer vars sida inte hittades, när tjänsteskrivelsens rubrik liknar tabellens.
 
+Förslaget till beslut (#319) tas ur paragrafsidan eller tjänsteskrivelsen: inledningen ("Kommunstyrelsen
+föreslår kommunfullmäktige besluta") och texten fram till nästa rubrik, till exempel Sammanfattning eller
+Beslutsunderlag. Står ingen sådan rubrik på sidan tas inget förslag, eftersom texten då kan fortsätta på nästa sida.
+
 Kallelsens paragrafnummer är inte alltid protokollets (kommunstyrelsen 2026-09-29: 116–131 i
 kallelsen, 131–143 i protokollet). Ihopparningen med protokollet görs därför i `app.kallelsepunkter`.
 """
@@ -30,6 +34,7 @@ from __future__ import annotations
 
 import io
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -56,6 +61,16 @@ _EFTER_TABELLEN = re.compile(r"^(•|\d{1,2}[.:]\d{2}\b)")
 _TJANSTESKRIVELSE = re.compile(r"^TJÄNSTESKRIVELSE\b")
 _DNR_ETIKETT = re.compile(r"^(Dnr|Diarienummer):?\s*(.*)$")
 _TJ_PREFIX = re.compile(r"^Tjänsteskrivelse\s*[-–]?\s*", re.I)
+# Förslaget slutar vid nästa rubrik. "Beslutsunderla" eftersom textutvinningen ibland tappar sista bokstaven, och
+# rubriken kan stå ihop med den första bilagan ("Beslutsunderlag 5 Missiv stiftelser").
+_FORSLAG_SLUT = re.compile(
+    r"^(?:(?:Sammanfattning|Bilagor|Bilaga|Ärendet|Ärendebeskrivning|Beskrivning av ärendet|Bakgrund|Lagstiftning)$"
+    r"|Beslutsunderla)")
+# Rubriken före inledningen, "Kommunfullmäktiges beslut", och rubriken "Förslag till beslut".
+_FORSLAG_RUBRIK = re.compile(r"^(?:\S+ beslut|Förslag till beslut:?)$", re.I)
+# En inledning: "Kommunstyrelsen föreslår kommunfullmäktige besluta", "Skolnämnden föreslås besluta", "… beslutar".
+_INLEDNING = re.compile(r"\bföresl(?:år|ås)\b|\bbeslutar$", re.I)
+_FORSLAG_INLEDNING_SLUT = re.compile(r"(?:besluta|beslutar|beslut|:)$", re.I)
 
 # Organens egna serier: "KS 2025-000475" i en kallelse från kommunstyrelsen skrivs som protokollen,
 # "2025-000475", och tillhör då organets serie (arenden.serie).
@@ -69,6 +84,13 @@ class Punkt:
     diarienummer: tuple[str, ...]
     sida: int | None  # sidan i PDF:en (från 1) där diarienumret står, None om sidan inte hittades
     tabellrubrik: str = ""  # rubriken i tabellen "Paragraf Rubrik Sida"
+    forslag: Forslag | None = None  # förslaget till beslut på sidan (#319)
+
+
+@dataclass(frozen=True)
+class Forslag:
+    inledning: str | None  # "Kommunstyrelsen föreslår kommunfullmäktige besluta", None om bara rubriken står
+    text: str  # en rad per att-sats eller rad i en uppställning
 
 
 @dataclass(frozen=True)
@@ -90,6 +112,7 @@ class _Rad:
     dnr: list[str] = field(default_factory=list)
     pdf_sida: int | None = None
     sidrubrik: str | None = None
+    forslag: Forslag | None = None
 
 
 def diarienummer(organ: str, prefix: str, skiljetecken: str, ar: str, lopnummer: str) -> str:
@@ -209,7 +232,52 @@ def _paragrafsida(rader: list[str], organ: str) -> tuple[list[str], int | None, 
     return dnr, nr, " ".join(rader[i:j])
 
 
-def _tjansteskrivelse(rader: list[str], organ: str) -> tuple[list[str], str] | None:
+def _forslag(rader: list[str], start: int) -> Forslag | None:
+    """Förslaget till beslut från raden `start` (inledningen eller rubriken) till nästa rubrik på sidan."""
+    i, inledning = start, []
+    while i < len(rader) and not rader[i].lower().startswith("att "):
+        r = rader[i]
+        if _FORSLAG_RUBRIK.match(r):
+            pass
+        elif _INLEDNING.search(r):
+            inledning.append(r)
+        elif inledning and not _FORSLAG_INLEDNING_SLUT.search(inledning[-1]) and r[:1].islower():
+            inledning[-1] = f"{inledning[-1]} {r}"  # "… föreslår kommunstyrelsen föreslå" / "kommunfullmäktige besluta"
+        else:
+            break
+        i += 1
+    slut = next((n for n in range(i, len(rader)) if _FORSLAG_SLUT.match(rader[n])), None)
+    if slut is None or slut == i:
+        return None
+    # En rad som börjar med liten bokstav eller en siffra fortsätter den förra, och likaså en rad efter en att-sats som
+    # inte är slut. En rad som slutar med ")" är en rad i en uppställning ("Jonas Bergström (S) Hans Rosengren (S)").
+    # Övriga radbrytningar står kvar, så att uppställningen inte flyter ihop.
+    ut: list[str] = []
+    for r in rader[i:slut]:
+        if ut and not r.lower().startswith("att ") and (
+                r[:1].islower() or r[:1].isdigit()
+                or (ut[-1].lower().startswith("att ") and not ut[-1].endswith((",", ".", ";", ":"))
+                    and not r.endswith(")"))):
+            ut[-1] = f"{ut[-1]} {r}"
+        else:
+            ut.append(r)
+    # Två inledningar ("Kommunfullmäktige föreslås besluta" och "Kommunstyrelsen föreslår kommunfullmäktige
+    # besluta"): den som säger vem som föreslår gäller.
+    foreslar = [r for r in inledning if re.search(r"\bföreslår\b", r, re.I)]
+    # NFC: textutvinningen ger ibland "å" som "a" och en ring.
+    forsta = (foreslar or inledning or [None])[-1]
+    return Forslag(unicodedata.normalize("NFC", forsta) if forsta else None,
+                   unicodedata.normalize("NFC", "\n".join(ut)))
+
+
+def _paragrafforslag(rader: list[str], organ: str) -> Forslag | None:
+    """Förslaget på en paragrafsida, från raden efter rubriken."""
+    _, _, i = _topp(rader, organ)
+    j = next((n for n in range(i, min(len(rader), i + 5)) if _FORSLAG.search(rader[n])), None)
+    return _forslag(rader, j) if j is not None else None
+
+
+def _tjansteskrivelse(rader: list[str], organ: str) -> tuple[list[str], str, Forslag | None] | None:
     """(diarienummer, rubrik) ur en tjänsteskrivelse: "Dnr" i sidhuvudet och rubriken före förslaget."""
     if not any(_TJANSTESKRIVELSE.match(r) for r in rader[:30]):
         return None
@@ -227,7 +295,7 @@ def _tjansteskrivelse(rader: list[str], organ: str) -> tuple[list[str], str] | N
               if not (r.lower() in _HUVUD or _DATUM.match(r) or _DNR.fullmatch(r) or "@" in r
                       or r.endswith(("nämnden", "förvaltningen", "Kommunstyrelsen"))
                       or r.lower().startswith("dnr"))]
-    return [dnr], _TJ_PREFIX.sub("", " ".join(rubrik)).strip()
+    return [dnr], _TJ_PREFIX.sub("", " ".join(rubrik)).strip(), _forslag(rader, forslag)
 
 
 def las(pdf: bytes | str | Path, organ: str) -> Foredragningslista:
@@ -315,7 +383,7 @@ def las(pdf: bytes | str | Path, organ: str) -> Foredragningslista:
     # En paragrafsida utan sidhuvud är ihopparad: listan saknar sidhuvud, och ett "Sida N(M)" längre fram hör till
     # en bilaga (KF 2026-12-14: Länsstyrelsens brev "1 (2)" i underlaget till § 214).
     utan_sidhuvud = False
-    tjansteskrivelser: list[tuple[int, list[str], str]] = []
+    tjansteskrivelser: list[tuple[int, list[str], str, Forslag | None]] = []
 
     def para_pa_rubrik(rubrik: str, efter: int, villkor) -> _Rad | None:
         kandidater = [(likhet(rubrik, x.rubrik or ""), n) for n, x in enumerate(tabell) if n > efter and villkor(x)]
@@ -340,6 +408,7 @@ def las(pdf: bytes | str | Path, organ: str) -> Foredragningslista:
                 t = para_pa_rubrik(rubrik, -1, lambda x: x.pdf_sida is None)
             if t is not None and t.pdf_sida is None:
                 t.dnr, t.pdf_sida, t.sidrubrik = dnr, i, rubrik
+                t.forslag = _paragrafforslag(rader, organ) if p is not None else None
             if huvud[0] >= langd:
                 break
             continue
@@ -361,6 +430,7 @@ def las(pdf: bytes | str | Path, organ: str) -> Foredragningslista:
         elif (t := para_pa_rubrik(rubrik, sist, lambda x: x.pdf_sida is None)) is None:
             continue
         t.dnr, t.pdf_sida, t.sidrubrik = dnr, i, rubrik
+        t.forslag = _paragrafforslag(rader, organ)
         sist = tabell.index(t)
         utan_sidhuvud = True
         if t is tabell[-1]:
@@ -369,13 +439,13 @@ def las(pdf: bytes | str | Path, organ: str) -> Foredragningslista:
     # Bara tjänsteskrivelser: diarienumret för paragrafer vars sida inte hittades, i tabellens ordning.
     kanda = {d for t in tabell for d in t.dnr}
     sist = -1
-    for sida, dnr, rubrik in tjansteskrivelser:
+    for sida, dnr, rubrik, forslag in tjansteskrivelser:
         if set(dnr) & kanda:
             continue
         t = para_pa_rubrik(rubrik, sist, lambda x: x.pdf_sida is None and not x.dnr)
         if t is None:
             continue
-        t.dnr, t.pdf_sida, t.sidrubrik = dnr, sida, rubrik
+        t.dnr, t.pdf_sida, t.sidrubrik, t.forslag = dnr, sida, rubrik, forslag
         kanda |= set(dnr)
         sist = tabell.index(t)
 
@@ -385,6 +455,7 @@ def las(pdf: bytes | str | Path, organ: str) -> Foredragningslista:
     elif saknade:
         fel.append(f"Sidorna {', '.join(saknade)} i föredragningslistan hittades inte")
     punkter = tuple(
-        Punkt(t.paragraf, t.sidrubrik or t.rubrik or "", tuple(t.dnr), t.pdf_sida, t.rubrik or "") for t in tabell
+        Punkt(t.paragraf, t.sidrubrik or t.rubrik or "", tuple(t.dnr), t.pdf_sida, t.rubrik or "", t.forslag)
+        for t in tabell
     )
     return Foredragningslista("delvis_fel" if fel else "last", punkter, tuple(fel), antal_sidor)

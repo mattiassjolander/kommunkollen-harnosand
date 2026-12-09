@@ -27,7 +27,7 @@ _Avoid_: Mötesplan, sammanträdestider (används i protokollens rubriker)
 Handlingen som kallar till ett sammanträde och listar ärendena. För kommunfullmäktige heter den *kungörelse*. Kallelsen publiceras ofta 1–3 dagar före sammanträdet, ibland tillsammans med handlingarna.
 
 **Föredragningslista**:
-Tabellen i kallelsen med ärendena i ordning: paragraf, rubrik och sida, ofta med diarienummer. När protokollet saknar ett diarienummer hämtas det härifrån och markeras "ur kallelsen" (#109). Kallelsens paragrafnummer är preliminära och kan skilja sig från protokollets. En punkt som inte behandlas i protokollet, till exempel för att den har strukits från dagordningen eller flyttats till ett annat sammanträde, visas som en avvikelse med länk till kallelsen på punktens sida (#121). Före protokollet visar sammanträdets sida föredragningslistans punkter, med underlaget som en länk till kommunens PDF på punktens sida och ärendets tidigare behandlingar (#314).
+Tabellen i kallelsen med ärendena i ordning: paragraf, rubrik och sida, ofta med diarienummer. När protokollet saknar ett diarienummer hämtas det härifrån och markeras "ur kallelsen" (#109). Kallelsens paragrafnummer är preliminära och kan skilja sig från protokollets. En punkt som inte behandlas i protokollet, till exempel för att den har strukits från dagordningen eller flyttats till ett annat sammanträde, visas som en avvikelse med länk till kallelsen på punktens sida (#121). Före protokollet visar sammanträdets sida föredragningslistans punkter, med underlaget som en länk till kommunens PDF på punktens sida, förslaget till beslut (#319) och ärendets tidigare behandlingar (#314).
 _Avoid_: Ärendelista (som är protokollets)
 
 **Ärendelista**:

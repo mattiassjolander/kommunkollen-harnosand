@@ -45,10 +45,12 @@ def lagra_punkter(conn: psycopg.Connection, kallelse_id: int, f: Foredragningsli
     with conn.cursor() as cur:
         cur.executemany(
             """
-            INSERT INTO kallelsepunkt (kallelse_id, ordning, paragraf, rubrik, tabellrubrik, diarienummer, sida)
-            VALUES (%s, %s, %s, %s, %s, %s, %s)
+            INSERT INTO kallelsepunkt (kallelse_id, ordning, paragraf, rubrik, tabellrubrik, diarienummer, sida,
+                                       forslag_inledning, forslag)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
             """,
-            [(kallelse_id, i, p.paragraf, p.rubrik, p.tabellrubrik, list(p.diarienummer), p.sida)
+            [(kallelse_id, i, p.paragraf, p.rubrik, p.tabellrubrik, list(p.diarienummer), p.sida,
+              p.forslag.inledning if p.forslag else None, p.forslag.text if p.forslag else None)
              for i, p in enumerate(f.punkter)],
         )
     conn.execute(
