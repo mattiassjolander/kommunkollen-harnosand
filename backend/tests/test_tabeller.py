@@ -102,6 +102,23 @@ ersättare  inom  kommunstyrelsen  och  nämnderna  under  mandatperioden."""
     assert tabeller.hitta(text) == []
 
 
+def _layoutsida(namn: str) -> str:
+    return (FIXTURER / "tabeller" / f"{namn}.txt").read_text(encoding="utf-8")
+
+
+def test_att_satser_med_utfylld_text_ar_ingen_tabell():
+    # SKOL 2025-11-06 § 105 och 2025-12-18 § 118: lika att-satser om grundbelopp, utfyllda med två mellanslag, där
+    # orden råkar stå i samma lägen. En rubrikrad som börjar med liten bokstav är löptext.
+    for namn in ("skol-2025-11-06-s10", "skol-2025-12-18-s7", "skol-2025-12-18-s8"):
+        assert tabeller.hitta(_layoutsida(namn)) == [], namn
+
+
+def test_en_punktlista_ar_ingen_tabell():
+    # SAM 2023-06-21 § 110: "•  SAM2023-  1582 – Trafikanordningsplan Fågelstavägen" är en punktlista där
+    # diarienumret delas av mellanrum, inte en tabell.
+    assert tabeller.hitta(_layoutsida("sam-2023-06-21-s32")) == []
+
+
 def test_protokollets_beslut_har_tabellen():
     t = tolka(KS.read_bytes())
     [b] = [b for b in t.behandlingar if b.paragraf == 186]
