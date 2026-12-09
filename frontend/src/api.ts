@@ -1594,6 +1594,10 @@ export interface Arendevag {
   vag: Vagsteg[]
   /** Det senaste beslutet, om det inte är ett förslag till ett annat organ. */
   slutligt_beslut: { sammantrade_id: number; paragraf: number; organ: Organ; datum: string | null } | null
+  /** Bevaka ärendet från paragrafen (#307): ett ärende utan diarienummer kan inte bevakas. */
+  kan_bevakas?: boolean
+  /** Om den inloggade bevakar ärendet, null utan inloggning. */
+  bevakas?: boolean | null
 }
 
 export interface Arende {

@@ -282,6 +282,7 @@ Rutan *I korthet* (#293, `IKorthet.vue`) står på sammanträdets sida mellan sa
 - **Den här behandlingen** har en fylld punkt i `--accent`, länken i 600 med `aria-current="page"` och texten "Den här behandlingen" i 12 px `--ink-muted`, så att färgen inte bär markeringen ensam.
 - **Långa ärenden.** Högst 6 behandlingar visas alla. Fler än så visar den första, de två före och de två efter den aktuella och den sista. Luckorna blir "… N behandlingar till", som länkar till ärendesidan.
 - **Under tidslinjen** står "Slutligt beslut: Kommunfullmäktige 23 mars 2026 § 38" med länk, eller "Inget slutligt beslut i protokollen än", och sist länken "Ärendets väg ›".
+- **Bevaka ärendet** (#307): för den som är inloggad står knappen *Bevaka ärendet* (*Sluta bevaka* när ärendet bevakas) under länken, samma knapp (`Bevakaknapp.vue`) som på ärendesidan. Beskedet efter ett klick länkar till *Mitt konto*. Ett ärende utan diarienummer får texten "Ärendet har inget diarienummer och kan inte bevakas".
 - Ett ärende med en enda behandling har ingen tidslinje, bara "Ingen annan behandling är kopplad till ärendet än."
 - Länkarna i tidslinjen är minst 24 px höga (#264).
 
