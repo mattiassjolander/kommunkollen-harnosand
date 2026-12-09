@@ -312,6 +312,9 @@ def las(pdf: bytes | str | Path, organ: str) -> Foredragningslista:
     funna_sidor: set[int] = set()
     sist = -1  # index i tabellen för den senast ihopparade paragrafen (på rubriken)
     med_sidhuvud = False
+    # En paragrafsida utan sidhuvud är ihopparad: listan saknar sidhuvud, och ett "Sida N(M)" längre fram hör till
+    # en bilaga (KF 2026-12-14: Länsstyrelsens brev "1 (2)" i underlaget till § 214).
+    utan_sidhuvud = False
     tjansteskrivelser: list[tuple[int, list[str], str]] = []
 
     def para_pa_rubrik(rubrik: str, efter: int, villkor) -> _Rad | None:
@@ -325,7 +328,7 @@ def las(pdf: bytes | str | Path, organ: str) -> Foredragningslista:
     while i < antal_sidor:
         rader, huvud = _utan_huvud(text(i))
         i += 1
-        if huvud and langd and huvud[1] == langd:
+        if huvud and langd and huvud[1] == langd and not utan_sidhuvud:
             # Med sidhuvud: tabellens sida N, eller paragrafnumret på sidan.
             med_sidhuvud = True
             funna_sidor.add(huvud[0])
@@ -359,6 +362,7 @@ def las(pdf: bytes | str | Path, organ: str) -> Foredragningslista:
             continue
         t.dnr, t.pdf_sida, t.sidrubrik = dnr, i, rubrik
         sist = tabell.index(t)
+        utan_sidhuvud = True
         if t is tabell[-1]:
             break
 

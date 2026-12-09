@@ -6,7 +6,8 @@ har behandlingar utan diarienummer. Sedan kompletteras behandlingarna och koppli
 räknas om. Filerna hämtas från harnosand.se, en i taget. `--torrt` visar bara vilka som skulle läsas.
 `--status saknas` läser om de lästa där ingen föredragningslista hittades, till exempel efter att
 läsningen har förbättrats. `--sidantal` läser om de lästa kallelser som saknar sidantal (#314), så att den sista
-punktens underlag på sammanträdessidan går till dokumentets slut.
+punktens underlag på sammanträdessidan går till dokumentets slut. `--alla` läser om alla lästa kallelser, även de med
+sidantal, till exempel efter att ihopparningen av punkter och sidor har rättats.
 
 På servern: `docker compose exec backend /app/.venv/bin/python -m app.las_kallelser`, först efter
 användarens godkännande. Kräver DATABASE_URL.
@@ -27,17 +28,17 @@ from .arenden import koppla
 from .sources import foredragningslista
 
 
-def att_lasa(conn, fran: date, status: str = "ej_last", sidantal: bool = False) -> list[dict]:
-    if sidantal:
-        # Lästa kallelser utan sidantal (#314), oavsett om sammanträdet har protokoll.
+def att_lasa(conn, fran: date, status: str = "ej_last", sidantal: bool = False, alla: bool = False) -> list[dict]:
+    if sidantal or alla:
+        # Lästa kallelser, oavsett om sammanträdet har protokoll: utan sidantal (#314), eller alla.
         return conn.execute(
             """
             SELECT k.id, k.organ, k.datum, k.titel, k.url, k.storlek FROM kallelse k
-            WHERE k.punkter_status IN ('last', 'delvis_fel') AND k.sidor IS NULL AND k.datum >= %s
+            WHERE k.punkter_status IN ('last', 'delvis_fel') AND (%s OR k.sidor IS NULL) AND k.datum >= %s
               AND k.ersatt_av IS NULL
             ORDER BY k.datum, k.id
             """,
-            (fran,),
+            (alla, fran),
         ).fetchall()
     return conn.execute(
         """
@@ -73,12 +74,13 @@ def main() -> None:
     parser.add_argument("--fran", type=date.fromisoformat, default=date(2026, 1, 1))
     parser.add_argument("--status", choices=["ej_last", "saknas", "fel", "delvis_fel"], default="ej_last")
     parser.add_argument("--sidantal", action="store_true")
+    parser.add_argument("--alla", action="store_true")
     parser.add_argument("--torrt", action="store_true")
     args = parser.parse_args()
     url = os.environ["DATABASE_URL"]
     db.migrate(url)
     with db.connect(url) as conn, httpx.Client(timeout=120, follow_redirects=True) as client:
-        kallelser = att_lasa(conn, args.fran, args.status, args.sidantal)
+        kallelser = att_lasa(conn, args.fran, args.status, args.sidantal, args.alla)
         print(f"{len(kallelser)} kallelser att läsa från {args.fran}.")
         for k in kallelser:
             if args.torrt:

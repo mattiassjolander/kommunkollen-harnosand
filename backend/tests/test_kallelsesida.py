@@ -100,6 +100,19 @@ def test_sidintervallen():
     assert kallelseunderlag.sidintervall([{"sida": 5}, {"sida": 5}], 9) == [(5, 5), (5, 9)]
 
 
+def test_omlasningen_med_alla_tar_aven_kallelser_med_sidantal(api, database_url):
+    from app.las_kallelser import att_lasa
+
+    with db.connect(database_url) as conn:
+        med = kallelse(conn, "KF", date(2026, 12, 14), KF_URL)
+        utan = kallelse(conn, "KS", date(2026, 12, 15), "https://harnosand.se/download/ks.pdf", sidor=None)
+        kallelse(conn, "SKOL", date(2026, 12, 16), "https://harnosand.se/download/skol.pdf", punkter=(),
+                 status="ej_last")
+        conn.commit()
+        assert [k["id"] for k in att_lasa(conn, date(2026, 1, 1), sidantal=True)] == [utan]
+        assert [k["id"] for k in att_lasa(conn, date(2026, 1, 1), alla=True)] == [med, utan]
+
+
 def test_utan_last_kallelse_ingen_sida(api, database_url):
     with db.connect(database_url) as conn:
         s = planerat(conn, "KS", date(2026, 12, 15))

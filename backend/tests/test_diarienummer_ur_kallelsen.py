@@ -88,6 +88,16 @@ def test_namnderna_utan_sidhuvud_med_bilagor_emellan():
     assert dnr(soc) == {105: ["SOC/2026-113"], 106: ["SOC/2026-136"]}
 
 
+def test_en_bilaga_med_sidnummer_byter_inte_till_listan_med_sidhuvud():
+    # KF 2026-12-14, sidorna 1, 2, 38, 40, 42, 44, 46, 68 och 142. Sidan 40 är Länsstyrelsens brev "1 (2)",
+    # som liknar kungörelsens "Sida 1(2)". Paragrafsidorna efter brevet ska ändå paras ihop.
+    f = fl.las(KALLELSER / "kf-2026-12-14-urval.pdf", "KF")
+    assert f.status == "last", f.fel
+    sida = {p.paragraf: p.sida for p in f.punkter if p.sida is not None}
+    assert sida == {214: 3, 215: 5, 216: 6, 217: 7, 229: 8, 230: 9}
+    assert dnr(f)[215] == ["KS/2026-547"] and dnr(f)[229] == ["KS/2026-353"]
+
+
 def test_tabell_utan_kolumnen_sida():
     f = fl.las(KALLELSER / "skol-2026-09-03-urval.pdf", "SKOL")
     assert f.status == "last", f.fel
