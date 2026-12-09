@@ -726,11 +726,20 @@ def create_app(
             raise HTTPException(404, f"Sammanträdet {sammantrade_id} finns inte")
         return resultat
 
-    @app.get("/api/sammantraden/{sammantrade_id}/behandlingar/{paragraf}", response_model=None,
-             dependencies=[Depends(krav_roll("lasare"))])
-    def behandling(sammantrade_id: int, paragraf: int) -> dict | Response:
+    def bevakning(conn, ut: dict, arende_id: int, anv: Anvandare | None) -> None:
+        """Bevaka ärendet (#307): bara för den som är inloggad (`bevakas` är None utan inloggning). Ett ärende utan
+        diarienummer kan inte bevakas."""
+        ut["kan_bevakas"] = bool(lasarval.arendets_nycklar(conn, arende_id))
+        ut["bevakas"] = lasarval.bevakar(conn, inloggningslogg.kod(hemlighet, anv.epost), arende_id) if anv else None
+
+    @app.get("/api/sammantraden/{sammantrade_id}/behandlingar/{paragraf}", response_model=None)
+    def behandling(sammantrade_id: int, paragraf: int,
+                   anv: Anvandare | None = Depends(krav_roll("lasare"))) -> dict | Response:
         with db.connect(database_url) as conn:
             resultat = protokoll.las_behandling(conn, sammantrade_id, paragraf)
+            if resultat is not None and resultat.get("arende"):
+                # Bevaka ärendet (#307) direkt från paragrafen, som på ärendets sida.
+                bevakning(conn, resultat["arende"], resultat["arende"]["id"], anv)
             if resultat is not None:
                 # Styrande dokument som behandlingen fastställde (#63).
                 resultat["styrande_dokument"] = styrande_dokument.for_behandling(conn, sammantrade_id, paragraf)
@@ -753,11 +762,7 @@ def create_app(
             if resultat is not None:
                 # Publicerade länkar till tidningsartiklar om ärendets behandlingar (#238).
                 resultat["artikellankar"] = artikellankar.for_arende(conn, arende_id)
-                # Bevaka ärendet (#307): bara för den som är inloggad. Ett ärende utan diarienummer kan inte bevakas.
-                resultat["kan_bevakas"] = bool(lasarval.arendets_nycklar(conn, arende_id))
-                resultat["bevakas"] = (
-                    lasarval.bevakar(conn, inloggningslogg.kod(hemlighet, anv.epost), arende_id) if anv else None
-                )
+                bevakning(conn, resultat, arende_id, anv)
         if resultat is None:
             raise HTTPException(404, f"Ärendet {arende_id} finns inte")
         return resultat

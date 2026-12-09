@@ -136,3 +136,39 @@ test('läsaren bevakar ett ärende och ser det på Mitt konto', async ({ page })
   await expect(page.getByRole('heading', { name: 'Borgenstak från 2026', level: 1 })).toBeVisible()
   await expect(page.getByTestId('arende-bevakning')).toHaveCount(0)
 })
+
+test('läsaren bevakar ärendet direkt från paragrafens sida', async ({ page }) => {
+  await page.goto('/politik?organ=KF')
+  await page.locator('[data-testid="sammantrade"][data-datum="2026-03-23"]').getByRole('rowheader').getByRole('link').click()
+  await page.locator('[data-testid="behandling"][data-paragraf="38"]').getByRole('link').first().click()
+  await expect(page).toHaveURL(/\/paragraf\/38$/)
+
+  // Knappen står i rutan Ärende, under länken Ärendets väg.
+  const ruta = page.getByTestId('arende')
+  const bevakning = ruta.getByTestId('arende-bevakning')
+  const knapp = bevakning.getByTestId('bevaka-arendet')
+  await expect(knapp).toHaveText('Bevaka ärendet')
+  await granska(page, bevakning)
+  await knapp.click()
+  await expect(knapp).toHaveText('Sluta bevaka')
+  await expect(bevakning.getByTestId('bevakningsbesked')).toContainText('Du bevakar ärendet.')
+  await granska(page, bevakning)
+
+  // Ärendets sida visar samma bevakning.
+  await ruta.getByTestId('arendelank').click()
+  await expect(page).toHaveURL(/\/politik\/arenden\/\d+$/)
+  await expect(page.getByTestId('bevaka-arendet')).toHaveText('Sluta bevaka')
+
+  await page.goto('/konto')
+  const rad = page.getByTestId('bevakade-arenden').getByTestId('bevakning')
+  await expect(rad).toHaveCount(1)
+  await expect(rad).toContainText('KS/2026-113')
+
+  // Utan inloggning finns ingen knapp i rutan.
+  await page.goBack()
+  await page.goBack()
+  await page.request.post('/api/auth/logga-ut')
+  await page.reload()
+  await expect(page.getByTestId('arende')).toBeVisible()
+  await expect(page.getByTestId('arende').getByTestId('arende-bevakning')).toHaveCount(0)
+})

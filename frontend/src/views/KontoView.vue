@@ -236,8 +236,9 @@ watch(jag, (j) => {
         <section class="kort" aria-labelledby="konto-bevakade" data-testid="bevakade-arenden">
           <h2 id="konto-bevakade" ref="bevakningsrubrik" tabindex="-1">Bevakade ärenden</h2>
           <p>
-            Du bevakar ett ärende med knappen Bevaka ärendet på ärendets sida. Nya behandlingar, beslut och kallelser i
-            ärendet visas då i gruppen Bevakade ärenden i Nytt sedan senast, oavsett vilka organ du följer. Partier och
+            Du bevakar ett ärende med knappen Bevaka ärendet på ärendets sida, eller i rutan Ärende på en paragrafs sida
+            under <RouterLink to="/politik">Sammanträden</RouterLink>. Nya behandlingar, beslut och kallelser i ärendet
+            visas då i gruppen Bevakade ärenden i Nytt sedan senast, oavsett vilka organ du följer. Partier och
             politiker går inte att bevaka.
           </p>
           <p v-if="bevakningsbesked" class="klart" role="status" data-testid="bevakning-borttagen">

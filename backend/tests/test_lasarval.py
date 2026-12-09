@@ -246,3 +246,31 @@ def test_redaktionen_ser_inte_valen(database_url, google):
     logga_in_med_google(utgivare, google, email="anna@example.se")
     text = utgivare.get("/api/redaktion/konton").text + utgivare.get("/api/inloggningar").text
     assert "KS/2026-386" not in text and "foljt" not in text and "bevak" not in text
+
+
+def test_arendet_kan_bevakas_fran_paragrafen(api, database_url):
+    # Paragrafens sida har knappen Bevaka ärendet i rutan Ärende, med samma uppgifter som ärendets sida.
+    logga_in(api, "lasare", database_url)
+    sid = protokoll(database_url, "KS", "2026-10-06", dagar_sedan=30, paragraf=12)
+    med_diarienummer(database_url, sid, "KS/2026-386")
+    koppla(database_url)
+    arende = api.get(f"/api/sammantraden/{sid}/behandlingar/12").json()["arende"]
+    assert arende["id"] == arende_for(database_url, sid)
+    assert (arende["kan_bevakas"], arende["bevakas"]) == (True, False)
+    api.post("/api/konto/bevakningar", json={"arende_id": arende["id"]})
+    assert api.get(f"/api/sammantraden/{sid}/behandlingar/12").json()["arende"]["bevakas"] is True
+
+    # Utan diarienummer kan ärendet inte bevakas.
+    utan = protokoll(database_url, "KS", "2026-10-20", dagar_sedan=30, paragraf=3)
+    koppla(database_url)
+    assert api.get(f"/api/sammantraden/{utan}/behandlingar/3").json()["arende"]["kan_bevakas"] is False
+
+
+def test_utan_inloggning_visar_paragrafen_ingen_bevakning(database_url, google):
+    api = TestClient(skapa_app(database_url, google, anonym_lasning=True))
+    sid = protokoll(database_url, "KS", "2026-10-06", dagar_sedan=30, paragraf=12)
+    med_diarienummer(database_url, sid, "KS/2026-386")
+    koppla(database_url)
+    arende = api.get(f"/api/sammantraden/{sid}/behandlingar/12").json()["arende"]
+    assert arende["bevakas"] is None
+    assert arende["kan_bevakas"] is True

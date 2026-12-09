@@ -2,6 +2,7 @@
 import { computed, inject, nextTick, ref, watch, type Ref } from 'vue'
 import Artikellankar from '../../components/Artikellankar.vue'
 import Arendetidslinje from '../../components/Arendetidslinje.vue'
+import Bevakaknapp from '../../components/Bevakaknapp.vue'
 import AttSatser from '../../components/AttSatser.vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
@@ -54,6 +55,8 @@ async function ladda() {
   }
 }
 watch(() => [route.params.id, route.params.paragraf], ladda, { immediate: true })
+// Bevakningen av ärendet (#307) hör till den som är inloggad.
+watch(() => jag.value?.epost, () => void ladda())
 
 const sammantradeslank = computed(() => `/politik/sammantraden/${route.params.id}`)
 const lank = (p: number) => `${sammantradeslank.value}/paragraf/${p}`
@@ -145,6 +148,12 @@ const voteringsrubrik = (v: Votering, antal: number) => (antal > 1 ? `Votering $
       <Arendetidslinje v-if="b.arende.antal_behandlingar > 1" :arende="b.arende" />
       <p v-else class="arendetext">Ingen annan behandling är kopplad till ärendet än.</p>
       <RouterLink :to="`/politik/arenden/${b.arende.id}`" data-testid="arendelank">Ärendets väg ›</RouterLink>
+      <Bevakaknapp
+        v-if="jag && typeof b.arende.bevakas === 'boolean'"
+        v-model:bevakas="b.arende.bevakas"
+        :arende-id="b.arende.id"
+        :kan-bevakas="b.arende.kan_bevakas ?? false"
+      />
     </section>
 
     <section
