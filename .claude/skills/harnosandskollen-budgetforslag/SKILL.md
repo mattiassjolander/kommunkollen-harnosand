@@ -10,6 +10,8 @@ Skillen har två grenar som slutar likadant:
 - **Planförutsättningar** för ett budgetår: en flik i Excelfilen. Gör dem före förslagen, eftersom förslagen räknas mot dem.
 - **Budgetförslag**: ett partis förslag som tolkas till `budget.json`.
 
+Uppföljningen av ett budgetår (`uppfoljning.json`, budget mot utfall ur årsredovisningen och delårsrapporten) läses in på samma sätt och kontrolleras med samma skript. Formatet står i `docs/budget-mot-utfall.md` och `backend/app/uppfoljning.py`. Se *Uppföljningen* i steg 2.
+
 Båda kontrolleras med `kontroll.py`, läses in lokalt och, efter användarens ja, på servern. Det som läses in blir **utkast**. En utgivare som inte läst in uppgifterna granskar och publicerar dem (utkast → granskad → publicerad, ADR-0002). Claude läser in och lämnar granskningen och publiceringen till utgivaren.
 
 Filformatet (fälten i `budget.json`, kolumnerna i Excelfilen, åtgärder, investeringar, summering och behandling) står i `docs/budgetforslag.md`. Läs den innan du skriver något. Begreppen är de i `GLOSSARY.md`, avsnitt Budget.
@@ -42,6 +44,8 @@ Skriv det som står i dokumentet, i den form det står:
 | Investeringar | `investeringar` med `namnder`: per nämnd `mnkr` eller `forandring` mot planförutsättningens investeringsbudget, och `sida`, som ramarna. Under nämnden `projekt` med förslagets investeringsprojekt: `text` nära originalet, `mnkr` (negativt för en minskning) och `sida`, som åtgärderna. Anger förslaget en totalsumma för investeringarna, skriv `totalt` med `mnkr` och `sida`. Ändrar förslaget inte investeringarna, skriv `"investeringar": {"namnder": []}`. Utan fältet visas "Investeringarna är inte avlästa". Effekter på resultat, upplåning eller kassaflöde räknas aldrig fram: anger förslaget dem själv blir de en anmärkning. |
 | Summering, behandling | Enligt `docs/budgetforslag.md`. Texten ligger nära originalet och värderar inte. |
 
+**Uppföljningen** (`<budgetår>/uppfoljning.json`): resultatet, nämnderna, revideringarna och orsakerna enligt `docs/budget-mot-utfall.md`, och `finansiering` (#322) med fyra rader: `investeringar`, `nyupplaning`, `laneskuld` och `likvida_medel` (de två sista vid årets slut). Per rad `budget`, `utfall` och `avvikelse` ur årsredovisningen och `prognos` ur delårsrapporten, var och en `{mnkr, sida}`. Avvikelsen skrivs med dokumentets tecken. Det som inte står i dokumentet utelämnas och visas som "anges inte". Står ingen av raderna i dokumenten, skriv ändå `"finansiering": {}`. Utan fältet visas "inte avlästa".
+
 Bara budgetåret läses. Planåren tas inte med. Ett värde som inte står i dokumentet utelämnas och nämns i rapporten till användaren. Det räknas aldrig fram eller uppskattas. Är en siffra svårläst, till exempel på en inskannad sida, fråga användaren.
 
 Fråga också när en åtgärd inte går att härleda ur dokumentet: om den är en besparing eller en satsning, eller vilken nämnd den hör till. Samla frågorna och ställ dem på en gång, med åtgärdens text och sida, innan filen skrivs. Användaren känner till hur kommunens verksamheter är organiserade, till exempel att landsbygdsmedlen ligger under Kommunstyrelsen. Svaret skrivs in i åtgärden, och en åtgärd lämnas inte utanför för att den är oklar.
@@ -69,6 +73,8 @@ Skriptet läser mappen som inläsningen gör, utan databas. Stoppar inläsningen
 5. **Organ utanför planförutsättningarna**: ett organ som inte finns där är oftast ett felstavat namn.
 6. **Åtgärderna**: en ram utan `atgarder` avviker. Summan av åtgärderna står mot förändringen. En stor skillnad betyder ofta ett tecken som blivit fel eller en åtgärd som hör till en annan nämnd.
 7. **Investeringarna** (#266): förslagets investeringar per nämnd mot planförutsättningens investeringsbudget. Investeringar som inte är avlästa avviker. Summan av projekten står mot förändringen per nämnd, och förslagets angivna totalsumma mot summan per nämnd. Mer än 0,5 mnkr avviker. En okänd nämnd, ett okänt fält eller en saknad sida i en PDF stoppar inläsningen med fil och fel.
+
+8. **Uppföljningen** (#83, #322): avvikelsen som dokumentet anger mot den räknade, för resultatet, nämnderna och raderna i Investeringar och finansiering. Avvikelsens tecken läses ur dokumentet, och skriptet skriver om det är budget minus utfall eller utfall minus budget. En uppföljning utan `finansiering` avviker. Med `--databas <postgres-adress>` (till exempel den inbäddade databasen för utvecklingsservern) kontrolleras utfallet för låneskulden och de likvida medlen mot SCB:s balansräkning (BalansKnN post 081 och 065). Mer än 0,5 mnkr avviker. En skillnad mot SCB är inget läsfel i sig: dokumentets låneskuld kan till exempel ta med den del som ska betalas inom ett år. Kontrollera sidan och nämn skillnaden i rapporten. Den visas för läsaren.
 
 Kör om efter varje rättelse.
 
@@ -99,6 +105,7 @@ Logga in som redaktör med testinloggningen och kontrollera utkasten:
 curl -c .kaka -X POST http://127.0.0.1:8000/api/auth/test/redaktor
 curl -b .kaka "http://127.0.0.1:8000/api/budgetforslag?status=utkast"
 curl -b .kaka "http://127.0.0.1:8000/api/planforutsattningar?status=utkast"
+curl -b .kaka "http://127.0.0.1:8000/api/uppfoljning?status=utkast"
 ```
 
 Utkastets `berakning` ska ge samma förändringar, beräknat resultat och skillnad som `kontroll.py`. I webben finns utkasten under Politik och beslut → Budgetutkast.

@@ -10,7 +10,11 @@ inläsningen stoppar också kontrollen. Skriver per budgetår:
   åtgärdernas täckning (en nämnd vars åtgärder inte är avlästa avviker), investeringarna per nämnd mot
   planförutsättningens investeringsbudget (#266: projekten mot förändringen per nämnd och förslagets angivna
   totalsumma mot summan per nämnd, mer än 0,5 mnkr avviker, och investeringar som inte är avlästa avviker), och
-  vilken version av planförutsättningarna förslaget räknat från.
+  vilken version av planförutsättningarna förslaget räknat från,
+- för uppföljningen (`uppfoljning.json`, #83 och #322): avvikelsen som dokumentet anger mot den räknade för årets
+  resultat och nämnderna, och raderna i Investeringar och finansiering med avvikelsen med dokumentets tecken. Med
+  `--databas` kontrolleras utfallet för låneskulden och de likvida medlen mot SCB i databasen. Utan den görs den
+  kontrollen i utkastet efter inläsningen.
 
 Rader som behöver en anmärkning eller en rättelse märks AVVIKER.
 """
@@ -24,6 +28,7 @@ from pathlib import Path
 
 from app import budgetforslag as bf
 from app import planforutsattningar as pf
+from app import uppfoljning as uf
 
 # Förslagen redovisar oftast hela mnkr, så avrundningen ger skillnader under de här gränserna.
 SKILLNAD_MNKR = 2.0  # budgeterat − beräknat resultat
@@ -146,10 +151,45 @@ def forslaget(f: bf.Forslag, ra: dict, nt: dict | None) -> None:
             print("\n".join(rader))
 
 
+def uppfoljningen(u: uf.Uppfoljning, scb: dict | None) -> None:
+    """Uppföljningen för året: dokumentets avvikelser mot de räknade, och Investeringar och finansiering (#322)."""
+    b = uf.berakning(u.uppgifter, None, scb=scb)
+    print(f"\n-- {u.filnamn}: " + ", ".join(u.uppgifter[k]["titel"] for k in uf.DOKUMENT if k in u.uppgifter))
+    for namn, k in [("årets resultat", b["resultat"]["kontroll"]),
+                    *((n["organ"], n["kontroll"]) for n in b["namnder"])]:
+        if k:
+            print(f"  {namn}: avvikelse anges {_tal(k['angiven'])} (s. {k['sida']}), räknad {_tal(k['raknad'])}"
+                  f"{_flagga(not k['stammer'])}")
+    f = b["finansiering"]
+    if f is None:
+        print(f"  investeringar och finansiering är inte avlästa{_flagga(True)}")
+        return
+    print("  investeringar och finansiering (budget, prognos, utfall, avvikelse):")
+    for r in f["rader"]:
+        varden = ", ".join(f"{_tal(r[k]['mnkr'])} s. {r[k]['sida']}" if r[k] else "anges inte"
+                           for k in ("budget", "prognos", "utfall", "avvikelse"))
+        print(f"    {r['titel']}: {varden}")
+        k = r["kontroll"]
+        if k:
+            print(f"      avvikelsen {k['tecken'] or ''}: anges {_tal(k['angiven'])}, räknad {_tal(k['raknad'])}"
+                  f"{_flagga(not k['stammer'])}")
+        s = r["scb"]
+        if s is None:
+            continue
+        if scb is None:
+            print("      SCB: kontrolleras i utkastet efter inläsningen (kör med --databas för att se den här)")
+        elif s["mnkr"] is None:
+            print("      SCB: har inget värde för året än")
+        elif s["differens"] is not None:
+            print(f"      SCB ({s['matt']}): {_tal(s['mnkr'])}, skillnad {_tal(s['differens'])}"
+                  f"{_flagga(not s['stammer'])}")
+
+
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(description="Kontrollerar planförutsättningarna och budgetförslagen i en mapp.")
     p.add_argument("mapp", type=Path, help=f"mappen med {pf.FILNAMN} och <budgetår>/")
     p.add_argument("--ar", type=int, help="bara det här budgetåret")
+    p.add_argument("--databas", help="Postgres-adress, för att kontrollera uppföljningen mot SCB:s värden")
     a = p.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -163,9 +203,10 @@ def main(argv: list[str] | None = None) -> None:
                 [egen] = pf.las_excel(katalog / pf.FILNAMN, ar, bb)
                 nyckeltal[(ar, bb)] = pf.nyckeltal(egen.uppgifter)
         forslag = bf.las_mapp(a.mapp, nyckeltal)
+        uppfoljningar = {u.budgetar: u for u in uf.las_mapp(a.mapp)}
     except pf.Ogiltig as e:
         sys.exit(f"Inläsningen skulle avbrytas: {e}")
-    for ar in sorted({f.budgetar for f in forslag} | set(planer)):
+    for ar in sorted({f.budgetar for f in forslag} | set(planer) | set(uppfoljningar)):
         if a.ar and ar != a.ar:
             continue
         print(f"\n===== Budgetår {ar}")
@@ -190,6 +231,14 @@ def main(argv: list[str] | None = None) -> None:
             poster = json.loads(beskrivning.read_text(encoding="utf-8")).get("forslag", {}) if beskrivning.exists() else {}
             for f in (x for x in forslag if x.budgetar == ar and x.budgetbehandling == bb):
                 forslaget(f, poster.get(f.filnamn, {}), bf._nt(nyckeltal, ar, bb))
+        if ar in uppfoljningar:
+            scb = None
+            if a.databas:
+                from app import db
+
+                with db.connect(a.databas) as conn:
+                    scb = uf.scbvarden(conn, ar)
+            uppfoljningen(uppfoljningar[ar], scb)
 
 
 if __name__ == "__main__":

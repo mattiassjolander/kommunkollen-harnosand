@@ -19,16 +19,19 @@ const props = defineProps<{
   titel?: string
   /** Visa genomsnittet för riket samma år, när måttet har det (#82). */
   riket?: boolean
+  /** Visa det här året i stället för det senaste (Budget och utfall, #322). Saknas värdet visas det som saknat,
+   * och riket utan värde som "Ingen siffra för riket". */
+  ar?: string
 }>()
 
 const serie = computed(() => props.nyckeltal.serie)
 const skala = computed(() => visningsskala(serie.value?.matt.enhet ?? ''))
 const skalad = (v: number | null) => (v === null ? null : v * skala.value.faktor)
 
-// Senaste året med ett värde, och året före det.
+// Senaste året med ett värde, eller det valda året, och året före det.
 const senaste = computed(() => {
   const punkter = (serie.value?.punkter ?? []).filter((p) => p.varde !== null)
-  const nu = punkter[punkter.length - 1]
+  const nu = props.ar ? punkter.find((p) => p.period === props.ar) : punkter[punkter.length - 1]
   if (!nu) return null
   const fore = serie.value!.punkter.find((p) => Number(p.period) === Number(nu.period) - 1) ?? null
   return {
@@ -93,8 +96,9 @@ const beteckning = computed(() => {
         Riket: <span class="tal">{{ tal(riket.varde, skala.enhet) }}</span>
         <span class="mot">skillnad {{ skillnadMotRiket(riket.skillnad, skala.enhet) }}</span>
       </p>
+      <p v-else-if="ar && props.riket" class="riket saknas" data-testid="statriket">Ingen siffra för riket</p>
     </template>
-    <p v-else class="varde saknas">Uppgift saknas</p>
+    <p v-else class="varde saknas">Uppgift saknas<template v-if="ar"> för {{ ar }}</template></p>
     <p v-if="serie" class="kallrad" data-testid="kallrad">
       Källa: <a :href="serie.matt.datakalla.url" target="_blank" rel="noopener">{{ serie.matt.datakalla.titel }}</a>
       {{ beteckning ? ` (${beteckning})` : '' }}

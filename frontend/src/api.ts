@@ -2633,6 +2633,30 @@ export interface Uppfoljningsresultat {
   prognosavvikelse: Budgetavvikelse | null
   kontroll: Avvikelsekontroll | null
 }
+/** En rad i Investeringar och finansiering (#322). Det som dokumentet inte anger är null. */
+export interface Finansieringsrad {
+  id: 'investeringar' | 'nyupplaning' | 'laneskuld' | 'likvida_medel'
+  titel: string
+  budget: Sidbelopp | null
+  prognos: Sidbelopp | null
+  utfall: Sidbelopp | null
+  /** Avvikelsen som dokumentet anger, med dokumentets tecken. */
+  avvikelse: Sidbelopp | null
+  kontroll: (Avvikelsekontroll & { tecken: 'budget minus utfall' | 'utfall minus budget' | null }) | null
+  /** Utfallet mot SCB:s balansräkning. null för rader som SCB inte har. mnkr är null när SCB inte har året än. */
+  scb: { matt: string; mnkr: number | null; differens: number | null; stammer: boolean | null } | null
+}
+/** Ett kort i Nyckeltal för året (#322), med hela serien ur Kolada eller SCB. */
+export interface Arsnyckeltal {
+  id: string
+  /** Kortet på Ekonomisidan som kortet länkar till. */
+  kort: string
+  titel: string
+  forklaring: string
+  /** Kortet på Ekonomisidan visar måttet i varianten per invånare. */
+  per_invanare: boolean
+  nyckeltal: Nyckeltal
+}
 export interface Uppfoljningsdokument {
   titel: string
   url: string
@@ -2659,7 +2683,11 @@ export interface Uppfoljning {
     revideringar_utredda: boolean
     /** Citat om nämnderna i stort. */
     orsaker: Avvikelseorsak[]
+    /** Investeringar och finansiering (#322). null när de inte är avlästa för året. */
+    finansiering: { rader: Finansieringsrad[] } | null
   }
+  /** Nyckeltal för året ur Kolada och SCB (#322). */
+  nyckeltal: Arsnyckeltal[]
   publicerad: string | null
   andring: { motivering: string; tidigare: number; publicerad: string | null } | null
   aterkallad?: boolean
