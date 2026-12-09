@@ -114,3 +114,52 @@ I `uppfoljning.json` (formatet står i `backend/app/uppfoljning.py`):
 - Resten, reviderad minus antagen budget minus besluten, räknas fram per nämnd och visas som *ej kopplat till beslut*.
 - `revideringar: []` betyder att inga beslut hittades. Utan fältet är året inte utrett, och avsnittet visas inte.
 - Uppgifterna hör till uppföljningen och går utkast → granskad → publicerad med den. De behöver ingen egen tabell.
+
+## Nyckeltal för året och investeringar och finansiering (#322)
+
+Sidan Budget och utfall har två avsnitt om kommunen som helhet utöver resultatet och nämnderna.
+
+### Nyckeltal för året
+
+Åtta kort för budgetåret, med värdet för året, genomsnittet för riket där Kolada har det och värdet året före. Korten bygger bara på mått som redan samlas in för Ekonomisidan (`ekonomi.ARETS_NYCKELTAL`) och länkar till kortet där, med hela serien och förklaringen.
+
+| Kort | Källa |
+|---|---|
+| Kassalikviditet | `kolada:N03105` |
+| Likvida medel | `scb:BalansKnN:065`, i mnkr |
+| Självfinansieringsgrad för investeringar | `kolada:N03103` |
+| Soliditet inklusive pensionsåtaganden | `kolada:N03002` |
+| Låneskuld per invånare | beräknad som på Ekonomisidan: `scb:BalansKnN:081` delat med `kolada:N01951` |
+| Årets resultat, andel av skatter och bidrag | `kolada:N03102` |
+| Nettokostnadsandel | `kolada:N03100` |
+| Pensionsförpliktelser utanför balansräkningen | `kolada:N03048` |
+
+Har Kolada och SCB inget värde för året, till exempel innevarande år, står det "Kolada och SCB har inget utfall för ÅÅÅÅ än" i stället för korten. Ett saknat värde visas som saknat, aldrig som noll. Källraden anger Kolada och SCB med senaste hämtning.
+
+### Investeringar och finansiering
+
+Kolada och SCB har ingen budget eller prognos, så raderna läses ur dokumenten som resultatet: budget, utfall och avvikelse ur årsredovisningen och prognos ur delårsrapporten, med sida. I `uppfoljning.json` (formatet står i `backend/app/uppfoljning.py`):
+
+```json
+"finansiering": {
+  "investeringar": {"budget": {"mnkr": 180.0, "sida": 84}, "prognos": {"mnkr": 150.0, "sida": 30},
+                    "utfall": {"mnkr": 142.3, "sida": 84}, "avvikelse": {"mnkr": 37.7, "sida": 84}},
+  "nyupplaning": {"budget": {"mnkr": 200.0, "sida": 60}, "utfall": {"mnkr": 184.5, "sida": 60}},
+  "laneskuld": {"budget": {"mnkr": 480.0, "sida": 60}, "utfall": {"mnkr": 451.8, "sida": 60},
+                "avvikelse": {"mnkr": -28.2, "sida": 60}},
+  "likvida_medel": {"utfall": {"mnkr": 83.3, "sida": 58}}
+}
+```
+
+Beloppen ovan är exempel.
+
+- Raderna är `investeringar`, `nyupplaning`, `laneskuld` (vid årets slut) och `likvida_medel` (vid årets slut). Fälten är `budget`, `prognos`, `utfall` och `avvikelse`, alla `{mnkr, sida}`.
+- Det som inte står i dokumentet utelämnas och visas som "anges inte". Inget räknas fram eller uppskattas.
+- `avvikelse` skrivs med dokumentets tecken. Kontrollen läser tecknet ur den angivna avvikelsen (budget minus utfall eller utfall minus budget) och jämför med den räknade skillnaden, inom avrundningen som för resultatet.
+- Utfallet för låneskulden kontrolleras mot SCB:s långfristiga lån i banker och kreditinstitut (`BalansKnN` post 081) och de likvida medlen mot SCB:s likvida medel (post 065). Mer än 0,5 mnkr visas som en skillnad, eftersom dokumenten ibland avrundar till hela mnkr. Skillnaden visas och döljs inte. Dokumentets låneskuld kan till exempel ta med den del av lånen som ska betalas inom ett år, som SCB:s post inte gör. Har SCB inget värde för året än står det så.
+- Utan fältet är raderna inte avlästa för året, och avsnittet säger det.
+- Uppgifterna hör till uppföljningen och går utkast → granskad → publicerad med den (ADR-0002).
+
+`kontroll.py` i budgetskillen skriver raderna och kontrollen av avvikelsen. Med `--databas` görs kontrollen mot SCB också. Annars syns den i utkastet efter inläsningen.
+
+Befintliga år fylls i med skillen ur årsredovisningarna och delårsrapporterna som en egen omgång. Inläsningen på servern görs efter ett uttryckligt ja och med `pg_dump` före.

@@ -374,15 +374,8 @@ def create_app(
         varianten per invånare i `per_invanare`. Kolada-måtten har genomsnittet för riket i `riket`."""
 
         def nyckeltal(conn, matt_id: str) -> dict:
-            s = ekonomi.las_nyckeltal(conn, matt_id, omrade)
             # Genomsnittet för riket finns bara för Kolada-måtten (#82). Övriga har riket null.
-            riket = ekonomi.las_riket(conn, matt_id)
-            return {
-                "id": matt_id,
-                "prisniva": ekonomi.prisniva(s["matt"]["enhet"]) if s else None,
-                "serie": s,
-                "riket": riket,
-            }
+            return ekonomi.nyckeltal(conn, matt_id, omrade)
 
         with db.connect(database_url) as conn:
             grupper = [

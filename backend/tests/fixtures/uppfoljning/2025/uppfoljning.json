@@ -1,0 +1,18 @@
+{
+  "arsredovisning": {"titel": "Årsredovisning 2025", "url": "https://example.org/arsredovisning-2025.pdf"},
+  "delarsrapport": {"titel": "Delårsrapport augusti 2025", "url": "https://example.org/delarsrapport-2025.pdf"},
+  "resultat": {
+    "budget": {"mnkr": 10.0, "sida": 48},
+    "utfall": {"mnkr": 23.7, "sida": 46},
+    "avvikelse": {"mnkr": 13.7, "sida": 48}
+  },
+  "namnder": [],
+  "finansiering": {
+    "investeringar": {"budget": {"mnkr": 180.0, "sida": 84}, "prognos": {"mnkr": 150.0, "sida": 30},
+                      "utfall": {"mnkr": 142.3, "sida": 84}, "avvikelse": {"mnkr": 37.7, "sida": 84}},
+    "nyupplaning": {"budget": {"mnkr": 200.0, "sida": 60}, "utfall": {"mnkr": 184.5, "sida": 60}},
+    "laneskuld": {"budget": {"mnkr": 480.0, "sida": 60}, "prognos": {"mnkr": 470.0, "sida": 30},
+                  "utfall": {"mnkr": 451.8, "sida": 60}, "avvikelse": {"mnkr": -28.2, "sida": 60}},
+    "likvida_medel": {"utfall": {"mnkr": 85.0, "sida": 58}}
+  }
+}

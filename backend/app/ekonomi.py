@@ -55,6 +55,8 @@ RORELSEKAPITAL = Differens(
 )
 
 
+KOMMUN = "2280"  # Härnösand, som i main.KOMMUN
+
 # Beräknat av Kommunkollen vid läsning: SCB:s långfristiga lån delat med folkmängden från Kolada.
 LANESKULD_PER_INVANARE = "kommunkollen:laneskuld-per-invanare"
 LAN = "scb:BalansKnN:081"
@@ -163,6 +165,33 @@ HUVUDTAL = [
              "Andel av tillgångarna som är finansierad med eget kapital, när alla pensionsåtaganden räknas som skuld."),
     Huvudtal(LANESKULD_PER_INVANARE, LAN, "Låneskuld per invånare",
              "Kommunens långfristiga lån i banker och kreditinstitut delat med antalet invånare."),
+]
+
+
+@dataclass(frozen=True)
+class Arskort:
+    """Ett kort i Nyckeltal för året på sidan Budget och utfall (#322). Bara mått som redan samlas in."""
+
+    matt: str
+    kort: str  # kortet på Ekonomisidan som kortet länkar till
+    titel: str
+    forklaring: str
+
+
+_FORKLARING = {h.matt: h.forklaring for h in HUVUDTAL}
+
+ARETS_NYCKELTAL = [
+    Arskort("kolada:N03105", "kolada:N03105", "Kassalikviditet",
+            "Omsättningstillgångarna utom förråd och exploateringsfastigheter, som andel av de kortfristiga skulderna."),
+    Arskort("scb:BalansKnN:065", "scb:BalansKnN:065", "Likvida medel", "Kassa och bank vid årets slut."),
+    Arskort("kolada:N03103", "kolada:N03103", "Självfinansieringsgrad för investeringar", _FORKLARING["kolada:N03103"]),
+    Arskort("kolada:N03002", "kolada:N03002", "Soliditet inklusive pensionsåtaganden", _FORKLARING["kolada:N03002"]),
+    Arskort(LANESKULD_PER_INVANARE, LAN, "Låneskuld per invånare", _FORKLARING[LANESKULD_PER_INVANARE]),
+    Arskort("kolada:N03102", "kolada:N03102", "Årets resultat, andel av skatter och bidrag", _FORKLARING["kolada:N03102"]),
+    Arskort("kolada:N03100", "kolada:N03100", "Nettokostnadsandel", _FORKLARING["kolada:N03100"]),
+    Arskort("kolada:N03048", "kolada:N03048", "Pensionsförpliktelser utanför balansräkningen",
+            "Pensioner och löneskatt som kommunen har lovat men som inte redovisas som skuld i balansräkningen, "
+            "i kronor per invånare. Det är pensioner intjänade före 1998."),
 ]
 
 
@@ -334,6 +363,23 @@ def las_nyckeltal(conn, matt_id: str, omrade: str) -> dict | None:
     if matt_id == LANESKULD_PER_INVANARE:
         return laneskuld_per_invanare(serier.las_serie(conn, LAN, omrade), serier.las_serie(conn, INVANARE, omrade))
     return serier.las_serie(conn, matt_id, omrade)
+
+
+def nyckeltal(conn, matt_id: str, omrade: str) -> dict:
+    """Ett nyckeltal som kort: serien, prisnivån och genomsnittet för riket. Ett mått som inte samlats in
+    än har serie null."""
+    s = las_nyckeltal(conn, matt_id, omrade)
+    return {"id": matt_id, "prisniva": prisniva(s["matt"]["enhet"]) if s else None, "serie": s,
+            "riket": las_riket(conn, matt_id)}
+
+
+def arets_nyckeltal(conn, omrade: str = KOMMUN) -> list[dict]:
+    """Korten i Nyckeltal för året (#322), med hela serien. Året väljs i vyn, så att ett saknat år syns som saknat.
+    `per_invanare` säger att kortet på Ekonomisidan visar måttet i varianten per invånare."""
+    kort = {k.matt: k for g in GRUPPER for k in g.kort}
+    return [{"id": a.matt, "kort": a.kort, "titel": a.titel, "forklaring": a.forklaring,
+             "per_invanare": kort[a.kort].per_invanare == a.matt, "nyckeltal": nyckeltal(conn, a.matt, omrade)}
+            for a in ARETS_NYCKELTAL]
 
 
 def prisniva(enhet: str) -> str | None:

@@ -303,3 +303,117 @@ def test_revideringens_beslut_lankar_till_behandlingen(database_url, google, mon
     ks = next(n for n in u["berakning"]["namnder"] if n["organ"] == "Kommunstyrelsen")
     assert ks["revideringar"][0]["beslut"] == {"organ": "KF", "datum": "2027-09-27", "paragraf": 120, "hittad": False,
                                               "sammantrade_id": None, "rubrik": None}
+
+
+# Investeringar och finansiering (#322): budget, prognos och utfall med sida för fyra rader, avvikelsen med
+# dokumentets tecken och utfallet för låneskulden och de likvida medlen mot SCB.
+
+FINANSIERING = FIXTURER.parent / "uppfoljning"
+
+
+def finansieringsdata() -> dict:
+    return json.loads((FINANSIERING / "2025" / uppfoljning.FILNAMN).read_text(encoding="utf-8"))
+
+
+def _rader(b: dict) -> dict[str, dict]:
+    return {r["id"]: r for r in b["finansiering"]["rader"]}
+
+
+def test_finansieringen_lases_med_sidor():
+    [u] = uppfoljning.las_mapp(FINANSIERING)
+    f = u.uppgifter["finansiering"]
+    assert f["investeringar"]["prognos"] == {"mnkr": 150.0, "sida": 30}
+    assert f["likvida_medel"] == {"utfall": {"mnkr": 85.0, "sida": 58}}
+
+
+@pytest.mark.parametrize("andring, fel", [
+    (lambda d: d["finansiering"].update(skattesats={}), "okända rader: skattesats"),
+    (lambda d: d["finansiering"]["laneskuld"].update(ranta={"mnkr": 1, "sida": 1}), "okända fält: ranta"),
+    (lambda d: d["finansiering"]["investeringar"]["utfall"].pop("sida"), "sida ska vara sidnumret"),
+    (lambda d: d.pop("delarsrapport"), "finansiering, investeringar, prognos: står i delårsrapporten"),
+    (lambda d: d.update(finansiering=[]), "finansiering ska vara ett objekt"),
+])
+def test_fel_i_finansieringen(andring, fel):
+    d = finansieringsdata()
+    andring(d)
+    with pytest.raises(Ogiltig, match=fel):
+        uppfoljning.uppgifter(d)
+
+
+def test_finansieringen_visar_det_som_star_och_inget_annat():
+    b = uppfoljning.berakning(uppfoljning.uppgifter(finansieringsdata()), None)
+    assert [r["titel"] for r in b["finansiering"]["rader"]] == [
+        "Investeringar", "Nyupplåning", "Låneskuld vid årets slut", "Likvida medel vid årets slut"]
+    r = _rader(b)
+    # Det som inte står i dokumentet är None och visas som "anges inte". Ingen avvikelse räknas fram.
+    assert r["nyupplaning"]["prognos"] is None and r["nyupplaning"]["avvikelse"] is None
+    assert r["nyupplaning"]["kontroll"] is None
+    assert r["likvida_medel"]["budget"] is None and r["likvida_medel"]["kontroll"] is None
+
+
+def test_avvikelsen_kontrolleras_med_dokumentets_tecken():
+    r = _rader(uppfoljning.berakning(uppfoljning.uppgifter(finansieringsdata()), None))
+    assert r["investeringar"]["kontroll"] == {"angiven": 37.7, "sida": 84, "raknad": 37.7, "differens": 0.0,
+                                              "stammer": True, "tecken": "budget minus utfall"}
+    assert r["laneskuld"]["kontroll"] == {"angiven": -28.2, "sida": 60, "raknad": -28.2, "differens": 0.0,
+                                          "stammer": True, "tecken": "utfall minus budget"}
+
+    d = finansieringsdata()
+    d["finansiering"]["investeringar"]["avvikelse"]["mnkr"] = 32.7
+    k = _rader(uppfoljning.berakning(uppfoljning.uppgifter(d), None))["investeringar"]["kontroll"]
+    assert (k["raknad"], k["differens"], k["stammer"]) == (37.7, -5.0, False)
+
+
+def test_utfallet_kontrolleras_mot_scb():
+    u = uppfoljning.uppgifter(finansieringsdata())
+    scb = {"scb:BalansKnN:081": 451.8, "scb:BalansKnN:065": 83.28}
+    r = _rader(uppfoljning.berakning(u, None, scb=scb))
+    # Låneskulden stämmer med SCB, de likvida medlen gör det inte, och skillnaden visas.
+    assert r["laneskuld"]["scb"] == {"matt": "scb:BalansKnN:081", "mnkr": 451.8, "differens": 0.0, "stammer": True}
+    assert r["likvida_medel"]["scb"] == {"matt": "scb:BalansKnN:065", "mnkr": 83.3, "differens": 1.7, "stammer": False}
+    # Investeringar och nyupplåning har inget mått hos SCB att kontrollera mot.
+    assert r["investeringar"]["scb"] is None and r["nyupplaning"]["scb"] is None
+
+    # SCB har inget värde för året än: inget räknas, och värdet är saknat, inte noll.
+    r = _rader(uppfoljning.berakning(u, None, scb={"scb:BalansKnN:081": None, "scb:BalansKnN:065": None}))
+    assert r["laneskuld"]["scb"] == {"matt": "scb:BalansKnN:081", "mnkr": None, "differens": None, "stammer": None}
+
+
+def test_utan_finansiering_ar_den_inte_avlast():
+    assert uppfoljning.berakning(uppfoljning.uppgifter(data()), None)["finansiering"] is None
+
+
+def test_budget_och_utfall_visar_nyckeltalen_och_scb(database_url, google, monkeypatch, capsys):
+    from conftest import skapa_app
+    from fastapi.testclient import TestClient
+
+    from app import ekonomi
+
+    api = TestClient(skapa_app(database_url, google, anonym_lasning=True))
+    logga_in(api, "redaktor")
+    assert api.post("/api/insamlingar").json()["status"] == "lyckad"
+    assert "1 uppföljningar: 1 nya utkast" in las_in(database_url, monkeypatch, capsys, FINANSIERING)
+    logga_in(api, "utgivare")
+    [u] = api.get("/api/uppfoljning?status=utkast").json()
+    api.post(f"/api/uppfoljning/{u['id']}/granskning")
+    api.post(f"/api/uppfoljning/{u['id']}/publicering")
+    logga_in(api, None)
+
+    j = api.get("/api/budget-och-utfall/2025").json()
+    # Kontrollen mot SCB:s balansräkning, ur insamlingen: 451 800 och 83 280 tkr.
+    r = _rader(j["berakning"])
+    assert r["laneskuld"]["scb"]["stammer"] is True
+    assert (r["likvida_medel"]["scb"]["mnkr"], r["likvida_medel"]["scb"]["stammer"]) == (83.3, False)
+
+    # De åtta korten, med serien för hela perioden och riket för Kolada-måtten, som på Ekonomisidan.
+    kort = {k["id"]: k for k in j["nyckeltal"]}
+    assert list(kort) == [a.matt for a in ekonomi.ARETS_NYCKELTAL]
+    ekonomisidan = {n["id"]: n for g in api.get("/api/ekonomi").json()["grupper"] for n in g["nyckeltal"]}
+    assert kort["kolada:N03105"]["nyckeltal"]["serie"] == ekonomisidan["kolada:N03105"]["serie"]
+    assert kort["kolada:N03105"]["nyckeltal"]["riket"] is not None
+    assert kort["scb:BalansKnN:065"]["nyckeltal"]["riket"] is None
+    # Låneskulden per invånare beräknas som på Ekonomisidan och länkar till kortet i varianten per invånare.
+    lan = kort[ekonomi.LANESKULD_PER_INVANARE]
+    assert (lan["kort"], lan["per_invanare"]) == (ekonomi.LAN, True)
+    assert lan["nyckeltal"]["serie"] == ekonomisidan[ekonomi.LAN]["per_invanare"]["serie"]
+    assert kort["kolada:N03048"]["per_invanare"] is False

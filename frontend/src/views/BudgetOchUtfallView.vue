@@ -3,6 +3,7 @@
 // utfall ur årsredovisningen och helårsprognos ur delårsrapporten, för årets resultat och per nämnd. Varje siffra
 // länkar till sidan i dokumentet. Året står i URL:en (?ar=). Ändringarna av budgeten under året visas med
 // beslutet de kommer från, och dokumentens förklaringar till avvikelserna som citat vid nämnden (#134).
+// Nyckeltal för året ur Kolada och SCB, och investeringar och finansiering ur dokumenten med kontroll mot SCB (#322).
 import { computed, inject, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
@@ -10,9 +11,12 @@ import {
   Saknas,
   hamtaUppfoljning,
   hamtaUppfoljningsar,
+  kortankare,
+  type Arsnyckeltal,
   type Avvikelseorsak,
   type Budgetavvikelse,
   type Budgetbeslut,
+  type Finansieringsrad,
   type Sidbelopp,
   type Uppfoljning,
 } from '../api'
@@ -20,6 +24,7 @@ import { datum, tal } from '../format'
 import { laddaNer, skillnad } from '../analys'
 import Resultatstaplar, { type Resultatstapel } from '../components/Resultatstaplar.vue'
 import Avvikelsediagram, { type Avvikelserad } from '../components/Avvikelsediagram.vue'
+import Statkort from '../components/Statkort.vue'
 
 const utloggad = inject<() => void>('utloggad', () => {})
 const route = useRoute()
@@ -145,6 +150,53 @@ const beslutLank = (b: Budgetbeslut) =>
 const orsakskalla = (o: Avvikelseorsak) => (o.dokument === 'arsredovisning' ? ars.value : delar.value)
 const kolumner = computed(() => 3 + (delar.value ? 1 : 0) + (ars.value ? 2 : 0))
 
+// Nyckeltal för året (#322): korten visar budgetåret, riket och året före. Utan något värde för året finns inget
+// bokslut i Kolada och SCB än, och då visas en mening i stället för korten.
+const arstext = computed(() => String(data.value?.budgetar ?? ''))
+const nyckeltal = computed(() => data.value?.nyckeltal ?? [])
+const harUtfall = computed(() =>
+  nyckeltal.value.some((k) => k.nyckeltal.serie?.punkter.some((p) => p.period === arstext.value && p.varde !== null)),
+)
+const kortlank = (k: Arsnyckeltal) => ({
+  path: '/ekonomi',
+  query: k.per_invanare ? { enhet: 'inv' } : {},
+  hash: `#${kortankare(k.kort)}`,
+})
+// Källraden: Kolada och SCB med senaste hämtning, som på Ekonomisidan. Det beräknade måttet bygger på dem båda.
+const nyckeltalskallor = computed(() => {
+  const kallor = new Map<string, { titel: string; url: string; hamtad: string | null }>()
+  for (const k of nyckeltal.value) {
+    const s = k.nyckeltal.serie
+    if (!s || s.matt.datakalla.id === 'kommunkollen') continue
+    const senast = s.punkter.map((p) => p.hamtad).sort().pop() ?? null
+    const f = kallor.get(s.matt.datakalla.id)
+    kallor.set(s.matt.datakalla.id, {
+      titel: s.matt.datakalla.titel,
+      url: s.matt.datakalla.url,
+      hamtad: [f?.hamtad, senast].filter((t): t is string => !!t).sort().pop() ?? null,
+    })
+  }
+  return [...kallor.values()]
+})
+
+// Investeringar och finansiering (#322): det som dokumentet anger, med sida. Inget räknas fram.
+const finansiering = computed(() => data.value?.berakning.finansiering?.rader ?? null)
+const finansieringsfalt = [
+  { id: 'budget', titel: 'Budget' },
+  { id: 'prognos', titel: 'Prognos (delår)' },
+  { id: 'utfall', titel: 'Utfall' },
+  { id: 'avvikelse', titel: 'Avvikelse enligt dokumentet' },
+] as const
+const faltlank = (falt: (typeof finansieringsfalt)[number]['id'], b: Sidbelopp) =>
+  sidlank(falt === 'prognos' ? delar.value?.url : ars.value?.url, b)
+const finansieringAvviker = computed(() => (finansiering.value ?? []).filter((r) => r.kontroll && !r.kontroll.stammer))
+const finansieringKontrollerad = computed(() => (finansiering.value ?? []).some((r) => r.kontroll))
+const scbrader = computed(() =>
+  (finansiering.value ?? []).filter((r): r is Finansieringsrad & { scb: NonNullable<Finansieringsrad['scb']> } => !!r.scb),
+)
+const scbpost = (matt: string) => matt.split(':').slice(1).join(', post ')
+const scblank = (matt: string) => ({ path: '/ekonomi', hash: `#${kortankare(matt)}` })
+
 const namnlista = (n: string[]) => (n.length < 2 ? n.join('') : `${n.slice(0, -1).join(', ')} och ${n[n.length - 1]}`)
 
 function exportera() {
@@ -215,7 +267,7 @@ function exportera() {
         :etikett="`Årets resultat ${data.budgetar}`"
         data-testid="resultatdiagram"
       />
-      <div class="rulla">
+      <div class="rulla" tabindex="0" role="region" :aria-label="`Årets resultat ${data.budgetar}, tabell`">
         <table class="tabell">
           <thead>
             <tr>
@@ -287,6 +339,115 @@ function exportera() {
       </div>
     </section>
 
+    <section class="kort" aria-labelledby="nyckeltal-rubrik" data-testid="arets-nyckeltal">
+      <h2 id="nyckeltal-rubrik">Nyckeltal för {{ data.budgetar }}</h2>
+      <p class="forklaring">
+        Utfallet för kommunen som helhet ur Kolada och SCB, med genomsnittet för riket där Kolada har det och värdet
+        året före. Varje kort länkar till nyckeltalet på Ekonomisidan, med hela serien och förklaringen.
+      </p>
+      <p v-if="!harUtfall" class="saknas" data-testid="nyckeltal-saknas">
+        Kolada och SCB har inget utfall för {{ data.budgetar }} än.
+      </p>
+      <template v-else>
+        <div class="arskort">
+          <Statkort
+            v-for="k in nyckeltal"
+            :key="k.id"
+            :nyckeltal="k.nyckeltal"
+            :lank="kortlank(k)"
+            :titel="k.titel"
+            :forklaring="k.forklaring"
+            :ar="arstext"
+            riket
+          />
+        </div>
+        <p class="kallrad" data-testid="nyckeltal-kallor">
+          Källor:
+          <template v-for="(k, i) in nyckeltalskallor" :key="k.titel">
+            {{ i ? ' · ' : '' }}<a :href="k.url" target="_blank" rel="noopener">{{ k.titel }}</a>, hämtad
+            {{ datum(k.hamtad) }}</template
+          >. Låneskulden per invånare är beräknad av Kommunkollen ur SCB:s långfristiga lån och Koladas folkmängd.
+        </p>
+      </template>
+    </section>
+
+    <section class="kort" aria-labelledby="finansiering-rubrik" data-testid="finansiering">
+      <h2 id="finansiering-rubrik">Investeringar och finansiering {{ data.budgetar }}</h2>
+      <p class="forklaring">
+        Budget och utfall ur årsredovisningen och prognos ur delårsrapporten, i mnkr, för kommunen som helhet. Varje
+        siffra länkar till sidan i dokumentet. Avvikelsen står som dokumentet anger den, med dokumentets tecken. Det
+        som dokumentet inte anger står som anges inte. Utfallet för låneskulden och de likvida medlen kontrolleras mot
+        SCB.
+      </p>
+      <p v-if="!finansiering" class="saknas" data-testid="finansiering-ej-avlast">
+        Investeringarna och finansieringen är inte avlästa för {{ data.budgetar }} än.
+      </p>
+      <template v-else>
+        <div class="rulla" tabindex="0" role="region" :aria-label="`Investeringar och finansiering ${data.budgetar}, tabell`">
+          <table class="tabell" data-testid="finansieringstabell">
+            <caption>
+              Investeringar och finansiering {{ data.budgetar }}, mnkr
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Uppgift</th>
+                <th v-for="f in finansieringsfalt" :key="f.id" scope="col" class="num">{{ f.titel }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="r in finansiering" :key="r.id" :data-rad="r.id">
+                <th scope="row">{{ r.titel }}</th>
+                <td v-for="f in finansieringsfalt" :key="f.id" class="num" :data-kolumn="f.id">
+                  <a v-if="r[f.id]" :href="faltlank(f.id, r[f.id]!)" target="_blank" rel="noopener">{{
+                    f.id === 'avvikelse' ? skillnad(r[f.id]!.mnkr, 'mnkr') : mnkr(r[f.id]!.mnkr)
+                  }}</a>
+                  <span v-else class="angesinte">anges inte</span>
+                  <span v-if="f.id === 'avvikelse' && r.kontroll?.tecken" class="procent">{{ r.kontroll.tecken }}</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p v-if="!ars" class="forklaring" data-testid="finansiering-utan-arsredovisning">
+          Årsredovisningen för {{ data.budgetar }} finns inte än.
+        </p>
+        <p v-if="finansieringAvviker.length" class="kontroll avviker" data-testid="finansiering-avviker">
+          Avvikelsen som årsredovisningen anger stämmer inte med den räknade för
+          <template v-for="(r, i) in finansieringAvviker" :key="r.id">
+            {{ i ? ', ' : '' }}{{ r.titel.toLowerCase() }} (anger {{ skillnad(r.kontroll!.angiven, 'mnkr') }} på s.
+            {{ r.kontroll!.sida }}, räknat {{ skillnad(r.kontroll!.raknad, 'mnkr') }})
+          </template>.
+        </p>
+        <p v-else-if="finansieringKontrollerad" class="kontroll" data-testid="finansiering-kontroll">
+          Kontroll: avvikelserna som årsredovisningen anger stämmer med de räknade, inom avrundningen.
+        </p>
+        <ul class="scbkontroll" data-testid="scbkontroll">
+          <li v-for="r in scbrader" :key="r.id" :data-rad="r.id" :data-stammer="r.scb.stammer ?? undefined" class="kontroll" :class="{ avviker: r.scb.stammer === false }">
+            <template v-if="r.scb.mnkr === null">
+              SCB har inget värde för {{ r.titel.toLowerCase() }} {{ data.budgetar }} än.
+            </template>
+            <template v-else-if="!r.utfall">
+              {{ r.titel }} enligt SCB:
+              <RouterLink :to="scblank(r.scb.matt)">{{ mnkr(r.scb.mnkr) }}</RouterLink>
+              ({{ scbpost(r.scb.matt) }}). Årsredovisningen anger inget utfall att jämföra med.
+            </template>
+            <template v-else-if="r.scb.stammer">
+              Kontroll: {{ r.titel.toLowerCase() }} stämmer med SCB,
+              <RouterLink :to="scblank(r.scb.matt)">{{ mnkr(r.scb.mnkr) }}</RouterLink> ({{ scbpost(r.scb.matt) }}).
+            </template>
+            <template v-else>
+              {{ r.titel }} skiljer sig från SCB: årsredovisningen anger {{ mnkr(r.utfall.mnkr) }}, SCB
+              <RouterLink :to="scblank(r.scb.matt)">{{ mnkr(r.scb.mnkr) }}</RouterLink> ({{ scbpost(r.scb.matt) }}),
+              skillnad {{ skillnad(r.scb.differens!, 'mnkr') }}.
+              <template v-if="r.id === 'laneskuld'">
+                SCB:s post är långfristiga lån i banker och kreditinstitut, utan den del som ska betalas inom ett år.
+              </template>
+            </template>
+          </li>
+        </ul>
+      </template>
+    </section>
+
     <section class="kort" aria-labelledby="namnder-rubrik" data-testid="uppfoljning-namnder">
       <div class="rubrikrad">
         <h2 id="namnder-rubrik">Nämnderna {{ data.budgetar }}</h2>
@@ -312,7 +473,7 @@ function exportera() {
           är 0 mnkr. Siffrorna står i tabellen.
         </p>
       </template>
-      <div class="rulla">
+      <div class="rulla" tabindex="0" role="region" :aria-label="`Nämnderna ${data.budgetar}, tabell`">
         <table class="tabell" data-testid="namndtabell">
           <thead>
             <tr>
@@ -411,7 +572,7 @@ function exportera() {
         Den reviderade budgeten är densamma som den antagna för varje nämnd, och inga beslut om ändrad budget är
         kopplade till året.
       </p>
-      <div v-else class="rulla">
+      <div v-else class="rulla" tabindex="0" role="region" :aria-label="`Ändringar av budgeten ${data.budgetar}, tabell`">
         <table class="tabell" data-testid="revideringstabell">
           <thead>
             <tr>
@@ -590,6 +751,29 @@ function exportera() {
 }
 .citat a,
 .revideringar a {
+  color: inherit;
+}
+.arskort {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+  gap: 16px;
+}
+.tabell caption {
+  text-align: left;
+  font-size: 13px;
+  color: var(--ink-secondary);
+  padding: 0 0 8px;
+}
+.angesinte {
+  color: var(--ink-muted);
+  font-style: italic;
+}
+.scbkontroll {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.scbkontroll a {
   color: inherit;
 }
 .allmanna {

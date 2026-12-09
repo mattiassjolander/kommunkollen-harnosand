@@ -43,6 +43,21 @@ Revideringarna under året och orsakerna till avvikelserna (#134, `docs/budget-m
 - En orsak är dokumentets egen förklaring till avvikelsen, som citat ordagrant som källan skriver det, med sida.
   `organ` är nämnderna citatet handlar om; utan nämnd gäller det nämnderna i stort.
 
+Investeringar och finansiering för kommunen som helhet (#322):
+
+    "finansiering": {"investeringar": {"budget": {"mnkr": 180.0, "sida": 84}, "prognos": {"mnkr": 150.0, "sida": 30},
+                                       "utfall": {"mnkr": 142.3, "sida": 84}, "avvikelse": {"mnkr": 37.7, "sida": 84}},
+                     "nyupplaning": {…}, "laneskuld": {…}, "likvida_medel": {…}}
+
+- Raderna är investeringar, nyupplåning, låneskuld vid årets slut och likvida medel vid årets slut. `budget`,
+  `utfall` och `avvikelse` står i årsredovisningen, `prognos` i delårsrapporten. Det som inte står i dokumentet
+  utelämnas och visas som "anges inte". Inget räknas fram eller uppskattas.
+- `avvikelse` följer dokumentets tecken, budget minus utfall eller utfall minus budget. Den kontrolleras mot den
+  räknade skillnaden med samma tecken.
+- Utfallet för låneskulden och de likvida medlen kontrolleras mot SCB:s balansräkning (BalansKnN post 081 och
+  065). En skillnad visas och döljs inte, eftersom dokumentets låneskuld kan räknas på ett annat sätt än SCB:s.
+- Utan fältet är investeringarna och finansieringen inte avlästa för året.
+
 Den antagna budgeten läses inte in här. Den hämtas ur det antagna budgetförslaget (årsplanen) för året, som redan
 finns med sida och behandling i fullmäktige. Avvikelserna räknas fram i mnkr och procent, och avvikelsen som
 dokumentet anger kontrolleras mot den räknade, på samma sätt som brodiagrammet kontrolleras mot SCB.
@@ -69,7 +84,7 @@ from typing import Any
 import psycopg
 from psycopg.types.json import Jsonb
 
-from . import kassering
+from . import ekonomi, kassering, serier
 from . import planforutsattningar as pf
 from .planforutsattningar import EjTillatet, Konflikt, Ogiltig
 
@@ -82,6 +97,15 @@ RESULTATFALT = {"budget": "arsredovisning", "utfall": "arsredovisning", "avvikel
                 "prognos_budget": "delarsrapport", "prognos": "delarsrapport"}
 NAMNDFALT = {"budget": "arsredovisning", "utfall": "arsredovisning", "avvikelse": "arsredovisning",
              "prognosavvikelse": "delarsrapport"}
+FINANSIERINGSFALT = {"budget": "arsredovisning", "utfall": "arsredovisning", "avvikelse": "arsredovisning",
+                     "prognos": "delarsrapport"}
+# Raderna i Investeringar och finansiering (#322), i visningsordning, med SCB:s mått för kontrollen av utfallet.
+FINANSIERING = {"investeringar": ("Investeringar", None),
+                "nyupplaning": ("Nyupplåning", None),
+                "laneskuld": ("Låneskuld vid årets slut", ekonomi.LAN),
+                "likvida_medel": ("Likvida medel vid årets slut", "scb:BalansKnN:065")}
+# SCB redovisar hela tkr. Dokumenten avrundar till en decimal eller ibland till hela mnkr.
+SCB_TOLERANS_MNKR = 0.5
 # En rest mellan antagen och reviderad budget som är mindre än så är avrundning.
 REST_TOLERANS_MNKR = 0.05
 # Avvikelsen i dokumentet är avrundad till en decimal, liksom beloppen den räknas ur.
@@ -162,7 +186,7 @@ def las_uppgifter(data: Any, katalog: Path | None = None) -> tuple[dict, dict[st
     """Uppgifterna och de dokument som lagras i plattformen ({nyckel: (filnamn, innehåll)}). Ogiltig vid fel."""
     if not isinstance(data, dict):
         raise Ogiltig("Uppgifterna ska vara ett objekt")
-    okanda = set(data) - {*DOKUMENT, "resultat", "namnder", "revideringar", "orsaker"}
+    okanda = set(data) - {*DOKUMENT, "resultat", "namnder", "revideringar", "orsaker", "finansiering"}
     if okanda:
         raise Ogiltig(f"Okända fält: {', '.join(sorted(okanda))}")
     dokument, filer = {}, {}
@@ -197,7 +221,24 @@ def las_uppgifter(data: Any, katalog: Path | None = None) -> tuple[dict, dict[st
         ut["revideringar"] = _revideringar(data["revideringar"], organ, dokument)
     if data.get("orsaker") is not None:
         ut["orsaker"] = _orsaker(data["orsaker"], organ, dokument)
+    if data.get("finansiering") is not None:
+        ut["finansiering"] = _finansiering(data["finansiering"], dokument)
     return ut, filer
+
+
+def _finansiering(v: Any, dokument: dict) -> dict:
+    """Investeringar och finansiering (#322): per rad budget, prognos, utfall och avvikelse med sida."""
+    if not isinstance(v, dict):
+        raise Ogiltig("finansiering ska vara ett objekt med " + ", ".join(FINANSIERING))
+    okanda = set(v) - set(FINANSIERING)
+    if okanda:
+        raise Ogiltig(f"finansiering: okända rader: {', '.join(sorted(okanda))}")
+    ut = {}
+    for rad, post in v.items():
+        if not isinstance(post, dict):
+            raise Ogiltig(f"finansiering, {rad} ska vara ett objekt")
+        ut[rad] = _falt(post, FINANSIERINGSFALT, f"finansiering, {rad}", dokument)
+    return ut
 
 
 def _sida(v: Any, falt: str) -> int:
@@ -356,6 +397,46 @@ def _kontroll(raknad: dict | None, angiven: dict | None) -> dict | None:
             "stammer": abs(differens) <= TOLERANS_MNKR}
 
 
+def _dokumentets_avvikelse(budget: float | None, utfall: float | None, angiven: dict | None) -> dict | None:
+    """Avvikelsen som dokumentet anger mot den räknade, med dokumentets tecken: budget minus utfall eller utfall
+    minus budget. Tecknet läses ur den angivna avvikelsen och sägs i `tecken`."""
+    if budget is None or utfall is None or angiven is None:
+        return None
+    d = utfall - budget
+    tecken = "utfall minus budget" if angiven["mnkr"] * d >= 0 else "budget minus utfall"
+    raknad = round(d if tecken == "utfall minus budget" else -d, 1)
+    differens = round(angiven["mnkr"] - raknad, 1)
+    return {"angiven": angiven["mnkr"], "sida": angiven["sida"], "raknad": raknad, "differens": differens,
+            "stammer": abs(differens) <= TOLERANS_MNKR, "tecken": tecken if d else None}
+
+
+def _scbkontroll(matt: str, utfall: float | None, scb: float | None) -> dict:
+    """Utfallet i dokumentet mot SCB:s värde för året, i mnkr. SCB:s värde är None när SCB inte har året än."""
+    differens = round(utfall - scb, 1) if utfall is not None and scb is not None else None
+    return {"matt": matt, "mnkr": None if scb is None else round(scb, 1), "differens": differens,
+            "stammer": None if differens is None else abs(utfall - scb) <= SCB_TOLERANS_MNKR}
+
+
+def finansiering(u: dict, scb: dict[str, float | None] | None = None) -> dict | None:
+    """Raderna i Investeringar och finansiering (#322), eller None när de inte är avlästa för året.
+
+    `scb` är SCB:s värde för året i mnkr per mått-id, för kontrollen av låneskulden och de likvida medlen."""
+    if "finansiering" not in u:
+        return None
+    scb = scb or {}
+    rader = []
+    for rad, (titel, matt) in FINANSIERING.items():
+        post = u["finansiering"].get(rad, {})
+        budget, utfall = _mnkr(post.get("budget")), _mnkr(post.get("utfall"))
+        rader.append({
+            "id": rad, "titel": titel,
+            **{k: post.get(k) for k in FINANSIERINGSFALT},
+            "kontroll": _dokumentets_avvikelse(budget, utfall, post.get("avvikelse")),
+            "scb": _scbkontroll(matt, utfall, scb.get(matt)) if matt else None,
+        })
+    return {"rader": rader}
+
+
 def _mnkr(v: dict | None) -> float | None:
     return v["mnkr"] if v else None
 
@@ -364,7 +445,8 @@ def _beslutsnyckel(b: dict) -> tuple[str, str, int]:
     return b["organ"], b["datum"], b["paragraf"]
 
 
-def berakning(u: dict, antagen: dict | None, beslut: dict[tuple[str, str, int], dict] | None = None) -> dict:
+def berakning(u: dict, antagen: dict | None, beslut: dict[tuple[str, str, int], dict] | None = None,
+              scb: dict[str, float | None] | None = None) -> dict:
     """Tabellen per nämnd och för resultatet: antagen och reviderad budget, prognos och utfall, med avvikelser.
 
     `antagen` är {ramar: {organ: {mnkr, sida}}, resultat: {mnkr, sida} | None} ur det antagna budgetförslaget.
@@ -373,7 +455,9 @@ def berakning(u: dict, antagen: dict | None, beslut: dict[tuple[str, str, int], 
 
     Revideringarna fördelas på nämnderna. `beslut` är behandlingarna som besluten kopplats till, per
     (organ, datum, paragraf); ett beslut som inte finns där visas som hänvisning. Resten mellan antagen och
-    reviderad budget som besluten inte förklarar är `ej_kopplat`, när revideringarna är utredda."""
+    reviderad budget som besluten inte förklarar är `ej_kopplat`, när revideringarna är utredda.
+
+    `scb` är SCB:s värden för året i mnkr, för kontrollen av investeringarna och finansieringen (`finansiering`)."""
     ramar = (antagen or {}).get("ramar", {})
     beslut = beslut or {}
     utredda = "revideringar" in u
@@ -430,7 +514,21 @@ def berakning(u: dict, antagen: dict | None, beslut: dict[tuple[str, str, int], 
         "prognosavvikelse": avvikelse(_mnkr(r.get("prognos")), _mnkr(r.get("prognos_budget"))),
     }
     return {"namnder": namnder, "utan_uppfoljning": utan, "resultat": resultat, "revideringar_utredda": utredda,
-            "orsaker": [{k: o[k] for k in ("dokument", "sida", "text")} for o in orsaker if not o["organ"]]}
+            "orsaker": [{k: o[k] for k in ("dokument", "sida", "text")} for o in orsaker if not o["organ"]],
+            "finansiering": finansiering(u, scb)}
+
+
+def scbvarden(conn: psycopg.Connection, budgetar: int) -> dict[str, float | None]:
+    """SCB:s värden för året i mnkr för måtten som utfallet i Investeringar och finansiering kontrolleras mot."""
+    ut: dict[str, float | None] = {}
+    for _, matt in FINANSIERING.values():
+        if matt is None:
+            continue
+        s = serier.las_serie(conn, matt, ekonomi.KOMMUN)
+        p = next((p for p in (s["punkter"] if s else []) if p["period"] == str(budgetar)), None)
+        # SCB redovisar balansräkningen i tkr.
+        ut[matt] = p["varde"] / 1000 if p and p["varde"] is not None else None
+    return ut
 
 
 def _antagen(conn: psycopg.Connection, budgetar: int, publicerade: bool) -> dict | None:
@@ -502,7 +600,9 @@ def _ut(conn: psycopg.Connection, r: dict, redaktion: bool) -> dict:
     ut = {"id": r["id"], "budgetar": r["budgetar"], "status": r["status"], "filnamn": r["filnamn"],
           "dokument": {k: _visat_dokument(r["id"], k, u[k]) for k in DOKUMENT if k in u},
           "antagen": {k: antagen[k] for k in ("id", "titel", "original", "behandling")} if antagen else None,
-          "berakning": berakning(u, antagen, _beslut(conn, u)),
+          "berakning": berakning(u, antagen, _beslut(conn, u), scbvarden(conn, r["budgetar"])),
+          # Nyckeltal för året ur Kolada och SCB (#322). Hela serien, så att vyn visar året och året före.
+          "nyckeltal": ekonomi.arets_nyckeltal(conn),
           "publicerad": r["publicerad"].isoformat() if r["publicerad"] else None,
           "andring": pf.andring(conn, "uppfoljning", r)}
     if redaktion:
