@@ -12,7 +12,8 @@ PDF:ens ritade linjer används inte.
   2026-12-14 § 212–215: "Ledamot (1 st)   Ersättare (1 st)"). Den slutar före en rad som börjar med liten bokstav,
   till exempel nästa att-sats. Raden före och efter är tom, har ett enda fält i den första kolumnen eller är löptext
   som börjar med liten bokstav där. Ett
-  nummer eller datum som delas av mellanrum ("SAM 2022-   1251", "2024   -05-30") gör att det inte är en tabell.
+  nummer eller datum som delas av mellanrum ("SAM 2022-   1251", "2024   -05-30"), eller ett fält som börjar med ett
+  skiljetecken, gör att det inte är en tabell.
 - **Löptext och listor är inga tabeller.** En rubrikrad vars första fält börjar med liten bokstav är löptext,
   till exempel att-satser utfyllda med två mellanslag där orden råkar stå i samma lägen (skolnämndens grundbelopp
   2025-11-06 § 105). En rubrikrad som inte börjar med en bokstav, en siffra eller en parentes är en punktlista
@@ -27,8 +28,9 @@ PDF:ens ritade linjer används inte.
   första kolumnen eller har flera fält, en rad utan något i den första kolumnen, en rad under rubriken som börjar
   med liten bokstav och en rad med bara den första cellen ifylld efter ett avstavat ord (en radbruten cell,
   stiftelsernas namn i kommunfullmäktige 2023-03-27 § 35). En rad mitt i tabellen med bara den första cellen
-  ifylld godtas bara när varje cell i den första kolumnen är ett ord. Står raden efter en tom rad under tabellen i
-  samma kolumner, med flera fält, fortsätter tabellen efter den tomma raden.
+  ifylld godtas bara när varje cell i den första kolumnen är ett ord. Har den sista raden bara den första cellen
+  ifylld, och står raden efter en tom rad under tabellen i samma kolumner med flera fält, kan tabellen fortsätta
+  efter den tomma raden.
 
 En säker tabell sparas i samma textfält som resten av texten: en textrad per tabellrad, med cellerna åtskilda av
 tabbtecken. En osäker tabell sparas som i dag, och sidan sparas för reservrutan i webbplatsen.
@@ -55,7 +57,7 @@ LITEN_MINSTA = 2
 _LITEN_LUCKA = 4
 # Ett ord som delas av mellanrum: "SAM 2022-   1251", "2024   -05-30".
 _DELAT_SLUT = re.compile(r"\w-$")
-_DELAT_BORJAN = re.compile(r"^-\S")
+_DELAT_BORJAN = re.compile(r"^(?:-\S|[,.;:)])")
 # Ett namn med parti: "Fred Nilsson (S)". En rubrikrad med bara sådana celler är en rad med namn.
 _NAMN_MED_PARTI = re.compile(r"\([A-ZÅÄÖ][A-Za-zÅÄÖåäö]{0,5}\)$")
 
@@ -114,6 +116,13 @@ def _kan_vara_rubrikrad(falt: list[tuple[int, int, str]]) -> bool:
     return (forsta.isalnum() or forsta == "(") and not forsta.islower()
 
 
+def _delat(falt: list[tuple[int, int, str]]) -> bool:
+    """Ett ord som delas av mellanrum: ett fält som slutar med ett avstavat ord före nästa fält, eller ett fält efter
+    det första som börjar med ett streck eller ett skiljetecken."""
+    return (any(_DELAT_SLUT.search(f) for _, _, f in falt[:-1])
+            or any(_DELAT_BORJAN.search(f) for _, _, f in falt[1:]))
+
+
 def _fri_granne(rad: str, kolumn: int) -> bool:
     """En tom rad, en rad med ett fält som börjar i den första kolumnen eller till vänster om den, eller löptext som
     börjar med liten bokstav där (nästa att-sats, utfylld med två mellanslag)."""
@@ -123,13 +132,13 @@ def _fri_granne(rad: str, kolumn: int) -> bool:
 
 def _liten(rader: list[str], i: int, kolumner: list[int], rubrik: list[tuple[int, int, str]]) -> int | None:
     """Slutet på en liten tabell som börjar på rad i, eller None."""
-    if any(b - a < _LITEN_LUCKA for (_, a, _), (b, _, _) in itertools.pairwise(rubrik)):
+    if any(b - a < _LITEN_LUCKA for (_, a, _), (b, _, _) in itertools.pairwise(rubrik)) or _delat(rubrik):
         return None
     j, minst_tva = i + 1, 1
     while (j < len(rader) and rader[j].strip() and _i_lagena(rader[j], kolumner)
            and not _falt(rader[j])[0][2][:1].islower()):
         falt = _falt(rader[j])
-        if any(_DELAT_SLUT.search(f) for _, _, f in falt[:-1]) or any(_DELAT_BORJAN.search(f) for _, _, f in falt[1:]):
+        if _delat(falt):
             return None
         minst_tva += len(falt) >= LITEN_MINSTA
         j += 1
@@ -168,11 +177,13 @@ def hitta(layoutsida: str) -> list[Tabell]:
                 continue
             fore = efter = ""  # grannraderna är redan prövade
         celler = _celler(rader[i:j], kolumner, fore, efter)
-        # En tom rad mitt i tabellen: raden efter den står i samma kolumner och har flera fält.
+        # En tom rad mitt i tabellen: den sista raden har bara den första cellen ifylld, och raden efter den tomma
+        # raden står i samma kolumner och har flera fält (stiftelsernas namn i KF 2023-03-27 § 35).
         k = j
         while k < len(rader) and not rader[k].strip():
             k += 1
-        if k > j and k < len(rader) and len(_falt(rader[k])) > 1 and _i_lagena(rader[k], kolumner):
+        if (celler and k > j and k < len(rader) and not any(celler[-1][1:]) and len(_falt(rader[k])) > 1
+                and _i_lagena(rader[k], kolumner)):
             celler = None
         ut.append(Tabell(tuple(nyckel(r) for r in rader[i:j]), celler))
         i = j

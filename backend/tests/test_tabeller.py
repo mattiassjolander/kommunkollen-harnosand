@@ -413,3 +413,28 @@ def test_en_liten_tabell_fore_en_utfylld_att_sats():
     [t] = tabeller.hitta(text)
     assert t.celler == (("Ledamöter (4 st)", "Ersättare (4 st)"), ("Åke Molander (S)", "Bo-Anders Öberg (S)"),
                         ("Ted Sundin (M)", "Eva Olstedt Lundgren (L)"))
+
+
+def test_tva_tabeller_efter_varandra():
+    # KF 2022-12-19 § 151: två valtabeller med en tom rad emellan är två säkra tabeller.
+    text = """\
+                välja följande
+                Ombud till förbundsmöte (4 st)                  Ersättare för ombud (4 st)
+                Nina Skyttberg (S)                              Ingemar Wiklander (KD)
+                Krister McCarthy (S)                            Michael Möller Christensen (V)
+
+                Styrelseledamot (2 st)                          Ersättare för styrelseledamot (2st)
+                Andreas Sjölander (S)                           Knapp Britta Thyr (MP)
+"""
+    assert [t.saker for t in tabeller.hitta(text)] == [True, True]
+
+
+def test_utfylld_att_sats_med_delat_nummer_ar_ingen_tabell():
+    # SAM 2023-11-23 § 168: ett organisationsnummer som delas av mellanrum, och en rad som börjar med ett komma.
+    text = """\
+                 attåterkalla Clock i Härnösand AB:s    ,med organisationsnummer
+                 559111-            2098,stadigvarande serveringstillstånd på grund av överträdelse mot
+                 8 Kap §15 1 st. Alkohollagen, med stöd av 9 Kap §18 3 p. Alkohollagen
+                 (2010:1622)        , samt
+                 attärendet omedelbart justeras."""
+    assert tabeller.hitta(text) == []
