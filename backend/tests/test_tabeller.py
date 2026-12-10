@@ -245,3 +245,171 @@ def test_api_visar_den_olasta_tabellens_sida(database_url, google):
     assert b["olasta_tabeller"] == [{"sida": 30, "url": "https://harnosand.se/ks.pdf#page=30"}]
     [s] = api.get(f"/api/sammantraden/{sid}").json()["behandlingar"]
     assert s["olasta_tabeller"] == [{"sida": 30, "url": "https://harnosand.se/ks.pdf#page=30"}]
+
+
+def test_valens_tabeller_med_tva_kolumner():
+    # KF 2026-12-14 § 212–215: valen har en tabell med två kolumner och få rader, med en tom rad före och efter.
+    # Den sista raden i § 215 har bara den första cellen ifylld.
+    vantat = {
+        "kf-2026-12-14-s19": [("Ledamot (1 st)", "Ersättare (1 st)"),
+                              ("Eva-Clara Viklund (M)", "Knapp Britta Thyr (MP)")],
+        "kf-2026-12-14-s29": [("Ledamöter (2 st)", "Ersättare (2 st)"),
+                              ("Monica Fahlén (S)", "Oscar Rosén (M)"),
+                              ("Johan Wester (C)", "Anna Söderberg (NorrP)")],
+        "kf-2026-12-14-s38": [("Gode män för tätort (3 st)", "Gode män för jord och skog (3 st)"),
+                              ("Hans Rosengren (S)", "Hans Rosengren (S)"),
+                              ("Desirée Albonius (M)", "Rasmus Thour (L)"),
+                              ("Knapp Britta Thyr (MP)", "Per-Eric Norberg (C)")],
+        "kf-2026-12-14-s42": [("Ledamot (3 st)", "Ersättare (2 st)"),
+                              ("Jonas Bergström (S)", "Hans Rosengren (S)"),
+                              ("Eva-Clara Viklund (M)", "Christina Lindberg (C)"),
+                              ("Knapp Britta Thyr (MP)", "")],
+    }
+    for namn, celler in vantat.items():
+        [t] = tabeller.hitta(_layoutsida(namn))
+        assert t.celler == tuple(celler), namn
+
+
+def test_en_liten_tabell_slutar_fore_nasta_att_sats():
+    # KF 2026-12-14 s. 20: nästa att-sats följer direkt på tabellen, utan tom rad, och hör inte till den.
+    text = """\
+                 Ledamot (1 st)                                 Ersättare (1 st)
+                 Eva-Clara Viklund (M)                          Knapp Britta Thyr (MP)
+                att till vice ordförande i förbundsdirektionen nominera Eva-Clara Viklund
+                (M)."""
+    [t] = tabeller.hitta(text)
+    assert t.celler == (("Ledamot (1 st)", "Ersättare (1 st)"), ("Eva-Clara Viklund (M)", "Knapp Britta Thyr (MP)"))
+
+
+def test_utfylld_text_med_versal_ar_ingen_liten_tabell():
+    # Utfyllda rader med två mellanslag där orden råkar stå i samma lägen: en liten tabell har minst fyra
+    # mellanslag mellan rubrikradens fält.
+    text = """\
+Tjänstgöringsordningen  aktualiseras  när
+Ersättare  ska  inkallas
+"""
+    assert tabeller.hitta(text) == []
+
+
+def test_en_radbruten_cell_i_en_liten_tabell_ger_ingen_tabell():
+    # KF 2026-12-14 s. 130: en rubrikrad vars celler fortsätter på nästa rad med liten bokstav.
+    text = """\
+
+Antal aktiviteter för att stärka ungdomsverksamheten i                              Andel av totalt föreningsbidrag
+kommundelarna                                                                       handikappföreningar
+
+"""
+    assert tabeller.hitta(text) == []
+
+
+def test_en_rubrik_med_mellanrum_inuti_ar_en_cell():
+    # KF 2022-11-21 § 117: "Ledamöter       (11 st)" är en rubrikcell. En kolumn som ingen rad under rubriken
+    # använder hör till cellen före.
+    text = """\
+                att till samhällsnämnden för mandatperioden 2023-2026 välja följande
+                ledamöter och ersättare:
+                Ledamöter       (11 st)                         Ersättare (7 st)
+                Hans Rosengren (S)                              Kurt Rydqvist (S)
+                Linda Saltin (S)                                Ro Blomkvist (S)
+                Christian Wasell (M)
+                att som samhällsnämndens ordförande för samma mandatperiod välja"""
+    [t] = tabeller.hitta(text)
+    assert t.celler == (("Ledamöter (11 st)", "Ersättare (7 st)"), ("Hans Rosengren (S)", "Kurt Rydqvist (S)"),
+                        ("Linda Saltin (S)", "Ro Blomkvist (S)"), ("Christian Wasell (M)", ""))
+
+
+def test_ett_delat_nummer_ar_ingen_tabell():
+    # SAM 2022-03-17 § 61 och KS 2024-09-03 § 130: diarienummer och datum som delas av mellanrum.
+    for text in ("""\
+                 att följande delegationsbeslut ska granskas:
+                 SAM 2022-        1251
+                 SAM 2022-        1089
+""", """\
+                 Beslutsunderlag
+                 Protokollsutdrag samhällsnämnden 2024           -05-30 § 84 - Uppdragsuppföljning
+                 Protokollsutdrag samhällsnämnden 2024           -06-20 § 101 – Budgetuppföljning
+"""):
+        assert tabeller.hitta(text) == []
+
+
+def test_en_rubrikrad_som_inte_borjar_med_en_bokstav_eller_siffra_ar_ingen_tabell():
+    # SAM 2022-10-13 § 173: en punktlista med en listpunkt ur ett symboltypsnitt.
+    text = """\
+                 att följande delegationsbeslut kommer att granskas på nästa sammanträde:
+                               SAM2022-1550
+                               SAM2022-1700
+                 Bakgrund"""
+    assert tabeller.hitta(text) == []
+
+
+def test_en_radbruten_forsta_cell_ger_reserv():
+    # KF 2023-03-27 § 35: stiftelsernas namn radbryts, och raden med de andra cellerna börjar med liten bokstav.
+    text = """\
+                välja följande ordinarie och ersättare:
+                Förbund/stiftelser              Ordinarie revisor                Ersättare
+                Räddningsförbundet              Anders Gäfvert                   -
+                Höga Kusten Ådalen
+                Samordningsförbundet            Lars Norberg                     -
+                Mellersta Norrlands
+                pensionsstiftelse               Peter Hasselborg                 Samuel Möller
+                Härnösands allmänna
+                stiftelse                       Sven-Arne Staflund               Lars Göran Spång
+"""
+    [t] = tabeller.hitta(text)
+    assert not t.saker
+
+
+def test_en_rad_mitt_i_med_bara_forsta_cellen_ger_reserv_nar_forsta_kolumnen_har_flera_ord():
+    # KF 2023-03-27 § 35: "Höga Kusten Ådalen" fortsätter "Räddningsförbundet". Sverigedemokraternas rad i KS
+    # 2026-12-01 § 186 godtas, eftersom varje cell i den första kolumnen är ett ord.
+    text = """\
+                välja följande ordinarie och ersättare:
+                Förbund/stiftelser              Ordinarie revisor                Ersättare
+                Räddningsförbundet              Anders Gäfvert                   -
+                Höga Kusten Ådalen
+                Samordningsförbundet            Lars Norberg                     -
+                Stiftelsen Länsmuseet
+                Västernorrland                  Anders Gäfvert                   Sven-Arne Staflund
+"""
+    [t] = tabeller.hitta(text)
+    assert not t.saker
+
+
+def test_en_rubrikrad_med_namn_ar_ingen_tabell():
+    # KF 2023-03-27 § 43: tabellen har ingen rubrikrad, och namnen ska inte bli rubriker.
+    text = """\
+                att till Technichus i Mittsverige AB för mandatperioden 2023-2026 välja
+                följande:
+                Fred Nilsson (S)                                 Borislav Toninski (KD)
+                Andreas Rönnqvist (S)                            Annie Groth (V)
+                Eva Goes (MP)
+                att som ordförande för samma mandatperiod välja Fred Nilsson (S),"""
+    assert tabeller.hitta(text) == []
+
+
+def test_en_tabell_som_fortsatter_efter_en_tom_rad_ger_reserv():
+    # KF 2023-03-27 § 35: en tom rad mitt i tabellen. Raden efter den står i samma kolumner.
+    text = """\
+                kommunala bolag välja följande ordinarie och ersättare:
+                Förbund/stiftelser              Ordinarie revisor                Ersättare
+                Räddningsförbundet              Anders Gäfvert                   -
+                Höga Kusten Ådalen
+
+                Samordningsförbundet            Lars Norberg                     -
+                Stiftelsen Länsmuseet
+"""
+    assert not any(t.saker for t in tabeller.hitta(text))
+
+
+def test_en_liten_tabell_fore_en_utfylld_att_sats():
+    # KF 2022-12-19 § 146: att-satsen efter tabellen är utfylld med flera mellanslag.
+    text = """\
+                ledamöter och ersättare:
+                Ledamöter       (4 st)                           Ersättare (4 st)
+                Åke Molander (S)                                 Bo-Anders Öberg (S)
+                Ted Sundin (M)                                   Eva Olstedt Lundgren (L)
+                att som överförmyndarnämndens            ordförande för samma mandatperiod välja
+                Ingemar Wiklander (KD), Härnösand och"""
+    [t] = tabeller.hitta(text)
+    assert t.celler == (("Ledamöter (4 st)", "Ersättare (4 st)"), ("Åke Molander (S)", "Bo-Anders Öberg (S)"),
+                        ("Ted Sundin (M)", "Eva Olstedt Lundgren (L)"))

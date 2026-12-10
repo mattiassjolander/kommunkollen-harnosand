@@ -100,13 +100,13 @@ def test_en_bilaga_med_sidnummer_byter_inte_till_listan_med_sidhuvud():
 
 def test_forslaget_till_beslut():
     kf = {p.paragraf: p.forslag for p in fl.las(KALLELSER / "kf-2026-12-14-urval.pdf", "KF").punkter}
-    # Rubriken "Kommunfullmäktiges beslut" hör inte till inledningen, och uppställningen behåller sina rader.
+    # Rubriken "Kommunfullmäktiges beslut" hör inte till inledningen, och uppställningen är en tabell (#321).
     assert kf[215] == fl.Forslag("Valberedningen föreslår kommunfullmäktige besluta", "\n".join([
         "att till styrelse för Invest i Härnösand AB för mandatperioden 2027–2030 välja följande",
-        "Ledamot (3 st) Ersättare (2 st)",
-        "Jonas Bergström (S) Hans Rosengren (S)",
-        "Eva-Clara Viklund (M) Christina Lindberg (C)",
-        "Knapp Britta Thyr (MP)",
+        "Ledamot (3 st)\tErsättare (2 st)",
+        "Jonas Bergström (S)\tHans Rosengren (S)",
+        "Eva-Clara Viklund (M)\tChristina Lindberg (C)",
+        "Knapp Britta Thyr (MP)\t",
         "att som ordförande utse Jonas Bergström (S),",
         "att som vice ordförande utse Eva-Clara Viklund (M),",
         "att som ombud välja Christian Wasell (M), samt",
