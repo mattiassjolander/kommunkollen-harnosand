@@ -7,6 +7,9 @@ PDF:ens ritade linjer används inte.
 - **En tabell** är rader i följd, utan tom rad emellan, där varje fält börjar i samma kolumnläge som ett fält i den
   första raden. Ett fält är ord åtskilda av ett mellanslag. Fälten skiljs åt av minst två mellanslag. Minst tre av
   raderna, den första inräknad, har minst tre fält.
+- **Löptext och listor är inga tabeller.** En rubrikrad vars första fält börjar med liten bokstav är löptext,
+  till exempel att-satser utfyllda med två mellanslag där orden råkar stå i samma lägen (skolnämndens grundbelopp
+  2025-11-06 § 105). En rubrikrad som börjar med en listpunkt är en punktlista (samhällsnämnden 2023-06-21 § 110).
 - **Rubrikraden**, den första raden, bestämmer kolumnerna. En rad där bara några celler är ifyllda får tomma celler
   (Sverigedemokraternas rad i kommunstyrelsens beslut 2026-12-01 § 186).
 - **Varje ord hamnar i den kolumn det står under.** Regeln gissar aldrig. Kan inte varje ord placeras säkert är
@@ -34,6 +37,8 @@ _AVSTAVAT = re.compile(r"\w-$")
 _TOLERANS = 1
 MINSTA_RADER = 3
 MINSTA_KOLUMNER = 3
+# Listpunkter. En rad som börjar med en av dem inleder en punktlista, inte en tabell.
+_LISTPUNKTER = frozenset("•◦▪▫‣∙·●○■□–—-*")
 
 
 @dataclass(frozen=True)
@@ -80,6 +85,14 @@ def _forsta_start(rad: str) -> int | None:
     return m.start() if m else None
 
 
+def _kan_vara_rubrikrad(falt: list[tuple[int, int, str]]) -> bool:
+    """En rubrikrad har minst tre fält och börjar inte som löptext eller en punktlista."""
+    if len(falt) < MINSTA_KOLUMNER:
+        return False
+    forsta = falt[0][2]
+    return not (forsta[:1].islower() or forsta[:1] in _LISTPUNKTER)
+
+
 def hitta(layoutsida: str) -> list[Tabell]:
     """Tabellerna på en sida i layouttext, säkra och osäkra, uppifrån och ned."""
     rader = unicodedata.normalize("NFC", layoutsida).splitlines()
@@ -88,7 +101,7 @@ def hitta(layoutsida: str) -> list[Tabell]:
     while i < len(rader):
         rubrik = _falt(rader[i])
         kolumner = [s for s, _, _ in rubrik]
-        if len(rubrik) < MINSTA_KOLUMNER:
+        if not _kan_vara_rubrikrad(rubrik):
             i += 1
             continue
         # Raderna i kolumnlägena, och rader med flera fält från den första kolumnen som inte står i dem (de gör
