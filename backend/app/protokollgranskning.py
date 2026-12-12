@@ -12,7 +12,11 @@ där ingen godkänner sitt eget arbete. Läsaren ser "Granskad av redaktionen Å
   tolkningen ändrats. Fingeravtrycket täcker allt som tolkningen sparar om protokollet: sammanträdets datum,
   tider, plats och tolkningsstatus, sittningarna, närvarolistan och behandlingarna med yrkanden, reservationer,
   hänvisningar, voteringar och röster. Avvikelserna och tidpunkten för tolkningen är inga uppgifter och ingår
-  inte, och inte heller yrkandenas uppdelning i inledning och att-satser (#284), som bara delar texten. Rättelserna ligger bredvid tolkningen (rattelser.py) och ingår inte heller.
+  inte, och inte heller yrkandenas uppdelning i inledning och att-satser (#284), som bara delar texten, eller
+  sidorna med olästa tabeller (#321), som bara säger var i protokollet tabellen står. Rättelserna ligger bredvid
+  tolkningen (rattelser.py) och ingår inte heller.
+- En ny kolumn i tabellerna ändrar fingeravtrycket för alla protokoll, och då upphör alla granskningar vid nästa
+  omtolkning. Undanta den i `_DELAR` (testet test_en_ny_kolumn_andrar_inte_fingeravtrycket faller annars).
 
 Varje granskning är en rad i `protokollgranskning`, och raderna är loggen.
 """
@@ -46,7 +50,8 @@ _DELAR = {
                 "ORDER BY ordning",
     "narvaro": "SELECT to_jsonb(x) - 'id' - 'sammantrade_id' AS rad FROM narvaro x WHERE sammantrade_id = %(s)s "
                "ORDER BY ordning",
-    "behandling": "SELECT to_jsonb(x) - 'id' - 'sammantrade_id' AS rad FROM behandling x "
+    # Sidorna med olästa tabeller (#321) är ingen uppgift ur protokollet. Beslutets text ingår.
+    "behandling": "SELECT to_jsonb(x) - 'id' - 'sammantrade_id' - 'olasta_tabeller' AS rad FROM behandling x "
                   "WHERE sammantrade_id = %(s)s ORDER BY ordning",
     **{
         tabell: f"""
@@ -68,7 +73,17 @@ _DELAR = {
 
 def fingeravtryck(conn: psycopg.Connection, sammantrade_id: int) -> str:
     """Ett fingeravtryck (sha256) av tolkningen av sammanträdets protokoll."""
-    innehall = {del_: [r["rad"] for r in conn.execute(sql, {"s": sammantrade_id})] for del_, sql in _DELAR.items()}
+    return _rakna(conn, sammantrade_id, _DELAR)
+
+
+def fingeravtryck_med_olasta_tabeller(conn: psycopg.Connection, sammantrade_id: int) -> str:
+    """Fingeravtrycket som det räknades från #321 tills kolumnen undantogs (aterstall_granskningar.py)."""
+    return _rakna(conn, sammantrade_id,
+                  {**_DELAR, "behandling": _DELAR["behandling"].replace(" - 'olasta_tabeller'", "")})
+
+
+def _rakna(conn: psycopg.Connection, sammantrade_id: int, delar: dict[str, str]) -> str:
+    innehall = {del_: [r["rad"] for r in conn.execute(sql, {"s": sammantrade_id})] for del_, sql in delar.items()}
     text = json.dumps(innehall, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
@@ -80,6 +95,13 @@ def efter_tolkning(conn: psycopg.Connection, sammantrade_id: int, tid: datetime)
         (sammantrade_id,)).fetchone()
     if g is not None and g["fingeravtryck"] != fingeravtryck(conn, sammantrade_id):
         conn.execute("UPDATE protokollgranskning SET status = 'andrad', andrad = %s WHERE id = %s", (tid, g["id"]))
+
+
+def upphorda(conn: psycopg.Connection, tid: datetime) -> list[str]:
+    """Protokollen ("KF 2026-06-15") vars granskning upphörde vid omtolkningen `tid`."""
+    return [f"{r['organ']} {r['datum']}" for r in conn.execute(
+        "SELECT s.organ, s.datum FROM protokollgranskning g JOIN sammantrade s ON s.id = g.sammantrade_id "
+        "WHERE g.status = 'andrad' AND g.andrad = %s ORDER BY s.datum, s.organ, g.id", (tid,))]
 
 
 def _sammantrade(conn: psycopg.Connection, sammantrade_id: int) -> dict:

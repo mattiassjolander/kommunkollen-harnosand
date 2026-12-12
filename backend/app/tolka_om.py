@@ -17,6 +17,9 @@ Den skriver också ut hur många röster som får parti, och hur många som änd
 Sammanträden som visar sig vara samma slås ihop, och redaktionens beslut följer med (#327). Kommandot skriver ut en
 sammanfattning per sammanslagning: flyttade beslut per sort, vilka som ersattes och varningar. Med --prov visas samma
 sak utan att något sparas.
+
+En granskning av ett protokoll upphör när omtolkningen ändrar någon uppgift i det (#176). Kommandot skriver ut vilka
+protokoll det gäller, också med --prov.
 """
 
 from __future__ import annotations
@@ -26,7 +29,8 @@ import os
 from collections import Counter
 from datetime import datetime, timezone
 
-from . import db, kalender, kallelsepunkter, lagvarningar, namnvarianter, sammanslagning, sammantradesplan, sokindex
+from . import (db, kalender, kallelsepunkter, lagvarningar, namnvarianter, protokollgranskning, sammanslagning,
+               sammantradesplan, sokindex)
 from .arenden import koppla
 from .protokoll import tolka_om
 
@@ -46,6 +50,7 @@ def main(argv: list[str] | None = None) -> None:
         tid = datetime.now(timezone.utc)
         antal = tolka_om(conn, tid)
         sammanslagna = sammanslagning.skriv(sammanslagning.gjorda(conn, tid))
+        upphorda = protokollgranskning.upphorda(conn, tid)
         plan = namnvarianter.underhall(conn)
         nya = sorted(_namn(conn) - fore)
         if a.prov:
@@ -57,6 +62,7 @@ def main(argv: list[str] | None = None) -> None:
             print(f"{antal['sammanslagna']} sammanträden skulle slås ihop med ett annat (#229).")
             for rad in sammanslagna:
                 print(rad)
+            _skriv_granskningar(upphorda)
             _skriv(plan, nya)
             for rad in _yrkandeandringar(yrkanden_fore, yrkanden_efter, a.exempel):
                 print(rad)
@@ -77,6 +83,7 @@ def main(argv: list[str] | None = None) -> None:
     print(f"{antal['sammanslagna']} sammanträden slogs ihop med ett annat, och deras adresser leder dit (#229).")
     for rad in sammanslagna:
         print(rad)
+    _skriv_granskningar(upphorda)
     _skriv(plan, nya)
     print(f"{arenden['arenden']} ärenden, varav {arenden['kopplade']} med flera behandlingar.")
     print(f"Sökindexet: {sok['nya']} nya, {sok['andrade']} ändrade och {sok['borttagna']} borttagna enheter.")
@@ -174,6 +181,12 @@ def _rostandringar(fore: _Roster, efter: _Roster) -> list[str]:
         ut.append(f"  {organ} {nyckel}: {far_parti[organ, nyckel]} röster får parti, "
                   f"{andra[organ, nyckel]} ändras på annat sätt")
     return ut
+
+
+def _skriv_granskningar(upphorda: list[str]) -> None:
+    print(f"{len(upphorda)} granskningar av protokoll upphör, eftersom tolkningen ändras (#176){':' if upphorda else '.'}")
+    for protokoll in upphorda:
+        print(f"  {protokoll}")
 
 
 def _skriv(plan: dict, nya: list[str]) -> None:
