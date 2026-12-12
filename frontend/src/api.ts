@@ -2375,12 +2375,14 @@ export interface Kalenderhandelse {
   plats_antagen: boolean
   plats_kalla: 'protokoll' | 'kallelse' | 'antagen' | null
   status: 'planerat' | 'installt' | 'borttaget' | 'hallet'
-  kallelse: { titel: string; url: string; typ: 'kungorelse' | 'kallelse' } | null
+  kallelse: { titel: string; url: string; typ: 'kungorelse' | 'kallelse'; storlek: number | null } | null
   handlingar: { titel: string; url: string; storlek: number | null }[]
   webbsandning: { url: string; inspelning: boolean } | null
   protokoll: boolean
   /** Föredragningslistan i kallelsen är läst: sammanträdet har en sida före protokollet (#314). */
   kallelsens_punkter: boolean
+  /** Sidan har handlingarnas ärenden, inte bara kungörelsens (#331). */
+  handlingar_lasta: boolean
   sekvens: number
   andrad: string | null
   plan_url: string | null

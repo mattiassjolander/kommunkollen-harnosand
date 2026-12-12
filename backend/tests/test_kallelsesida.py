@@ -290,3 +290,37 @@ def test_behandlingen_far_lanken_underlag_ur_kallelsen(skolapi, database_url):
     assert b["underlag"]["url"] == f"{SKOL_URL}#page=13"
     # Paragrafsidan och sammanträdessidan ger samma underlag.
     assert b["underlag"] == per_nr[105]["underlag"]
+
+
+def test_kalendern_anger_storlek_och_om_handlingarna_ar_lasta(api, database_url):
+    """Översiktens länkar (#331): storleken finns på kallelsen som på handlingarna, och `handlingar_lasta` skiljer
+    en sida med handlingarna från en sida med bara kungörelsens ärenden."""
+    def kungorelse(conn, d: date) -> None:
+        kallelse(conn, "KF", d, f"https://harnosand.se/download/kung-{d}.pdf", typ="kungorelse", titel="Kungörelse")
+
+    with db.connect(database_url) as conn:
+        for organ, dag in [("SKOL", 17), ("KF", 14), ("KF", 15), ("KF", 16), ("SAM", 17), ("SOC", 17)]:
+            planerat(conn, organ, date(2026, 12, dag))
+        kallelse(conn, "SKOL", date(2026, 12, 17), SKOL_URL, typ="kallelse", titel="Kallelse skolnämnden")
+        kungorelse(conn, date(2026, 12, 14))
+        # Handlingarna har kommit, men deras föredragningslista är inte läst: sidan har bara kungörelsens ärenden.
+        kungorelse(conn, date(2026, 12, 15))
+        kallelse(conn, "KF", date(2026, 12, 15), KF_URL, punkter=(), status="fel")
+        kungorelse(conn, date(2026, 12, 16))
+        kallelse(conn, "KF", date(2026, 12, 16), NY_URL)
+        kallelse(conn, "SAM", date(2026, 12, 17), "https://harnosand.se/download/sam.pdf", typ="kallelse",
+                 punkter=(), status="ej_last")
+        conn.commit()
+
+    h = {(x["organ"]["id"], x["datum"][-2:]): x for x in api.get("/api/kalender").json()["handelser"]}
+    assert h["SKOL", "17"]["kallelse"] == {"titel": "Kallelse skolnämnden", "url": SKOL_URL, "typ": "kallelse",
+                                           "storlek": 54_000_000}
+    assert h["KF", "14"]["kallelse"]["storlek"] == 54_000_000
+    assert {k: (x["kallelsens_punkter"], x["handlingar_lasta"]) for k, x in h.items()} == {
+        ("SKOL", "17"): (True, True),
+        ("KF", "14"): (True, False),
+        ("KF", "15"): (True, False),
+        ("KF", "16"): (True, True),
+        ("SAM", "17"): (False, False),
+        ("SOC", "17"): (False, False),
+    }
