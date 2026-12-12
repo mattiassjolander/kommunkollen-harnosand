@@ -54,8 +54,6 @@ const STATUS: { status: Rattelsestatus; titel: string; text: string }[] = [
 async function ladda() {
   try {
     alla.value = await hamtaRattelser()
-    // En länk från listan över felaktigheter pekar på en rättelse.
-    if (route.hash) nextTick(() => document.getElementById(route.hash.slice(1))?.scrollIntoView())
   } catch (e) {
     if (e instanceof EjInloggad) return utloggad()
     fel.value = e instanceof Error ? e.message : String(e)
@@ -63,7 +61,11 @@ async function ladda() {
     laddar.value = false
   }
 }
-onMounted(() => (behorig.value ? ladda() : (laddar.value = false)))
+// En länk från listan över felaktigheter eller från krocklistan (#328) pekar på en rättelse. Listan finns på sidan
+// först när laddar är false.
+const visaRattelsen = () =>
+  nextTick(() => route.hash && document.getElementById(route.hash.slice(1))?.scrollIntoView())
+onMounted(() => (behorig.value ? ladda().then(visaRattelsen) : (laddar.value = false)))
 
 async function steg(r: Rattelse, gor: (id: number) => Promise<unknown>) {
   arbetar.value = r.id
