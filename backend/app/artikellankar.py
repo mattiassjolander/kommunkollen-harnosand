@@ -192,16 +192,13 @@ def kassera(conn: psycopg.Connection, lank_id: int, data: dict, utgivare: str) -
     return las(conn, lank_id)
 
 
-def flytta(conn: psycopg.Connection, fran: int, till: int) -> None:
-    """Länkarna följer med när ett sammanträde slås ihop med ett annat (#107, #229)."""
-    conn.execute("UPDATE artikellank SET sammantrade_id = %s WHERE sammantrade_id = %s", (till, fran))
-
-
-# Läsaren: bara publicerade länkar, nyast artikel först.
+# Läsaren: bara publicerade länkar, nyast artikel först. En länk till en paragraf som inte finns i sammanträdet
+# visas inte (#327).
 
 def _publicerade(conn: psycopg.Connection, villkor: str, params: tuple) -> list[dict]:
     return [_ut(r, redaktion=False) for r in conn.execute(
-        f"{_SELECT} WHERE a.status = 'publicerad' AND {villkor} ORDER BY a.datum DESC, a.id DESC", params)]
+        f"{_SELECT} WHERE a.status = 'publicerad' AND (a.paragraf IS NULL OR b.rubrik IS NOT NULL) "
+        f"AND {villkor} ORDER BY a.datum DESC, a.id DESC", params)]
 
 
 def for_sammantrade(conn: psycopg.Connection, sammantrade_id: int) -> list[dict]:
@@ -225,8 +222,10 @@ def antal_per_sammantrade(conn: psycopg.Connection, sammantrade_ids: list[int]) 
     """Antalet publicerade artiklar per sammanträde (#273), hela sammanträdet och paragraferna. En artikel räknas en
     gång per adress. Sammanträden utan artiklar saknas i svaret."""
     return {r["sammantrade_id"]: r["n"] for r in conn.execute(
-        "SELECT sammantrade_id, count(DISTINCT url) AS n FROM artikellank "
-        "WHERE status = 'publicerad' AND sammantrade_id = ANY(%s) GROUP BY sammantrade_id", (list(sammantrade_ids),))}
+        "SELECT sammantrade_id, count(DISTINCT url) AS n FROM artikellank a "
+        "WHERE status = 'publicerad' AND sammantrade_id = ANY(%s) AND (paragraf IS NULL OR EXISTS "
+        "(SELECT 1 FROM behandling b WHERE b.sammantrade_id = a.sammantrade_id AND b.paragraf = a.paragraf)) "
+        "GROUP BY sammantrade_id", (list(sammantrade_ids),))}
 
 
 def antal_per_behandling(conn: psycopg.Connection, sammantrade_id: int) -> dict[int, int]:

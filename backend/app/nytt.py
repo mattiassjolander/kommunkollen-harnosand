@@ -38,6 +38,7 @@ from datetime import datetime
 import psycopg
 
 from .arenden import serie
+from .rattelser import PARAGRAFEN_FINNS
 from .schema import SVERIGE
 from .sources.harnosand import organ_ref
 
@@ -224,7 +225,8 @@ _UPPGIFTER = (
                   CASE WHEN r.objekt = 'narvaro' OR r.paragraf IS NULL THEN '/politik/sammantraden/' || s.id
                        ELSE '/politik/sammantraden/' || s.id || '/paragraf/' || r.paragraf END AS till
            FROM rattelse r JOIN sammantrade s ON s.id = r.sammantrade_id
-           WHERE r.status = ANY(%(status)s) AND r.{tid} > %(fran)s""",
+           WHERE r.status = ANY(%(status)s) AND r.{tid} > %(fran)s
+             AND (r.status <> 'publicerad' OR """ + PARAGRAFEN_FINNS + ")",
         "/redaktion/rattelser",
     ),
     (
@@ -232,7 +234,9 @@ _UPPGIFTER = (
                   CASE WHEN a.paragraf IS NULL THEN '/politik/sammantraden/' || s.id
                        ELSE '/politik/sammantraden/' || s.id || '/paragraf/' || a.paragraf END AS till
            FROM artikellank a JOIN sammantrade s ON s.id = a.sammantrade_id
-           WHERE a.status = ANY(%(status)s) AND a.{tid} > %(fran)s""",
+           WHERE a.status = ANY(%(status)s) AND a.{tid} > %(fran)s
+             AND (a.status <> 'publicerad' OR a.paragraf IS NULL OR EXISTS (
+                  SELECT 1 FROM behandling b WHERE b.sammantrade_id = a.sammantrade_id AND b.paragraf = a.paragraf))""",
         "/redaktion/tidningsartiklar",
     ),
     (

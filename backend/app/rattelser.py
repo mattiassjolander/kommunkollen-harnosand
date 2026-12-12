@@ -420,6 +420,12 @@ def lista(conn: psycopg.Connection, status: str | None = None) -> list[dict]:
     return _med_historik([r for r in alla if status is None or r["status"] == status], {r["id"]: r for r in alla})
 
 
+# SQL-villkor: uppgiften som rättelsen `r` gäller finns. En publicerad rättelse av en paragraf som inte finns i
+# protokollet har ingen verkan och märker inte protokollet (#327).
+PARAGRAFEN_FINNS = ("(r.paragraf IS NULL OR EXISTS (SELECT 1 FROM behandling pf "
+                    "WHERE pf.sammantrade_id = r.sammantrade_id AND pf.paragraf = r.paragraf))")
+
+
 # Pålägg vid läsning
 
 class Publicerade:

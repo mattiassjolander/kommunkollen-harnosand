@@ -19,7 +19,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import arenden, artikellankar, aterkommande, detaljplaner, hjalp, inloggningslogg, konton, lagvarningar, lasarval, protokollgranskning, krockar, motstridigheter, namnvarianter, nyheter, nytt, partiforslag, processer, partitillhorighet, auth, avvikelser, protokollavvikelser, budgetforslag, db, planforutsattningar, rankningar, rattelser, ekonomi, floden, ledamoter, motionarer, motioner, kalender, kommande, markningar, protokoll, resultatbro, sammansattning, sammantradesplan, serier, skatteunderlag, sokindex, sokvektorer, statistik, status, styrande_dokument, topplistor, undersokningar, uppfoljning
-from . import kallelseunderlag, voteringsoversikt
+from . import kallelseunderlag, sammanslagning, voteringsoversikt
 from .behandlingstyper import TYPER
 from .auth import Anvandare, Inloggning, krav_roll
 from .insamling import InsamlingPagar, kor_insamling
@@ -708,7 +708,7 @@ def create_app(
             if resultat is not None:
                 # Sammanträdets alla publicerade länkar till tidningsartiklar (#238, #273), en gång per adress.
                 resultat["artikellankar"] = artikellankar.for_sammantrade(conn, sammantrade_id)
-            till = protokoll.omdirigering(conn, sammantrade_id) if resultat is None else None
+            till = sammanslagning.omdirigering(conn, sammantrade_id) if resultat is None else None
             if resultat is None and till is None:
                 # Ett planerat sammanträde med en läst kallelse (#314): punkterna med underlag och ärendekedja.
                 resultat = kallelseunderlag.kommande(conn, sammantrade_id)
@@ -740,7 +740,7 @@ def create_app(
                 resultat["detaljplaner"] = detaljplaner.for_behandling(conn, sammantrade_id, paragraf)
                 # Publicerade länkar till tidningsartiklar om behandlingen (#238).
                 resultat["artikellankar"] = artikellankar.for_behandling(conn, sammantrade_id, paragraf)
-            till = protokoll.omdirigering(conn, sammantrade_id) if resultat is None else None
+            till = sammanslagning.omdirigering(conn, sammantrade_id) if resultat is None else None
         if till is not None:
             return RedirectResponse(f"/api/sammantraden/{till}/behandlingar/{paragraf}", status_code=308)
         if resultat is None:
@@ -801,7 +801,7 @@ def create_app(
     def kalenderhandelse(sammantrade_id: int, request: Request) -> Response:
         with db.connect(database_url) as conn:
             handelser = kalender.handelser(conn, sammantrade_id=sammantrade_id)
-            till = protokoll.omdirigering(conn, sammantrade_id) if not handelser else None
+            till = sammanslagning.omdirigering(conn, sammantrade_id) if not handelser else None
         if till is not None:
             return RedirectResponse(f"/kalender/sammantraden/{till}.ics", status_code=308)
         if not handelser:

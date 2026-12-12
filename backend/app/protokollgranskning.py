@@ -129,7 +129,7 @@ def las(conn: psycopg.Connection, sammantrade_id: int) -> dict:
     return {
         "gallande": _rad(gallande) if gallande else None,
         # Den senaste granskningen upphörde för att en omtolkning ändrade någon uppgift.
-        "andrad_efter_granskning": bool(logg) and logg[0]["status"] == "andrad",
+        "andrad_efter_granskning": gallande is None and bool(logg) and logg[0]["status"] == "andrad",
         "kan_granskas": gallande is None and not rattelser and s["tolkning"] == "tolkad",
         "oppna_rattelser": rattelser,
         "avvikelser": _avvikelser(conn, sammantrade_id),

@@ -21,10 +21,10 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 from . import (arenden, artikellankar, avvikelser, ledamoter, markningar, partier, protokollavvikelser, protokollgranskning,
-               protokollsammanstallning, kalender, kallelseunderlag, sammantradesplan)
+               protokollsammanstallning, kalender, kallelseunderlag, sammanslagning, sammantradesplan)
 from .kallelsepunkter import Kallelsenummer, efter_rattelser
 from .partitillhorighet import Gallande
-from .rattelser import Publicerade
+from .rattelser import PARAGRAFEN_FINNS, Publicerade
 from .protokolltolkning import Behandling, Narvaro, Tolkning, beslutande_i, beslutande_vid, beslutets_delar, tolka
 from .sources.base import Dokument
 from .sources.harnosand import ORGAN
@@ -61,6 +61,7 @@ def lagra_dokument(
 
     t = tolka(d.innehall)
     _lagra_tolkning(conn, d, dokument_id, t, hamtad)
+    sammanslagning.varna(conn, hamtad)
     fel = None
     if not t.tolkad:
         fel = f"{d.filnamn}: kunde inte tolkas automatiskt ({'; '.join(t.avvikelser)})"
@@ -79,7 +80,8 @@ def tolka_om(conn: psycopg.Connection, tolkad: datetime) -> dict[str, int]:
 
     Sammanträdena behåller sina id, så att länkar till dem fortsätter att fungera. Protokollen tolkas först,
     sedan paragrafprotokoll och delar av protokoll, som hängs på protokollets sammanträde (#229). Ett
-    sammanträde som då slås ihop med ett annat får en omdirigering dit.
+    sammanträde som då slås ihop med ett annat får en omdirigering dit, och redaktionens beslut följer med (#327).
+    `sammanslagning.gjorda(conn, tolkad)` ger sammanslagningarna med sammanfattningar.
 
     Den senaste versionen av varje dokument tolkas, också paragrafprotokoll som inte hörde till något
     sammanträde före #229. Ett protokoll som inte är huvudkälla i något sammanträde har ersatts och tolkas inte.
@@ -103,19 +105,19 @@ def tolka_om(conn: psycopg.Connection, tolkad: datetime) -> dict[str, int]:
         tolkade.append((r, d, t, roll))
     # Protokollen först, i sammanträdenas ordning, så att de behåller sina id.
     tolkade.sort(key=lambda x: (x[3] != "protokoll", x[0]["id"] is None, x[0]["id"] or 0, x[0]["dokument_id"]))
-    fore = conn.execute("SELECT count(*) AS n FROM sammantradesomdirigering").fetchone()["n"]
     antal = {"sammantraden": sum(1 for x in tolkade if x[0]["id"] is not None), "nu_tolkade": 0, "nu_ej_tolkade": 0}
     for r, d, t, roll in tolkade:
         if roll == "protokoll" and r["id"] is not None:
             nyckel, _ = _nyckel(d, t)
             if nyckel != r["nyckel"]:
-                if annat := conn.execute(
+                annat = conn.execute(
                     "SELECT id FROM sammantrade WHERE organ = %s AND nyckel = %s", (d.organ, nyckel)
-                ).fetchone():
-                    # Sammanträdet finns redan, ur ett annat dokument. Vilket som gäller avgör _lagra_tolkning.
-                    _sla_ihop(conn, r["id"], annat["id"])
-                else:
+                ).fetchone()
+                if annat is None:
                     conn.execute("UPDATE sammantrade SET nyckel = %s WHERE id = %s", (nyckel, r["id"]))
+                elif annat["id"] != r["id"]:
+                    # Sammanträdet finns redan, ur ett annat dokument. Vilket som gäller avgör _lagra_tolkning.
+                    sammanslagning.sla_ihop(conn, r["id"], annat["id"], tolkad)
         _lagra_tolkning(conn, d, r["dokument_id"], t, tolkad)
         if r["id"] is None:
             continue
@@ -123,7 +125,8 @@ def tolka_om(conn: psycopg.Connection, tolkad: datetime) -> dict[str, int]:
             antal["nu_tolkade"] += 1
         elif not t.tolkad and r["tolkning"] == "tolkad":
             antal["nu_ej_tolkade"] += 1
-    antal["sammanslagna"] = conn.execute("SELECT count(*) AS n FROM sammantradesomdirigering").fetchone()["n"] - fore
+    sammanslagning.varna(conn, tolkad)
+    antal["sammanslagna"] = len(sammanslagning.gjorda(conn, tolkad))
     return antal
 
 
@@ -224,32 +227,6 @@ def _koppla(conn: psycopg.Connection, sammantrade_id: int, d: Dokument, dokument
     )
 
 
-def _sla_ihop(conn: psycopg.Connection, fran: int, till: int) -> None:
-    """Slår ihop sammanträdet `fran` med `till` (#229). Dokumenten och planen flyttas, och den gamla adressen
-    leder till det sammanslagna sammanträdet."""
-    conn.execute("UPDATE sammantradesdokument SET sammantrade_id = %s WHERE sammantrade_id = %s", (till, fran))
-    artikellankar.flytta(conn, fran, till)
-    plan = conn.execute(
-        "SELECT f.plan_nyckel AS fran, t.plan_nyckel AS till FROM sammantrade f, sammantrade t "
-        "WHERE f.id = %s AND t.id = %s", (fran, till)).fetchone()
-    if plan["fran"] is not None and plan["till"] is None:
-        sammantradesplan.flytta_plan(conn, fran, till)
-    conn.execute("UPDATE sammantrade SET plan_beslut_sammantrade_id = %s WHERE plan_beslut_sammantrade_id = %s",
-                 (till, fran))
-    conn.execute("UPDATE planversion SET beslut_sammantrade_id = %s WHERE beslut_sammantrade_id = %s", (till, fran))
-    conn.execute("UPDATE sammantradesomdirigering SET till_id = %s WHERE till_id = %s", (till, fran))
-    conn.execute(
-        "INSERT INTO sammantradesomdirigering (fran_id, till_id) VALUES (%s, %s) "
-        "ON CONFLICT (fran_id) DO UPDATE SET till_id = EXCLUDED.till_id", (fran, till))
-    conn.execute("DELETE FROM sammantrade WHERE id = %s", (fran,))
-
-
-def omdirigering(conn: psycopg.Connection, sammantrade_id: int) -> int | None:
-    """Sammanträdet som ett sammanslaget sammanträde har slagits ihop med (#229), eller None."""
-    r = conn.execute("SELECT till_id FROM sammantradesomdirigering WHERE fran_id = %s", (sammantrade_id,)).fetchone()
-    return r["till_id"] if r else None
-
-
 def _bidokument(conn: psycopg.Connection, sammantrade_id: int) -> None:
     """Behandlingarna som bara finns i sammanträdets paragrafprotokoll, med närvaron i paragrafprotokollet (#229).
 
@@ -318,7 +295,7 @@ def _lagra_tolkning(conn: psycopg.Connection, d: Dokument, dokument_id: int, t: 
         if huvud is not None and huvud["url"] != d.url:
             # Sammanträdet har redan en huvudkälla: dokumentet hängs på det.
             if egen is not None and egen["id"] != mal:
-                _sla_ihop(conn, egen["id"], mal)
+                sammanslagning.sla_ihop(conn, egen["id"], mal, tolkad)
             _koppla(conn, mal, d, dokument_id, roll, t)
             _bidokument(conn, mal)
             protokollgranskning.efter_tolkning(conn, mal, tolkad)
@@ -327,7 +304,7 @@ def _lagra_tolkning(conn: psycopg.Connection, d: Dokument, dokument_id: int, t: 
             mal = egen["id"]  # dokumentet förblir ett eget sammanträde
     if mal is not None:
         if egen is not None and egen["id"] != mal:
-            _sla_ihop(conn, egen["id"], mal)
+            sammanslagning.sla_ihop(conn, egen["id"], mal, tolkad)
         if not conn.execute("SELECT 1 FROM sammantrade WHERE organ = %s AND nyckel = %s", (d.organ, nyckel)).fetchone():
             conn.execute("UPDATE sammantrade SET nyckel = %s WHERE id = %s", (nyckel, mal))
     fore = conn.execute(
@@ -443,7 +420,7 @@ def _lagra_behandling(conn: psycopg.Connection, sammantrade_id: int, ordning: in
 
 # Läsning
 
-_SAMMANTRADE = """
+_SAMMANTRADE = f"""
     SELECT s.id, s.organ, s.datum, s.starttid, s.sluttid, s.plats, s.tolkning, s.avvikelser, s.kallelse_avvikelser,
            s.tolkad, s.ocr, d.id AS dokument_id, d.url AS dokument_url, d.filnamn, d.typ AS dokument_typ,
            d.version AS dokument_version,
@@ -452,7 +429,7 @@ _SAMMANTRADE = """
            (SELECT min(paragraf) FROM behandling b WHERE b.sammantrade_id = s.id) AS forsta_paragraf,
            (SELECT max(paragraf) FROM behandling b WHERE b.sammantrade_id = s.id) AS sista_paragraf,
            (SELECT count(*) FROM rattelse r WHERE r.sammantrade_id = s.id AND r.status = 'publicerad'
-              AND r.felet_i = 'protokollet') AS felaktigheter,
+              AND r.felet_i = 'protokollet' AND {PARAGRAFEN_FINNS}) AS felaktigheter,
            (SELECT g.granskad FROM protokollgranskning g
             WHERE g.sammantrade_id = s.id AND g.status = 'gallande') AS granskad
     FROM sammantrade s

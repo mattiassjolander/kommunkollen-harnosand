@@ -25,7 +25,7 @@ import re
 
 import psycopg
 
-from .rattelser import FELET_I
+from .rattelser import FELET_I, PARAGRAFEN_FINNS
 from .sources.harnosand import organ_ref
 
 # (kategori, regel). Den första regeln som passar avgör kategorin.
@@ -64,10 +64,11 @@ def kategori(avvikelse: str | dict) -> str:
 def lista(conn: psycopg.Connection, fran: int, till: int, organ: str | None = None) -> dict:
     """Sammanträden för åren fran–till med avvikelser, ett otolkat protokoll eller publicerade rättelser."""
     rader = conn.execute(
-        """
+        f"""
         SELECT s.id, s.organ, s.datum, s.tolkning, s.avvikelser || s.kallelse_avvikelser AS avvikelser,
                d.typ AS dokument_typ, d.url,
-               EXISTS (SELECT 1 FROM rattelse r WHERE r.sammantrade_id = s.id AND r.status = 'publicerad')
+               EXISTS (SELECT 1 FROM rattelse r WHERE r.sammantrade_id = s.id AND r.status = 'publicerad'
+                       AND {PARAGRAFEN_FINNS})
                  AS har_rattelser
         FROM sammantrade s JOIN dokument d ON d.id = s.dokument_id
         WHERE s.datum >= make_date(%(fran)s, 1, 1) AND s.datum < make_date(%(till)s + 1, 1, 1)
@@ -78,13 +79,13 @@ def lista(conn: psycopg.Connection, fran: int, till: int, organ: str | None = No
     ).fetchall()
     rattelser: dict[int, list[dict]] = {}
     for r in conn.execute(
-        """
+        f"""
         SELECT r.id, r.sammantrade_id, r.objekt, r.paragraf, r.votering, r.namn, r.falt, r.ursprungligt, r.nytt,
                r.motivering, r.felet_i, r.publicerad,
                (SELECT rubrik FROM behandling b WHERE b.sammantrade_id = r.sammantrade_id AND b.paragraf = r.paragraf
                 ORDER BY ordning LIMIT 1) AS rubrik
         FROM rattelse r
-        WHERE r.status = 'publicerad' AND r.sammantrade_id = ANY(%s)
+        WHERE r.status = 'publicerad' AND r.sammantrade_id = ANY(%s) AND {PARAGRAFEN_FINNS}
         ORDER BY r.paragraf NULLS FIRST, r.votering NULLS FIRST, r.namn, r.falt
         """,
         ([r["id"] for r in rader if r["har_rattelser"]],),

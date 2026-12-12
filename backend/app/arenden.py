@@ -109,6 +109,11 @@ def serie(organ: str, dnr: str) -> str:
 Nyckel = tuple[int, int]  # (sammantrade_id, paragraf)
 
 
+def ordning(organ: str, datum: date | None, nyckel: Nyckel) -> tuple:
+    """Ordningen som avgör en kopplings riktning: från den tidigare behandlingen till den senare."""
+    return (datum or date.max, NIVA.get(organ, 0), nyckel)
+
+
 @dataclass
 class _Beh:
     nyckel: Nyckel
@@ -121,7 +126,7 @@ class _Beh:
 
     @property
     def ordning(self) -> tuple:
-        return (self.datum or date.max, NIVA.get(self.organ, 0), self.nyckel)
+        return ordning(self.organ, self.datum, self.nyckel)
 
     @property
     def samling(self) -> bool:
