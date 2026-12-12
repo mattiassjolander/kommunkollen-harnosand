@@ -411,7 +411,7 @@ Härnösands platsvarumärke (grafisk profil, logotyper, ikoner, mönster och bi
 - den blå #0070B3 som accent (se *Gränssnitt*), och den blå, ljusrosa #FCE8EC och ljusgröna #E6F1E0 i högtidssymbolerna (se *Högtidsteman*). Ljusrosa och ljusgrönt används inte längre i ramen (#260),
 - bilden "Kväll i Härnösand" (upplysta hus och en bro som speglas i isen en vinterkväll) som sidhuvud på Översikt, med texten "Foto: Härnösands platsvarumärke".
 
-Platsvarumärkets egna regler gäller: logotyperna används som de är och görs aldrig om. Originalfilerna ligger i `platsvarumarke/` i projektmappen och checkas inte in, eftersom bilderna är stora.
+Platsvarumärkets egna regler gäller: logotyperna används som de är och görs aldrig om. Det enda undantaget är tomteluvan på H i *Härnösand*, i logotypen överst i navigeringen 1–24 december (#332, se *Högtidsteman*). Luvan är ett eget lager ovanpå bilden, och filerna ändras inte. Undantaget gäller inte den runda logotypen, delningsbilden eller någon annan plats. Originalfilerna ligger i `platsvarumarke/` i projektmappen och checkas inte in, eftersom bilderna är stora.
 
 ## Högtidsteman
 
@@ -419,19 +419,24 @@ På några svenska högtidsdagar och på Härnösands dag får ramen ett diskret
 
 **Vad ett tema får ändra.** Bara ramen:
 
-- en liten symbol vid ordmärket i navigeringen, högst 24 px och dold för skärmläsare,
-- en kort rad på en egen tunn rad under sidhuvudet (se *Sidhuvudet*).
+- en liten symbol vid ordmärket i navigeringen, högst 24 px och dold för skärmläsare (adventsljusstaken är 40 × 32 px),
+- en kort rad på en egen tunn rad under sidhuvudet (se *Sidhuvudet*),
+- i december en tomteluva på logotypen (se *Advent och jul* nedan).
 
 Diagram, datafärger, partifärger, statusfärger, `--accent`, navigeringens bakgrund och säkerhetsmarkeringar ändras aldrig. Inget rör sig: temana har inga animationer eller övergångar.
 
-**Färger.** Bara platsvarumärkets blå, ljusrosa, ljusgröna och vita. Inga röda, gula eller gröna fyllytor, eftersom de ligger nära partifärgerna. Undantaget är Sverigeflaggan på nationaldagen, som är en officiell flaggdag och visas som en liten symbol.
+**Färger.** Bara platsvarumärkets blå, ljusrosa, ljusgröna och vita. Inga röda, gula eller gröna fyllytor, eftersom de ligger nära partifärgerna. Undantagen är två: Sverigeflaggan på nationaldagen, som är en officiell flaggdag och visas som en liten symbol, och korall och guldgult ur platsvarumärkets palett i tomteluvan, adventsljusstaken och paketen (#332). De färgerna används ingen annanstans.
 
 | Token | Ljust | Mörkt | Användning |
 |---|---|---|---|
 | `--hogtid-linje` | `#0070b3` | `#6cb6ea` | Symbolernas linjer, 1,5 px. Mot navigeringen 4,7:1 (mörkt läge 8,1:1) |
-| `--hogtid-rosa` | `#fce8ec` | `#fce8ec` | Påskägget |
+| `--hogtid-rosa` | `#fce8ec` | `#fce8ec` | Påskägget och ett paket |
 | `--hogtid-gron` | `#e6f1e0` | `#e6f1e0` | Blommorna i midsommarkransen |
-| `--hogtid-vit` | `#ffffff` | `#ffffff` | Valsedeln och ljuset |
+| `--hogtid-vit` | `#ffffff` | `#ffffff` | Valsedeln, ljusen, luvans päls och ett band |
+| `--hogtid-korall` | `#f56365` | `#f56365` | Bara tomteluvan och ett paket |
+| `--hogtid-korall-linje` | `#b8343c` | `#b8343c` | Bara luvans kantlinje, så att den syns mot navigeringen och logotypen |
+| `--hogtid-guld` | `#f2b219` | `#f2b219` | Bara ljuslågorna och ett band |
+| `--hogtid-bla` | `#0070b3` | `#0070b3` | Bara ett paket och ett band |
 | `--flagga-bla`, `--flagga-gul` | `#006aa7`, `#fecc02` | samma | Bara Sverigeflaggan |
 
 Raden i sidhuvudet är vit på sidhuvudets blå (11,8:1, mörkt läge 14,7:1). Ljusa fyllningar har alltid en linje i `--hogtid-linje`, så att symbolen syns mot den ljusgrå navigeringen.
@@ -446,17 +451,27 @@ Raden i sidhuvudet är vit på sidhuvudets blå (11,8:1, mörkt läge 14,7:1). L
 | Midsommar | Midsommarafton (fredagen 19–25 juni) och midsommardagen | Blomkrans i ljusgrönt | Glad midsommar |
 | Valdagen | Andra söndagen i september valåren (2026, 2030 …) | Valsedel | I dag är det val – val.se |
 | Härnösands dag | 11 mars | Vågen | Härnösand fick sina stadsprivilegier i dag för N år sedan (1585) |
-| Lucia | 13 dec | Ljus | Glad lucia |
-| Jul | 24–26 dec | Stjärnan | God jul |
+| Lucia | 13 dec | Adventsljusstaken | Glad lucia, eller Glad lucia och tredje advent |
+| Julafton | 24 dec | Adventsljusstaken | Paketen och God jul |
+| Juldagen och annandag jul | 25–26 dec | Stjärnan | God jul |
+| Advent | Första advent–24 dec, luvan från 1 dec | Adventsljusstaken | Första, Andra, Tredje eller Fjärde advent, bara på söndagen |
+
+**Advent och jul** (#332). Utöver symbolen och raden:
+
+- **Tomteluvan** sitter på H i *Härnösand* i logotypen 1–24 december. Den är 15 procent av logotypens bredd (24 px vid 160 px och 18 px vid 120 px i menyn på mobil), lutar 12 grader åt vänster och når strax utanför logotypens övre vänstra hörn. H:et ska gå att läsa. Logotypen och *Kommunkollen* står på samma ställe med och utan luva.
+- **Adventsljusstaken** har fyra ljus och står till höger om *Kommunkollen* varje dag från första advent till och med 24 december. Antalet tända ljus är antalet adventssöndagar som har infallit. Fjärde advent är den sista söndagen före 25 december, och de andra ligger en, två och tre veckor före. Ljusen brinner ner: ett tänt ljus är ett steg lägre för varje advent som gått sedan det tändes, medan det senast tända och de otända har full höjd. Höjden ändras bara på adventssöndagarna. Måttet är 40 × 32 px, och ordmärkets rad behåller sin höjd.
+- **Paketen**, tre små (41 × 22 px), står före *God jul* i raden den 24 december.
+- **Under 900 px** syns luvan och ljusstaken vid ordmärket i den öppna menyn. Raden visar dessutom ljusstaken (34 × 27 px) på adventssöndagarna, lucia och julafton. Dagar utan rad visas inget i sidhuvudet.
+- I raden är ljusstakens och paketens linjer vita. Luvan, ljusstaken och paketen är dekor och dolda för skärmläsare. Raden bär innebörden.
 
 **Härnösands dag** är den 11 mars. Den 11 mars 1585 fick Härnösand sina stadsprivilegier av Johan III, och det är den dag som brukar firas. N är året minus 1585. Raden har en tooltip med källan. Andra datum som förekommer i källorna (till exempel 14 september 1585 och 8 februari 1587) används inte.
 
 **Nedräkning.** Under de 30 dagarna före den 11 mars visar sidhuvudet en nedräkning, till exempel "12 dagar kvar till Härnösands dag – 441 år sedan stadsprivilegierna", och dagen före "I morgon är det Härnösands dag". Den är bara text, utan symbol. Dagarna räknas som skillnaden i kalenderdagar i svensk tid, så skottår hanteras rätt.
 
-**Krockar.** Gäller flera teman samma dag vinner valdagen, därefter tabellens ordning. Ett tema går alltid före nedräkningen.
+**Krockar.** Gäller flera teman samma dag vinner valdagen, därefter tabellens ordning. Ett tema går alltid före nedräkningen. I advent läggs lucia och julafton ihop med ljusstaken: den ersätter lucialjuset den 13 december och stjärnan den 24 december. Infaller lucia på tredje advent (till exempel 2026) är raden *Glad lucia och tredje advent*, och infaller fjärde advent på julafton (till exempel 2028) är den *God jul*.
 
 **Dagar utan tema.** Dagar som står olika nära olika partier får inget tema, till exempel 1 maj, internationella kvinnodagen och Pride. Ett tema skulle ge plattformen en politisk avsändare (kravspec avsnitt 18). Allhelgona får inget tema, eftersom det är en sorgedag.
 
-**Stänga av och förhandsvisa.** Sidfoten har länken "Visa inte teman" (och "Visa teman" när den är vald). Valet sparas i webbläsaren, och går lagringen inte att nå visas teman som vanligt. `?tema=<namn>` förhandsvisar ett tema oavsett datum (`nyar`, `pask`, `nationaldagen`, `midsommar`, `valdagen`, `harnosandsdag`, `lucia`, `jul`, `nedrakning`), och `?tema=inget` stänger av det. `?datum=ÅÅÅÅ-MM-DD` räknar temat för en annan dag, till exempel `?tema=nedrakning&datum=2026-03-01`.
+**Stänga av och förhandsvisa.** Sidfoten har länken "Visa inte teman" (och "Visa teman" när den är vald). Valet sparas i webbläsaren, och går lagringen inte att nå visas teman som vanligt. `?tema=<namn>` förhandsvisar ett tema oavsett datum (`nyar`, `pask`, `nationaldagen`, `midsommar`, `valdagen`, `harnosandsdag`, `lucia`, `jul`, `advent`, `nedrakning`), och `?tema=inget` stänger av det. `?datum=ÅÅÅÅ-MM-DD` räknar temat för en annan dag, till exempel `?tema=nedrakning&datum=2026-03-01`. `?tema=advent&datum=ÅÅÅÅ-MM-DD` visar luvan, ljusstaken, raden och paketen som de är den dagen, till och med 26 december, och ingenting övriga dagar. Utan datum gäller dagens datum, och utanför perioden visas julafton. `?tema=lucia` och `?tema=jul` visar lucialjuset och stjärnan, utan luva och ljusstake.
 
 Logiken ligger i `frontend/src/hogtider.ts` (`temaFor`), helt i frontend.

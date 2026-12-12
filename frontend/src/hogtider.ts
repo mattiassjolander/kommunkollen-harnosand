@@ -12,16 +12,32 @@ export type Temanamn =
   | 'harnosandsdag'
   | 'lucia'
   | 'jul'
+  | 'advent'
   | 'nedrakning'
 
 /** Symbolen vid logotypen. Nedräkningen har ingen symbol. */
-export type Temasymbol = 'gnistor' | 'agg' | 'flagga' | 'blomkrans' | 'valsedel' | 'vagen' | 'ljus' | 'stjarnan'
+export type Temasymbol =
+  | 'gnistor'
+  | 'agg'
+  | 'flagga'
+  | 'blomkrans'
+  | 'valsedel'
+  | 'vagen'
+  | 'ljus'
+  | 'stjarnan'
+  | 'ljusstake'
 
 export interface Tema {
   namn: Temanamn
-  /** Raden i sidhuvudet. */
-  text: string
+  /** Raden i sidhuvudet. Null när dagen inte har någon rad, som vardagarna i advent. */
+  text: string | null
   symbol: Temasymbol | null
+  /** Antal tända ljus (1–4) när symbolen är ljusstaken. */
+  ljus?: number
+  /** Tomteluvan på H i logotypen, 1–24 december. */
+  luva?: boolean
+  /** Paketen före texten i raden, 24 december. */
+  paket?: boolean
   /** Tooltip med källa, bara på Härnösands dag. */
   tooltip?: string
   lank?: { href: string; text: string }
@@ -50,6 +66,7 @@ export const TEMAORDNING: Temanamn[] = [
   'harnosandsdag',
   'lucia',
   'jul',
+  'advent',
 ]
 
 const svenskDag = new Intl.DateTimeFormat('en-CA', {
@@ -132,6 +149,54 @@ function inom(d: Dag, fran: Dag, till: Dag): boolean {
   return n >= dagnummer(fran) && n <= dagnummer(till)
 }
 
+/** De fyra adventssöndagarna. Den fjärde är den sista söndagen före 25 december. */
+export function adventssondagar(ar: number): Dag[] {
+  const julafton = { ar, manad: 12, dag: 24 }
+  const fjarde = dagnummer(julafton) - veckodag(julafton)
+  return [21, 14, 7, 0].map((fore) => franDagnummer(fjarde - fore))
+}
+
+/** Antal tända ljus i ljusstaken: 1–4 från första advent till och med 24 december, annars 0. */
+function tandaLjus(d: Dag): number {
+  if (d.manad === 12 && d.dag > 24) return 0
+  return adventssondagar(d.ar).filter((s) => dagnummer(s) <= dagnummer(d)).length
+}
+
+function harLuva(d: Dag): boolean {
+  return d.manad === 12 && d.dag <= 24
+}
+
+const ADVENTSNAMN = ['Första advent', 'Andra advent', 'Tredje advent', 'Fjärde advent']
+
+/** Adventssöndagens namn, eller null andra dagar. */
+function adventsnamn(d: Dag): string | null {
+  const i = adventssondagar(d.ar).findIndex((s) => dagnummer(s) === dagnummer(d))
+  return i < 0 ? null : ADVENTSNAMN[i]
+}
+
+/**
+ * Höjden på ljus nummer i (0–3) när ett antal ljus är tända, i måtten för ljusstakens viewBox. Ett tänt ljus är
+ * ett steg lägre för varje advent som gått sedan det tändes. Det senast tända och de otända har full höjd.
+ */
+export function ljushojd(i: number, tanda: number): number {
+  return 17 - 3.5 * Math.max(0, tanda - 1 - i)
+}
+
+/** Lägger luvan, ljusstaken och paketen till dagens tema. Lucia och julafton får ljusstaken i stället för sin symbol. */
+function medAdvent(t: Tema, d: Dag): Tema {
+  const ut = { ...t }
+  const ljus = tandaLjus(d)
+  if (ljus) {
+    ut.symbol = 'ljusstake'
+    ut.ljus = ljus
+  }
+  if (harLuva(d)) ut.luva = true
+  if (d.manad === 12 && d.dag === 24) ut.paket = true
+  const advent = adventsnamn(d)
+  if (t.namn === 'lucia' && advent) ut.text = `${t.text} och ${advent.toLowerCase()}`
+  return ut
+}
+
 function arSedanPrivilegierna(ar: number): number {
   return ar - STADSPRIVILEGIER_AR
 }
@@ -163,6 +228,8 @@ function temaOmDetGaller(namn: Temanamn, d: Dag): Tema | null {
       return manad === 12 && dag === 13 ? skapaTema('lucia', d) : null
     case 'jul':
       return manad === 12 && dag >= 24 && dag <= 26 ? skapaTema('jul', d) : null
+    case 'advent':
+      return tandaLjus(d) > 0 || harLuva(d) ? skapaTema('advent', d) : null
     case 'nedrakning': {
       const kvar = dagarKvarTillHarnosandsDag(d)
       return kvar >= 1 && kvar <= NEDRAKNING_DAGAR ? skapaTema('nedrakning', d) : null
@@ -211,6 +278,8 @@ export function skapaTema(namn: Temanamn, d: Dag): Tema {
       return { namn, text: 'Glad lucia', symbol: 'ljus' }
     case 'jul':
       return { namn, text: 'God jul', symbol: 'stjarnan' }
+    case 'advent':
+      return { namn, text: adventsnamn(d), symbol: null }
     case 'nedrakning': {
       const kvar = dagarKvarTillHarnosandsDag(d)
       const arTill = d.manad > HARNOSANDS_DAG.manad || (d.manad === HARNOSANDS_DAG.manad && d.dag > HARNOSANDS_DAG.dag) ? d.ar + 1 : d.ar
@@ -226,12 +295,21 @@ export function skapaTema(namn: Temanamn, d: Dag): Tema {
 
 /** Temat som gäller en viss dag i svensk tid, eller null. Nedräkningen gäller bara när inget annat tema gör det. */
 export function temaFor(datum: Date | string): Tema | null {
-  const d = svenskDagFor(datum)
+  return temaForDag(svenskDagFor(datum))
+}
+
+function temaForDag(d: Dag): Tema | null {
   for (const namn of TEMAORDNING) {
     const t = temaOmDetGaller(namn, d)
-    if (t) return t
+    if (t) return medAdvent(t, d)
   }
   return temaOmDetGaller('nedrakning', d)
+}
+
+/** Förhandsvisningen ?tema=advent: dagens tema under advent och jul (till och med 26 december), annars null. */
+export function adventstema(d: Dag): Tema | null {
+  const t = temaForDag(d)
+  return t && ['advent', 'lucia', 'jul'].includes(t.namn) ? t : null
 }
 
 export const TEMANAMN: Temanamn[] = [...TEMAORDNING, 'nedrakning']

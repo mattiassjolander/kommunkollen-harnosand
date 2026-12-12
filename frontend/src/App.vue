@@ -20,6 +20,7 @@ import Notisikon from './components/Notisikon.vue'
 import { aterstallUrval } from './lasarval'
 import Hogtidssymbol from './components/Hogtidssymbol.vue'
 import Temavaljare from './components/Temavaljare.vue'
+import Tomteluva from './components/Tomteluva.vue'
 import { useHogtidstema } from './hogtidstema'
 import { LANKRAD } from './navigering'
 import LoggaIn from './views/LoggaIn.vue'
@@ -50,7 +51,8 @@ watch(() => jag.value?.epost, aterstallUrval)
 // Kalendern döljer prenumerationen medan läsningen är stängd, eftersom kalenderappar inte kan logga in (#220).
 provide('oppenLasning', oppenLasning)
 
-// Högtidstemat ändrar bara ramen: en symbol vid logotypen och en rad i sidhuvudet (design.md, Högtidsteman).
+// Högtidstemat ändrar bara ramen: en symbol vid ordmärket, en rad i sidhuvudet och i december en luva på logotypen
+// (design.md, Högtidsteman).
 const { tema: hogtid, visaTeman, sattVisaTeman } = useHogtidstema()
 
 async function loggaUtOchStanna() {
@@ -138,11 +140,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tangent))
       <a class="hoppa" href="#innehall" data-testid="hoppa-till-innehall">Hoppa till innehållet</a>
       <aside id="navigering" ref="meny" class="nav" aria-label="Navigering">
         <div class="ordmarke">
-          <img class="platslogotyp ljus" src="/platsvarumarke/logotyp-bla.png" alt="Härnösand Höga Kusten" />
-          <img class="platslogotyp morkt" src="/platsvarumarke/logotyp-vit.png" alt="Härnösand Höga Kusten" />
+          <span class="platslogotyp" data-testid="platslogotyp">
+            <img class="ljus" src="/platsvarumarke/logotyp-bla.png" alt="Härnösand Höga Kusten" />
+            <img class="morkt" src="/platsvarumarke/logotyp-vit.png" alt="Härnösand Höga Kusten" />
+            <Tomteluva v-if="hogtid?.luva" class="luva" />
+          </span>
           <span class="namnrad">
             <span class="namn">Kommunkollen</span>
-            <Hogtidssymbol v-if="hogtid?.symbol" :symbol="hogtid.symbol" />
+            <Hogtidssymbol v-if="hogtid?.symbol" :symbol="hogtid.symbol" :ljus="hogtid.ljus" />
           </span>
           <button type="button" class="stang" aria-label="Stäng menyn" @click="stangMeny()">✕</button>
         </div>
@@ -195,7 +200,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tangent))
             <Notisikon v-if="jag" :key="jag.epost" />
             <Temavaljare />
           </div>
-          <div v-if="hogtid" class="hogtidsyta">
+          <div v-if="hogtid?.text" class="hogtidsyta">
             <div class="behallare">
               <Hogtidsrad :tema="hogtid" />
             </div>
@@ -257,13 +262,29 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tangent))
   padding: 0 4px;
 }
 .platslogotyp {
+  position: relative;
+  display: block;
   width: 160px;
+}
+.platslogotyp img {
+  width: 100%;
   height: auto;
 }
-.platslogotyp.ljus {
+/* Tomteluvan på H i logotypen 1–24 december (design.md, Platsvarumärket). Måtten är andelar av logotypen:
+   24 px bred, 6 px utanför vänsterkanten och 13 px ovanför överkanten vid 160 px. */
+.luva {
+  position: absolute;
+  left: -3.75%;
+  top: -34.5%;
+  width: 15%;
+  height: auto;
+  transform: rotate(-12deg);
+  pointer-events: none;
+}
+.platslogotyp .ljus {
   display: var(--logotyp-ljus);
 }
-.platslogotyp.morkt {
+.platslogotyp .morkt {
   display: var(--logotyp-morkt);
 }
 .namnrad {
