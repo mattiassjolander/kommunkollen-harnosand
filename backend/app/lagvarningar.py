@@ -86,7 +86,8 @@ class Ogiltig(ValueError):
 @dataclass
 class Varning:
     kontroll: str
-    # Identifierar varningen inom kontrollen, också efter en omtolkning: organ, sammanträdets nyckel och paragraf.
+    # Identifierar varningen inom kontrollen och sammanträdet, också efter en omtolkning: paragrafen och namnet. Tom
+    # när varningen gäller hela sammanträdet. Sammanträdets datum och tid ingår inte, eftersom de kan ändras (#327).
     nyckel: str
     lagrum: str
     organ: str
@@ -103,7 +104,7 @@ class Varning:
 # Hjälpfunktioner
 
 class _Kallor:
-    """Sammanträdenas nyckel och protokoll, och sidan där en paragraf börjar. Protokolltexten läses en gång."""
+    """Sammanträdenas datum och protokoll, och sidan där en paragraf börjar. Protokolltexten läses en gång."""
 
     def __init__(self, conn: psycopg.Connection):
         self.conn = conn
@@ -113,7 +114,7 @@ class _Kallor:
     def sammantrade(self, sammantrade_id: int) -> dict:
         if sammantrade_id not in self._sammantraden:
             self._sammantraden[sammantrade_id] = self.conn.execute(
-                "SELECT id, organ, nyckel, datum, dokument_id FROM sammantrade WHERE id = %s", (sammantrade_id,)
+                "SELECT id, organ, datum, dokument_id FROM sammantrade WHERE id = %s", (sammantrade_id,)
             ).fetchone()
         return self._sammantraden[sammantrade_id]
 
@@ -184,7 +185,7 @@ def _jav(conn: psycopg.Connection, k: _Kallor) -> list[Varning]:
     """En ledamot som är antecknad som jävig i en paragraf har en röst i voteringen i samma paragraf."""
     rader = conn.execute(
         """
-        SELECT s.id AS sammantrade_id, s.organ, s.nyckel, s.datum, b.paragraf, b.rubrik, v.ordning AS votering,
+        SELECT s.id AS sammantrade_id, s.organ, s.datum, b.paragraf, b.rubrik, v.ordning AS votering,
                n.namn, n.parti, r.rost
         FROM narvaro n
         JOIN sammantrade s ON s.id = n.sammantrade_id
@@ -213,7 +214,7 @@ def _jav(conn: psycopg.Connection, k: _Kallor) -> list[Varning]:
         parti = f" ({r['parti']})" if r["parti"] else ""
         roster = ", ".join(f"votering {x['votering'] + 1}: {rost[x['rost']]}" for x in rr)
         ut.append(Varning(
-            kontroll="jav", nyckel=f"{r['organ']}|{r['nyckel']}|{paragraf}|{namn}", lagrum=lagrum, organ=r["organ"],
+            kontroll="jav", nyckel=f"{paragraf}|{namn}", lagrum=lagrum, organ=r["organ"],
             sammantrade_id=sid, datum=r["datum"], paragraf=paragraf, paragrafer=[paragraf],
             sida=paragrafsida(sidor, paragraf), dokument_id=dok,
             text=f"{namn}{parti} står som jävig vid § {paragraf} i närvarolistan och har en röst i voteringslistan "
@@ -246,7 +247,7 @@ def _beslutforhet(conn: psycopg.Connection, k: _Kallor) -> list[Varning]:
         return []
     sammantraden = conn.execute(
         """
-        SELECT s.id, s.nyckel, s.datum, s.dokument_id FROM sammantrade s
+        SELECT s.id, s.datum, s.dokument_id FROM sammantrade s
         WHERE s.organ = 'KF' AND s.tolkning = 'tolkad' AND s.datum IS NOT NULL AND NOT s.ocr
           AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(s.avvikelser) a WHERE a LIKE 'Närvarolistan%%')
         ORDER BY s.datum, s.id
@@ -278,7 +279,7 @@ def _beslutforhet(conn: psycopg.Connection, k: _Kallor) -> list[Varning]:
         sida = _sida_med(sidor, narvaro[0]["namn"])
         vid = "under sammanträdet" if hela else f"vid {_paragrafer(for_fa)}"
         ut.append(Varning(
-            kontroll="beslutforhet", nyckel=f"KF|{s['nyckel']}", lagrum="5:45", organ="KF", sammantrade_id=s["id"],
+            kontroll="beslutforhet", nyckel="", lagrum="5:45", organ="KF", sammantrade_id=s["id"],
             datum=s["datum"], paragraf=None if hela else for_fa[0], paragrafer=for_fa, sida=sida,
             dokument_id=s["dokument_id"],
             text=f"Närvarolistan anger {'högst ' if len(set(per[p] for p in for_fa)) > 1 else ''}{minst} beslutande "
@@ -319,9 +320,8 @@ def _motioner(conn: psycopg.Connection, k: _Kallor, idag: date) -> list[Varning]
                 continue
             text = (f"Motionen väcktes {_datum(v['datum'])} och har inte besvarats i kommunfullmäktige "
                     f"({(idag - v['datum']).days} dagar).")
-        s = k.sammantrade(v["sammantrade_id"])
         titel = v.get("titel") or m["rubrik"]
-        nyckel = f"KF|{s['nyckel']}|{v['paragraf']}" + (f"|{titel}" if v["grund"] == "samlingspunkt" else "")
+        nyckel = f"{v['paragraf']}" + (f"|{titel}" if v["grund"] == "samlingspunkt" else "")
         underlag = [k.kalla(f"Väckt: {titel}", v["sammantrade_id"], v["paragraf"])]
         if b is not None:
             underlag.append(k.kalla(f"Besvarad: {b['rubrik']}", b["sammantrade"]["id"], b["paragraf"]))
@@ -338,7 +338,11 @@ def berakna(conn: psycopg.Connection, idag: date | None = None) -> list[Varning]
     k = _Kallor(conn)
     varningar = [*_jav(conn, k), *_beslutforhet(conn, k), *_motioner(conn, k, idag or kalender.idag())]
     sedda: set[tuple] = set()
-    return [v for v in varningar if not ((v.kontroll, v.nyckel) in sedda or sedda.add((v.kontroll, v.nyckel)))]
+    return [v for v in varningar if not (_id(v) in sedda or sedda.add(_id(v)))]
+
+
+def _id(v: Varning) -> tuple[str, int | None, str]:
+    return v.kontroll, v.sammantrade_id, v.nyckel
 
 
 def uppdatera(conn: psycopg.Connection, tid: datetime | None = None, idag: date | None = None) -> dict[str, int]:
@@ -346,15 +350,16 @@ def uppdatera(conn: psycopg.Connection, tid: datetime | None = None, idag: date 
     bort om ingen har satt någon status, och sparas annars som "hittas inte längre"."""
     tid = tid or datetime.now(timezone.utc)
     varningar = berakna(conn, idag)
-    tidigare = {(r["kontroll"], r["nyckel"]): r for r in conn.execute("SELECT id, kontroll, nyckel, status FROM lagvarning")}
+    tidigare = {(r["kontroll"], r["sammantrade_id"], r["nyckel"]): r for r in conn.execute(
+        "SELECT id, kontroll, sammantrade_id, nyckel, status FROM lagvarning")}
     for v in varningar:
         conn.execute(
             """
             INSERT INTO lagvarning (kontroll, nyckel, lagrum, organ, sammantrade_id, datum, paragraf, paragrafer, sida,
                                     dokument_id, text, underlag, hittad)
             VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-            ON CONFLICT (kontroll, nyckel) DO UPDATE SET
-                lagrum = EXCLUDED.lagrum, organ = EXCLUDED.organ, sammantrade_id = EXCLUDED.sammantrade_id,
+            ON CONFLICT (kontroll, sammantrade_id, nyckel) DO UPDATE SET
+                lagrum = EXCLUDED.lagrum, organ = EXCLUDED.organ,
                 datum = EXCLUDED.datum, paragraf = EXCLUDED.paragraf, paragrafer = EXCLUDED.paragrafer,
                 sida = EXCLUDED.sida, dokument_id = EXCLUDED.dokument_id, text = EXCLUDED.text,
                 underlag = EXCLUDED.underlag, hittas = true
@@ -362,7 +367,7 @@ def uppdatera(conn: psycopg.Connection, tid: datetime | None = None, idag: date 
             (v.kontroll, v.nyckel, v.lagrum, v.organ, v.sammantrade_id, v.datum, v.paragraf, v.paragrafer, v.sida,
              v.dokument_id, v.text, Jsonb(v.underlag), tid),
         )
-    hittade = {(v.kontroll, v.nyckel) for v in varningar}
+    hittade = {_id(v) for v in varningar}
     borttagna = inaktuella = 0
     for nyckel, r in tidigare.items():
         if nyckel in hittade:

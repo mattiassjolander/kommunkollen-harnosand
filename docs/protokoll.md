@@ -167,6 +167,20 @@ Ett sammanträde kan ha flera dokument (#229): protokollet, paragrafprotokoll oc
 - **Ordningen spelar ingen roll.** Ett paragrafprotokoll eller en del som kommer före protokollet hängs på det planerade sammanträdet, eller blir ett eget sammanträde om inget är planerat. Protokollet hamnar sedan på samma ställe: samma nyckel, det planerade sammanträdet, eller organets enda sammanträde den dagen.
 - **Omtolkning** (`python -m app.tolka_om`) slår ihop sammanträden som tidigare blev dubbletter. Det sammanslagna sammanträdets gamla adresser (`/politik/sammantraden/<id>` och paragrafsidorna, och kalenderfilen) omdirigeras, så att länkar fortsätter att fungera.
 
+### Sammanslagning av sammanträden
+
+När två sammanträden visar sig vara samma slås de ihop av modulen `app.sammanslagning` (#327). Det gäller både inläsning, omtolkning och `app.sla_ihop_planer`. Vilka som är samma avgör reglerna ovan. Modulen avgör vad som flyttas:
+
+- **Allt som redaktionen har beslutat följer med, med historik**: rättelser, kopplingsbeslut, plankopplingar, protokollgranskningar, tidningsartiklar och status på protokollavvikelser och lagvarningar. Det som räknas fram ur protokollet räknas om.
+- **Två publicerade rättelser av samma uppgift**: den senast publicerade gäller, den andra blir `ersatt`. Väntande rättelser behålls båda, och utgivaren kasserar den ena.
+- **Protokollgranskning**: en gällande granskning av sammanträdet som försvinner flyttas till historiken. Granskningen av det kvarvarande gäller så länge tolkningen är oförändrad.
+- **Samma koppling eller plankoppling på båda**: en redaktörs beslut går före en automatisk koppling eller ett förslag, och det senaste beslutet gäller. En koppling från en paragraf till samma paragraf tas bort.
+- **Samma protokollavvikelse eller lagvarning på båda**: den status som en person satte senast gäller, och en satt status går före *ny*.
+- **Ett beslut vars paragraf saknas** i det sammanslagna sammanträdet flyttas oförändrat, har ingen verkan så länge paragrafen saknas och ger en varning. Det flyttas aldrig till en annan paragraf.
+- **Har båda en egen plan** blir det ena kvar som planerat sammanträde, utan protokoll och utan omdirigering. Dokumenten, besluten och tidningsartiklarna flyttas.
+
+Varje sammanslagning sparas i tabellen `sammanslagning` med tid och en sammanfattning, som `python -m app.tolka_om` skriver ut (docs/drift.md). Databasen vägrar ta bort ett sammanträde som har beslut kvar. En ny tabell som pekar på `sammantrade` måste få en regel i `sammanslagning.REGLER`, annars faller ett test.
+
 ## Tolkning
 
 Tolkningen är reglerbaserad (ADR-0002) och gissar aldrig. Det som inte går att läsa ut lämnas tomt.

@@ -40,6 +40,10 @@ Ett sammanträde i kommunfullmäktige som sänds och spelas in i kommunens webb-
 **Inställt sammanträde**:
 Ett planerat sammanträde som inte blir av. Det finns kvar i planen, markerat som inställt. Ett sammanträde som försvinner från webbsidans plan utan att vara inställt är *borttaget ur planen* och finns också kvar.
 
+**Sammanslagning av sammanträden**:
+Att två poster visar sig vara samma sammanträde och blir ett, till exempel när ett paragrafprotokoll först har blivit ett eget sammanträde. Redaktionens beslut följer med, med historik, och den gamla adressen leder till det sammanslagna sammanträdet. Har båda en egen plan blir det ena kvar som planerat, utan protokoll. Sammanslagningen görs vid inläsning och omtolkning, inte av en redaktör.
+_Avoid_: Sammanslagning (utan tillägg, eftersom också namnvarianter slås ihop)
+
 **Protokoll**:
 Den justerade dokumentationen av ett helt sammanträde: närvaro, behandlingar, yrkanden, voteringar och beslut. Protokollet är huvudkällan för allt som hände på sammanträdet.
 _Avoid_: Helprotokoll, mötesanteckningar

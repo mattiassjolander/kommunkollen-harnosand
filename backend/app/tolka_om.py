@@ -13,6 +13,10 @@ exempel med yrkandena före och efter, och hur många yrkanden som får att-sats
 paragrafer som visas.
 
 Den skriver också ut hur många röster som får parti, och hur många som ändras på annat sätt, per sammanträde (#297).
+
+Sammanträden som visar sig vara samma slås ihop, och redaktionens beslut följer med (#327). Kommandot skriver ut en
+sammanfattning per sammanslagning: flyttade beslut per sort, vilka som ersattes och varningar. Med --prov visas samma
+sak utan att något sparas.
 """
 
 from __future__ import annotations
@@ -22,7 +26,7 @@ import os
 from collections import Counter
 from datetime import datetime, timezone
 
-from . import db, kalender, kallelsepunkter, lagvarningar, namnvarianter, sammantradesplan, sokindex
+from . import db, kalender, kallelsepunkter, lagvarningar, namnvarianter, sammanslagning, sammantradesplan, sokindex
 from .arenden import koppla
 from .protokoll import tolka_om
 
@@ -39,7 +43,9 @@ def main(argv: list[str] | None = None) -> None:
         fore = _namn(conn)
         yrkanden_fore = _yrkanden(conn) if a.prov else {}
         roster_fore = _roster(conn) if a.prov else {}
-        antal = tolka_om(conn, datetime.now(timezone.utc))
+        tid = datetime.now(timezone.utc)
+        antal = tolka_om(conn, tid)
+        sammanslagna = sammanslagning.skriv(sammanslagning.gjorda(conn, tid))
         plan = namnvarianter.underhall(conn)
         nya = sorted(_namn(conn) - fore)
         if a.prov:
@@ -49,6 +55,8 @@ def main(argv: list[str] | None = None) -> None:
             print(f"Provkörning: {antal['sammantraden']} sammanträden skulle tolkas om. Inget sparades.")
             print(f"{antal['nu_tolkade']} skulle kunna tolkas, {antal['nu_ej_tolkade']} skulle inte längre kunna tolkas.")
             print(f"{antal['sammanslagna']} sammanträden skulle slås ihop med ett annat (#229).")
+            for rad in sammanslagna:
+                print(rad)
             _skriv(plan, nya)
             for rad in _yrkandeandringar(yrkanden_fore, yrkanden_efter, a.exempel):
                 print(rad)
@@ -67,6 +75,8 @@ def main(argv: list[str] | None = None) -> None:
         f"{antal['nu_ej_tolkade']} kunde inte längre tolkas."
     )
     print(f"{antal['sammanslagna']} sammanträden slogs ihop med ett annat, och deras adresser leder dit (#229).")
+    for rad in sammanslagna:
+        print(rad)
     _skriv(plan, nya)
     print(f"{arenden['arenden']} ärenden, varav {arenden['kopplade']} med flera behandlingar.")
     print(f"Sökindexet: {sok['nya']} nya, {sok['andrade']} ändrade och {sok['borttagna']} borttagna enheter.")

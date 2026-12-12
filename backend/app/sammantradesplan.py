@@ -20,7 +20,7 @@ from datetime import date, datetime
 
 import psycopg
 
-from . import artikellankar, behandlingar
+from . import behandlingar
 from .sources.harnosand import ORGAN
 from .sources.sammantradesplaner import MANADER, Planrad, Sammantradesplan
 
@@ -240,11 +240,14 @@ def flytta_plan(conn: psycopg.Connection, fran: int, till: int) -> None:
     conn.execute("UPDATE planversion SET sammantrade_id = %s WHERE sammantrade_id = %s", (till, fran))
 
 
-def sla_ihop_dubbletter(conn: psycopg.Connection) -> list[dict]:
+def sla_ihop_dubbletter(conn: psycopg.Connection, tid: datetime | None = None) -> list[dict]:
     """Slår ihop planerade sammanträden utan protokoll med protokollet samma dag för samma organ, när
-    kopplingen är entydig enligt `narmast` (#107). Planen flyttas till protokollets sammanträde och det
-    tomma planerade sammanträdet tas bort. Kallelser och webbsändningar hör till organ och datum och
-    följer med. Returnerar paren."""
+    kopplingen är entydig enligt `narmast` (#107). Planen och redaktionens beslut flyttas till protokollets
+    sammanträde, det tomma planerade sammanträdet tas bort och dess adress leder till protokollets (#327).
+    Kallelser och webbsändningar hör till organ och datum och följer med. Returnerar paren, med sammanslagningen."""
+    from . import sammanslagning  # sammanslagning importerar den här modulen
+
+    tid = tid or datetime.now().astimezone()
     ut = []
     for p in conn.execute(
         """
@@ -261,16 +264,10 @@ def sla_ihop_dubbletter(conn: psycopg.Connection) -> list[dict]:
         ).fetchall())
         if k is None:
             continue
-        flytta_plan(conn, p["id"], k["id"])
-        artikellankar.flytta(conn, p["id"], k["id"])
-        # Hänvisningar till det tomma sammanträdet (det finns inga, men en hänvisning ska inte försvinna).
-        conn.execute("UPDATE sammantrade SET plan_beslut_sammantrade_id = %s WHERE plan_beslut_sammantrade_id = %s",
-                     (k["id"], p["id"]))
-        conn.execute("UPDATE planversion SET beslut_sammantrade_id = %s WHERE beslut_sammantrade_id = %s",
-                     (k["id"], p["id"]))
-        conn.execute("DELETE FROM sammantrade WHERE id = %s", (p["id"],))
+        sammanslagen = sammanslagning.sla_ihop(conn, p["id"], k["id"], tid)
         ut.append({"organ": p["organ"], "datum": p["plan_datum"], "planerat_id": p["id"],
-                   "plan_starttid": p["plan_starttid"], "protokoll_id": k["id"], "starttid": k["starttid"]})
+                   "plan_starttid": p["plan_starttid"], "protokoll_id": k["id"], "starttid": k["starttid"],
+                   "sammanslagning": sammanslagen})
     return ut
 
 

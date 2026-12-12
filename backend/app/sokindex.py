@@ -49,6 +49,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 from . import markningar as markningsregler, protokolltolkning, sokvektorer
+from .rattelser import PARAGRAFEN_FINNS
 from .sources.harnosand import ORGAN
 
 logger = logging.getLogger(__name__)
@@ -202,10 +203,10 @@ def _organnamn(organ: str | None) -> str | None:
 def _sammantraden(conn: psycopg.Connection, omf: Omfang) -> dict[int, dict]:
     """Sammanträden med protokoll: dokument, OCR och om protokollet innehåller felaktigheter."""
     return {r["id"]: r for r in conn.execute(
-        """
+        f"""
         SELECT s.id, s.organ, s.datum, s.ocr, s.tolkning, s.dokument_id, d.typ AS dokument_typ, d.korning_id,
                EXISTS (SELECT 1 FROM rattelse r WHERE r.sammantrade_id = s.id AND r.status = 'publicerad'
-                       AND r.felet_i = 'protokollet') AS felaktigheter
+                       AND r.felet_i = 'protokollet' AND {PARAGRAFEN_FINNS}) AS felaktigheter
         FROM sammantrade s JOIN dokument d ON d.id = s.dokument_id
         WHERE %(s)s::bigint[] IS NULL OR s.id = ANY(%(s)s)
         ORDER BY s.id
@@ -669,8 +670,9 @@ def sok(conn: psycopg.Connection, q: str, organ: str | None = None, ar: int | No
     felaktigheter = {}
     if sammantraden:
         felaktigheter = {r["sammantrade_id"]: r["antal"] for r in conn.execute(
-            "SELECT sammantrade_id, count(*) AS antal FROM rattelse WHERE status = 'publicerad' "
-            "AND felet_i = 'protokollet' AND sammantrade_id = ANY(%s) GROUP BY sammantrade_id", (list(sammantraden),))}
+            "SELECT r.sammantrade_id, count(*) AS antal FROM rattelse r WHERE r.status = 'publicerad' "
+            f"AND r.felet_i = 'protokollet' AND r.sammantrade_id = ANY(%s) AND {PARAGRAFEN_FINNS} "
+            "GROUP BY r.sammantrade_id", (list(sammantraden),))}
     return {
         "antal": sum(per_typ.values()) if typ is None else per_typ.get(typ, 0),
         "per_typ": [{"typ": t, "namn": _TYPNAMN[t], "antal": per_typ.get(t, 0)} for t in TYPER],
