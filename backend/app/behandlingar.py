@@ -26,6 +26,7 @@ from datetime import date
 
 import psycopg
 
+from .gallande_uppgifter import rubrik_matchar
 from .kallelsepunkter import Kallelsenummer, efter_rattelser
 from .rattelser import Publicerade
 from .sources.harnosand import NIVA
@@ -47,8 +48,8 @@ def las(
     """Behandlingarna med publicerade rättelser.
 
     fran och till är år (båda inräknade) och utesluter sammanträden utan datum. organ är organets id,
-    arende ett ärendes id, arenden en lista med ärendens id, rubrik ett reguljärt uttryck (skiftlägesokänsligt) för den tolkade rubriken
-    och sammantraden en lista med sammanträdens id.
+    arende ett ärendes id, arenden en lista med ärendens id, rubrik ett reguljärt uttryck (skiftlägesokänsligt) för den
+    rättade eller den tolkade rubriken och sammantraden en lista med sammanträdens id.
     """
     villkor = []
     if sammantraden is not None:
@@ -64,7 +65,7 @@ def las(
     if arenden is not None:
         villkor.append("a.arende_id = ANY(%(arenden)s)")
     if rubrik is not None:
-        villkor.append("b.rubrik ~* %(rubrik)s")
+        villkor.append(rubrik_matchar("~*", "rubrik"))
     where = f"WHERE {' AND '.join(villkor)}" if villkor else ""
     rader = conn.execute(
         f"""

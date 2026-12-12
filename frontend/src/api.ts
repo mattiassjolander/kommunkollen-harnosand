@@ -1542,6 +1542,8 @@ export interface Ledamot {
     parti: string | null
     rost: Rostval
     partitillhorighet?: Periodmarkering | null
+    /** Publicerade rättelser av rösten eller partiet. */
+    rattelser?: Rattelser | null
     ersatt: { namn: string; parti: string | null } | null
     ja_forslag: string | null
     nej_forslag: string | null
@@ -2557,9 +2559,22 @@ export interface Krock {
   protokollet: string
   period: { id: number; parti: string; fran: string; till: string | null; status: Periodstatus }
 }
+/** En publicerad rättelse av partiet mot en publicerad period med ett annat parti (#328). Rättelsen gäller. */
+export interface Rattelsekrock {
+  sammantrade: { id: number; datum: string; organ: Organ }
+  /** Namnet som i protokollet. */
+  namn: string
+  /** Voteringen som rättelsen gäller, null för närvarolistan. */
+  paragraf: number | null
+  votering: number | null
+  rattelse: { id: number; parti: string | null }
+  period: { id: number; parti: string; fran: string; till: string | null; status: Periodstatus }
+}
 export interface Personkrockar {
   ledamot: { id: number; namn: string }
   krockar: Krock[]
+  /** Kan inte bekräftas: rättelsen eller perioden ändras eller återkallas i stället. */
+  rattelser: Rattelsekrock[]
 }
 export interface Periodperson {
   ledamot: { id: number; namn: string }

@@ -509,8 +509,12 @@ _Avoid_: Uppdaterad, reviderad (reviderad uppgift gäller källans egna ändring
 En persons parti, eller partilös, som redaktionen har fastställt för en period, från och med ett datum och till och med ett datum eller tills vidare, med en motivering. Den går igenom samma flöde som en rättelse. En publicerad period gäller vid sammanträden under perioden före protokollets uppgift, men efter en rättelse av en enskild förekomst. Två perioder för samma person överlappar inte, och en ny period får inte heller överlappa ett utkast eller en granskad period. En ny version av en period räknas inte som överlapp. En väntande period som inte ska publiceras kasseras.
 _Avoid_: Partiperiod (om protokollens perioder), partibyte
 
+**Gällande uppgift**:
+Uppgiften som visas när publicerade rättelser och publicerade perioder är pålagda på tolkningen. Den är samma i alla listor, filter och sidor. För ett parti gäller i ordning en publicerad rättelse av förekomsten, en publicerad fastställd partitillhörighet, protokollets uppgift och sist ett härlett parti, som märks med källan (ADR-0006). En rättelse gäller bara sin förekomst, så partiet i närvarolistan och i en votering kan skilja sig. Tolkningen finns kvar som underlag.
+_Avoid_: Rätt uppgift, effektiv uppgift, aktuell uppgift
+
 **Krock**:
-Ett sammanträde där protokollet uttryckligen anger ett annat parti än personens fastställda eller föreslagna partitillhörighet. Perioden gäller, och förekomsten markeras "Fastställt av redaktionen" med vad protokollet anger. Ett sammanträde där protokollet saknar parti är ingen krock.
+Ett sammanträde där protokollet uttryckligen anger ett annat parti än personens fastställda eller föreslagna partitillhörighet. Perioden gäller, och förekomsten markeras "Fastställt av redaktionen" med vad protokollet anger. Ett sammanträde där protokollet saknar parti är ingen krock. En krock är också när en publicerad rättelse av partiet och en publicerad period anger olika parti. Då gäller rättelsen, tills rättelsen eller perioden har ändrats eller återkallats.
 _Avoid_: Konflikt, avvikelse
 
 **Felaktighet i protokollet**:

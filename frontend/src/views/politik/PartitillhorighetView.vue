@@ -4,7 +4,8 @@
 // version, och en utgivare kan återkalla en publicerad. En utgivare kan också kassera ett utkast eller en granskad
 // period som inte ska publiceras, till exempel en dubblett (#202). Ersatta, återkallade och kasserade perioder
 // visas som historik.
-import { computed, inject, onMounted, ref, type Ref } from 'vue'
+import { computed, inject, nextTick, onMounted, ref, watch, type Ref } from 'vue'
+import { useRoute } from 'vue-router'
 import {
   aterkallaPartitillhorighet,
   EjInloggad,
@@ -27,6 +28,7 @@ import Periodpersoner from '../../components/Periodpersoner.vue'
 import Periodformular from '../../components/Periodformular.vue'
 import Kasseringsformular from '../../components/Kasseringsformular.vue'
 
+const route = useRoute()
 const utloggad = inject<() => void>('utloggad', () => {})
 const jag = inject<Ref<Jag | null>>('jag', ref(null))
 const roller = computed(() => jag.value?.roller ?? [])
@@ -70,7 +72,11 @@ async function ladda() {
     laddar.value = false
   }
 }
-onMounted(() => (behorig.value ? ladda() : (laddar.value = false)))
+// En länk från krocklistan pekar på en period (#328).
+const visaPerioden = () =>
+  nextTick(() => route.hash && document.getElementById(route.hash.slice(1))?.scrollIntoView())
+onMounted(() => (behorig.value ? ladda().then(visaPerioden) : (laddar.value = false)))
+watch(() => route.hash, visaPerioden)
 
 async function steg(t: Partitillhorighet, gor: (id: number) => Promise<unknown>) {
   arbetar.value = t.id

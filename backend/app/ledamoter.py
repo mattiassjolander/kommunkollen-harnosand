@@ -1,8 +1,9 @@
 """Ledamotsregister: personer ur protokollens närvarolistor (#30).
 
 En ledamot identifieras på namn, exakt som det står i protokollet. Partitillhörighet, roll och
-tjänstgöring läses per sammanträde ur närvaron (ADR-0004), så ett partibyte syns och inget parti
-fylls i från andra källor. Övriga närvarande (t.ex. tjänstepersoner) ingår inte.
+tjänstgöring läses per sammanträde ur närvaron (ADR-0004), så ett partibyte syns. Partiet är det som
+gäller med redaktionens rättelser och fastställda perioder (gallande_uppgifter.py). Övriga närvarande
+(t.ex. tjänstepersoner) ingår inte.
 
 En redaktör kan slå ihop namn som är samma person ("Britta Thyr" och "Knapp Britta Thyr") och
 dela upp en sammanslagning som blev fel. Personen visas under huvudnamnet, det namn som de andra
@@ -11,13 +12,12 @@ slogs ihop med.
 
 from __future__ import annotations
 
+from collections import defaultdict
 from collections.abc import Iterable
 
 import psycopg
 
-from . import partier, partitillhorighet
-from .partitillhorighet import Gallande
-from .rattelser import Publicerade
+from . import gallande_uppgifter, partitillhorighet
 from .sources.harnosand import organ_ref, ORGAN
 
 KATEGORIER = ("beslutande", "ej_tjanstgorande", "franvarande")
@@ -47,57 +47,35 @@ def _sorteringsnyckel(namn: str) -> str:
     return namn.casefold().translate(str.maketrans({"å": "{", "ä": "|", "ö": "}", "é": "e"}))
 
 
-_FOREKOMSTER = """
-    SELECT coalesce(l.huvud_id, l.id) AS person, l.id AS namn_id, n.namn, n.parti, n.roll, n.kategori,
-           n.tjanstgor_for, n.tjanstgor_for_parti, n.paragrafer, n.jav,
-           s.id AS sammantrade_id, s.organ, s.datum, s.starttid, s.tolkning,
-           -- Fastställd partitillhörighet vid sammanträdet (#100).
-           (SELECT t.parti FROM partitillhorighet t JOIN ledamot lp ON lp.id = t.ledamot_id
-            WHERE t.status = 'publicerad' AND coalesce(lp.huvud_id, lp.id) = coalesce(l.huvud_id, l.id)
-              AND s.datum >= t.fran AND (t.till IS NULL OR s.datum <= t.till) LIMIT 1) AS period_parti
-    FROM narvaro n
-    JOIN ledamot l ON l.namn = n.namn
-    JOIN sammantrade s ON s.id = n.sammantrade_id
-    WHERE n.kategori <> 'ovrig'
-"""
-
-
 def lista(conn: psycopg.Connection, q: str | None = None, parti: str | None = None,
           organ: str | None = None) -> list[dict]:
-    rader = conn.execute(
-        f"""
-        WITH f AS ({_FOREKOMSTER})
-        SELECT p.id, p.namn,
-               array_agg(DISTINCT f.namn) AS namn_varianter,
-               array_agg(DISTINCT f.organ) AS organ,
-               array_agg(DISTINCT coalesce(f.period_parti, f.parti, '')) AS partier,
-               (array_agg(coalesce(f.period_parti, f.parti) ORDER BY f.datum DESC NULLS LAST, f.starttid DESC NULLS LAST,
-                          f.sammantrade_id DESC))[1] AS senaste_parti,
-               count(DISTINCT f.sammantrade_id) AS antal_sammantraden,
-               max(f.datum) AS senast
-        FROM f JOIN ledamot p ON p.id = f.person
-        GROUP BY p.id, p.namn
-        """
-    ).fetchall()
+    huvudnamn = {r["id"]: r["namn"] for r in conn.execute("SELECT id, namn FROM ledamot WHERE huvud_id IS NULL")}
+    # Personens förekomster i tidsordning, med partiet som gäller utan härledning.
+    per_person: dict[int, list[dict]] = defaultdict(list)
+    for f in gallande_uppgifter.narvaro(conn):
+        per_person[f["person"]].append(f)
     ut = []
-    for r in rader:
-        if q and not any(q.casefold() in n.casefold() for n in [r["namn"], *r["namn_varianter"]]):
+    for person, forekomster in per_person.items():
+        namn, varianter = huvudnamn[person], {f["namn"] for f in forekomster}
+        partierna = {f["parti"] for f in forekomster if f["parti"]}
+        organen = {f["organ"] for f in forekomster}
+        if q and not any(q.casefold() in n.casefold() for n in {namn, *varianter}):
             continue
-        if parti and parti not in r["partier"]:
+        if parti and parti not in partierna:
             continue
-        if organ and organ not in r["organ"]:
+        if organ and organ not in organen:
             continue
+        sammantraden = _per_sammantrade(forekomster)
         ut.append({
-            "id": r["id"],
-            "namn": r["namn"],
-            "andra_namn": sorted(n for n in r["namn_varianter"] if n != r["namn"]),
-            "parti": r["senaste_parti"],
-            # Partierna personen haft enligt protokollen och fastställda partitillhörigheter ('-' = partilös).
-            # Saknat parti räknas inte.
-            "partier": sorted(p for p in r["partier"] if p),
-            "organ": [organ_ref(o) for o in sorted(r["organ"], key=list(ORGAN).index)],
-            "antal_sammantraden": r["antal_sammantraden"],
-            "senast": r["senast"],
+            "id": person,
+            "namn": namn,
+            "andra_namn": sorted(varianter - {namn}),
+            "parti": sammantraden[-1]["parti"],
+            # Partierna som har gällt för personen ('-' = partilös). Saknat parti räknas inte.
+            "partier": sorted(partierna),
+            "organ": [organ_ref(o) for o in sorted(organen, key=list(ORGAN).index)],
+            "antal_sammantraden": len(sammantraden),
+            "senast": sammantraden[-1]["datum"],
         })
     return sorted(ut, key=lambda p: _sorteringsnyckel(p["namn"]))
 
@@ -107,8 +85,7 @@ def _per_sammantrade(forekomster: list[dict]) -> list[dict]:
     tjänstgöring i närvarolistan. De slås ihop, med alla tjänstgöringar och paragrafer."""
     ut: dict[int, dict] = {}
     for f in forekomster:
-        tjanstgoring = ({"namn": f["tjanstgor_for"], "parti": f["tjanstgor_for_parti"], "paragrafer": f["paragrafer"]}
-                        if f["tjanstgor_for"] else None)
+        tjanstgoring = f["tjanstgor_for"] and f["tjanstgor_for"] | {"paragrafer": f["paragrafer"]}
         if (tidigare := ut.get(f["sammantrade_id"])) is None:
             ut[f["sammantrade_id"]] = dict(f) | {"tjanstgoringar": [tjanstgoring] if tjanstgoring else []}
             continue
@@ -161,27 +138,9 @@ def _las(conn: psycopg.Connection, ledamot_id: int) -> dict | None:
         """,
         {"p": person},
     ).fetchall()
-    forekomster = conn.execute(
-        f"""{_FOREKOMSTER} AND coalesce(l.huvud_id, l.id) = %s
-        ORDER BY s.datum NULLS FIRST, s.starttid NULLS FIRST, s.id""",
-        (person,),
-    ).fetchall()
+    forekomster = _per_sammantrade(gallande_uppgifter.narvaro(conn, person=person, harled=True))
     if not forekomster and rad["huvud_id"] is None and not [n for n in namn if n["huvud_id"]]:
         return None  # namnet finns inte längre i någon närvarolista
-    forekomster = _per_sammantrade(forekomster)
-    # Publicerade partirättelser och fastställda partitillhörigheter läggs på. Saknat parti härleds ur samma
-    # eller närmaste protokoll.
-    pub = Publicerade(conn, [f["sammantrade_id"] for f in forekomster])
-    gal = Gallande(conn, [n for f in forekomster for n in (f["namn"], *(t["namn"] for t in f["tjanstgoringar"]))])
-    for f in forekomster:
-        pub.person(f["sammantrade_id"], f)
-        gal.satt(f, f["datum"])
-        f["tjanstgor_for_parti"] = (gal.satt({"namn": f["tjanstgor_for"], "parti": f["tjanstgor_for_parti"]},
-                                             f["datum"]) or {}).get("parti") if f["tjanstgor_for"] else None
-        for t in f["tjanstgoringar"]:
-            gal.satt(t, f["datum"])
-        if f["parti"] is None:
-            partier.fyll_i(conn, f["sammantrade_id"], [f])
 
     per_organ: dict[str, dict] = {}
     for f in forekomster:
@@ -215,8 +174,7 @@ def _las(conn: psycopg.Connection, ledamot_id: int) -> dict | None:
                 "namn": f["namn"], "parti": f["parti"], "parti_harlett": f.get("parti_harlett"),
                 "rattelser": f.get("rattelser"), "partitillhorighet": f.get("partitillhorighet"),
                 "roll": f["roll"], "kategori": f["kategori"],
-                "tjanstgor_for": {"namn": f["tjanstgor_for"], "parti": f["tjanstgor_for_parti"]}
-                if f["tjanstgor_for"] else None,
+                "tjanstgor_for": f["tjanstgor_for"] and {k: f["tjanstgor_for"][k] for k in ("namn", "parti")},
                 "tjanstgoringar": f["tjanstgoringar"],
                 "paragrafer": f["paragrafer"], "jav": f["jav"],
             }
@@ -228,33 +186,26 @@ def _las(conn: psycopg.Connection, ledamot_id: int) -> dict | None:
 
 def _roster(conn: psycopg.Connection, namn: list[str]) -> list[dict]:
     """Personens röster i voteringar under något av sina namn, senaste först."""
-    rader = conn.execute(
+    roster = gallande_uppgifter.roster(conn, namn=namn)
+    voteringar = {v["id"]: v for v in gallande_uppgifter.satt_rubriker(conn, conn.execute(
         """
-        SELECT r.namn, r.parti, r.rost, r.ersatt, r.ersatt_parti,
-               v.ordning, v.ja_forslag, v.nej_forslag, v.vinnare, v.resultat,
-               (SELECT count(*) FROM votering v2 WHERE v2.behandling_id = b.id) AS antal_voteringar,
-               b.paragraf, b.rubrik, s.id AS sammantrade_id, s.datum, s.organ
-        FROM rost r
-        JOIN votering v ON v.id = r.votering_id
-        JOIN behandling b ON b.id = v.behandling_id
-        JOIN sammantrade s ON s.id = b.sammantrade_id
-        WHERE r.namn = ANY(%s)
-        ORDER BY s.datum DESC, s.id DESC, b.ordning, v.ordning
+        SELECT v.id, v.ja_forslag, v.nej_forslag, v.vinnare, v.resultat, b.sammantrade_id, b.paragraf, b.rubrik,
+               (SELECT count(*) FROM votering v2 WHERE v2.behandling_id = b.id) AS antal_voteringar
+        FROM votering v JOIN behandling b ON b.id = v.behandling_id WHERE v.id = ANY(%s)
         """,
-        (namn,),
-    ).fetchall()
-    gal = Gallande(conn, [n for r in rader for n in (r["namn"], r["ersatt"])])
+        (list({r["votering_id"] for r in roster}),),
+    ).fetchall())}
     return [
         {
             "sammantrade": {"id": r["sammantrade_id"], "datum": r["datum"], "organ": organ_ref(r["organ"])},
-            "paragraf": r["paragraf"], "rubrik": r["rubrik"],
-            "votering": r["ordning"] + 1, "antal_voteringar": r["antal_voteringar"],
-            **gal.satt({"namn": r["namn"], "parti": r["parti"]}, r["datum"]), "rost": r["rost"],
-            "ersatt": gal.satt({"namn": r["ersatt"], "parti": r["ersatt_parti"]}, r["datum"]) if r["ersatt"] else None,
-            "ja_forslag": r["ja_forslag"], "nej_forslag": r["nej_forslag"],
-            "vinnare": r["vinnare"], "resultat": r["resultat"],
+            "paragraf": r["paragraf"], "rubrik": v["rubrik"],
+            "votering": r["votering"], "antal_voteringar": v["antal_voteringar"],
+            "namn": r["namn"], "parti": r["parti"], "rost": r["rost"], "ersatt": r["ersatt"],
+            **{k: r[k] for k in ("rattelser", "partitillhorighet") if k in r},
+            "ja_forslag": v["ja_forslag"], "nej_forslag": v["nej_forslag"],
+            "vinnare": v["vinnare"], "resultat": v["resultat"],
         }
-        for r in rader
+        for r in roster for v in (voteringar[r["votering_id"]],)
     ]
 
 

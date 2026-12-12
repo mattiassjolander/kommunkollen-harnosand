@@ -11,9 +11,8 @@ Sidan har två delar och ett underlag:
 - **Underlag:** antalet voteringar i urvalet, voteringar utan röstlista (som inte räknas), röster utan parti och
   partier som röstade delat.
 
-Rösterna läses ur voteringslistorna med redaktionens publicerade rättelser. Partiet är det som gäller vid
-sammanträdet, med samma regel som Topplistor: protokollet, eller fastställd partitillhörighet (`Gallande`). En röst
-från en partilös ledamot eller utan parti räknas inte för något parti och redovisas i underlaget.
+Rösterna och partierna är de som gäller vid sammanträdet, med redaktionens rättelser och fastställda
+partitillhörigheter (gallande_uppgifter.py). En röst från en partilös ledamot eller utan parti räknas inte för något parti och redovisas i underlaget.
 
 Urvalet är ett kalenderår eller en mandatperiod, som Topplistor, och ett organ eller alla organ. Standard är
 kommunfullmäktige och den pågående mandatperioden. Partierna står i bokstavsordning efter förkortning, och kolumnerna är de partier som
@@ -28,10 +27,8 @@ from itertools import combinations
 
 import psycopg
 
-from . import behandlingar, topplistor
+from . import behandlingar, gallande_uppgifter, topplistor
 from .arenden import NIVA
-from .partitillhorighet import Gallande
-from .rattelser import Publicerade
 from .sammansattning import PERIODER, periodnamn
 from .sources.harnosand import ORGAN, organ_ref
 from .statistik import tillgangliga_ar
@@ -112,12 +109,8 @@ def berakna(conn: psycopg.Connection, valt: dict) -> dict:
         "SELECT id, behandling_id, ordning, ja_forslag, nej_forslag, vinnare FROM votering "
         "WHERE behandling_id = ANY(%s) ORDER BY behandling_id, ordning", (list(ids),)).fetchall()
     per_votering: dict[int, list[dict]] = defaultdict(list)
-    for r in conn.execute(
-            "SELECT votering_id, namn, parti, rost FROM rost WHERE votering_id = ANY(%s) ORDER BY votering_id, ordning",
-            ([v["id"] for v in voteringar],)):
-        per_votering[r["votering_id"]].append(dict(r))
-    pub = Publicerade(conn, sorted({b["sammantrade_id"] for b in rader}))
-    gal = Gallande(conn, [r["namn"] for rs in per_votering.values() for r in rs])
+    for r in gallande_uppgifter.roster(conn, behandlingar=ids):
+        per_votering[r["votering_id"]].append(r)
 
     med_lista, utan_lista = [], []
     utan_parti = partilosa = 0
@@ -134,7 +127,6 @@ def berakna(conn: psycopg.Connection, valt: dict) -> dict:
             continue
         per_parti: dict[str, list[str]] = defaultdict(list)
         for r in per_votering[v["id"]]:
-            r = gal.satt(pub.rost(b["sammantrade_id"], b["paragraf"], nummer, r), b["datum"])
             if not r.get("parti"):
                 utan_parti += 1
             elif r["parti"] == PARTILOS:

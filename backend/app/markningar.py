@@ -37,10 +37,9 @@ from typing import Iterable
 
 import psycopg
 
-from . import behandlingar
+from . import behandlingar, gallande_uppgifter
 from .aterkommande import handelse
 from .behandlingstyper import TYPER
-from .rattelser import Publicerade
 
 # id → visningsnamn, i den ordning de visas.
 BEHANDLING: dict[str, str] = {
@@ -185,22 +184,18 @@ def voteringsresultat(conn: psycopg.Connection, rader: list[dict]) -> dict[int, 
             "SELECT id, behandling_id, ordning, ja, nej, ja_forslag, nej_forslag, vinnare FROM votering "
             "WHERE behandling_id = ANY(%s) ORDER BY ordning", (ids,)):
         voteringar[v["behandling_id"]].append(dict(v))
-    utan_siffror = [v["id"] for vs in voteringar.values() for v in vs if v["ja"] is None or v["nej"] is None]
-    roster: dict[int, list[dict]] = defaultdict(list)
+    utan_siffror = {v["behandling_id"] for vs in voteringar.values() for v in vs if v["ja"] is None or v["nej"] is None}
+    roster: dict[int, list[str]] = defaultdict(list)
     if utan_siffror:
-        for r in conn.execute("SELECT votering_id, namn, rost FROM rost WHERE votering_id = ANY(%s) ORDER BY ordning",
-                              (utan_siffror,)):
-            roster[r["votering_id"]].append(dict(r))
-    pub = Publicerade(conn, list({r["sammantrade_id"] for r in rader})) if utan_siffror else None
+        for r in gallande_uppgifter.roster(conn, behandlingar=utan_siffror):
+            roster[r["votering_id"]].append(r["rost"])
     ut: dict[int, list[dict]] = {}
     for b in rader:
         resultat = []
         for v in voteringar.get(b["id"], []):
             ja, nej = v["ja"], v["nej"]
             if (ja is None or nej is None) and roster.get(v["id"]):
-                lista = [pub.rost(b["sammantrade_id"], b["paragraf"], v["ordning"] + 1, dict(r))["rost"]
-                         for r in roster[v["id"]]]
-                ja, nej = lista.count("ja"), lista.count("nej")
+                ja, nej = roster[v["id"]].count("ja"), roster[v["id"]].count("nej")
             elif ja is None or nej is None:
                 ja = nej = None
             resultat.append({"ordning": v["ordning"] + 1, "ja": ja, "nej": nej,

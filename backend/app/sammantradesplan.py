@@ -410,7 +410,7 @@ def _tom() -> dict:
 
 def beslut_om_planer(conn: psycopg.Connection) -> dict[tuple[str, int], dict]:
     """(organ, år) → besluten om organets sammanträdesplan för året och de datum som gäller enligt dem."""
-    # Rättade beslut gäller (ADR-0002). Rubriken väljs på tolkningen och prövas igen efter rättelsen.
+    # Rättade beslut gäller (ADR-0002). Sökningen träffar också den tolkade rubriken, så den rättade prövas igen.
     rader = [r for r in behandlingar.las(conn, rubrik=_PLANRUBRIK)
              if r["beslut"] and r["datum"] is not None and re.search(_PLANRUBRIK, r["rubrik"] or "", re.I)]
     rader.sort(key=lambda r: (r["datum"], r["paragraf"]))

@@ -24,7 +24,7 @@ from datetime import date, datetime, timezone
 
 import psycopg
 
-from . import kassering
+from . import gallande_uppgifter, kassering
 from .sources.harnosand import ORGAN, organ_ref
 from .sources.valmyndigheten import VALDAG, Valdata
 
@@ -184,18 +184,6 @@ def _liknar(a: str, b: str) -> bool:
     return len(kort) >= 2 and kort <= lang
 
 
-_PARTIER_I_REGISTRET = """
-    SELECT coalesce(l.huvud_id, l.id) AS person,
-           array_remove(array_agg(DISTINCT coalesce(
-               (SELECT t.parti FROM partitillhorighet t JOIN ledamot lp ON lp.id = t.ledamot_id
-                WHERE t.status = 'publicerad' AND coalesce(lp.huvud_id, lp.id) = coalesce(l.huvud_id, l.id)
-                  AND s.datum >= t.fran AND (t.till IS NULL OR s.datum <= t.till) LIMIT 1),
-               n.parti)), NULL) AS partier
-    FROM narvaro n JOIN ledamot l ON l.namn = n.namn JOIN sammantrade s ON s.id = n.sammantrade_id
-    WHERE n.kategori <> 'ovrig'
-    GROUP BY 1
-"""
-
 _VALPERSONER = """
     SELECT valar, kandidatnummer, namn, parti FROM valledamot
     UNION ALL SELECT valar, kandidatnummer, namn, parti FROM valersattare
@@ -213,7 +201,9 @@ def _valpersoner(conn: psycopg.Connection) -> dict[tuple[int, int], dict]:
 
 def forslag_och_automatiska(conn: psycopg.Connection) -> dict[tuple[int, int, int], tuple[str, str]]:
     """(valår, kandidatnummer, person) → (status, skäl) för alla matchningar mellan valet och registret."""
-    partier = {r["person"]: {p for p in r["partier"] if p != "-"} for r in conn.execute(_PARTIER_I_REGISTRET)}
+    partier: dict[int, set[str]] = defaultdict(set)
+    for r in gallande_uppgifter.narvaro(conn):
+        partier[r["person"]] |= {r["parti"]} - {None, "-"}
     if not partier:
         return {}
     namn_till_personer: dict[str, set[int]] = defaultdict(set)
@@ -662,23 +652,17 @@ def _valda_kf(conn: psycopg.Connection, fakta: Fakta, ar: int) -> dict | None:
     }
 
 
-_NARVARO = """
-    SELECT DISTINCT ON (s.id, coalesce(l.huvud_id, l.id))
-           s.id AS sammantrade_id, s.datum, coalesce(l.huvud_id, l.id) AS person, n.roll, n.kategori,
-           coalesce((SELECT t.parti FROM partitillhorighet t JOIN ledamot lp ON lp.id = t.ledamot_id
-                     WHERE t.status = 'publicerad' AND coalesce(lp.huvud_id, lp.id) = coalesce(l.huvud_id, l.id)
-                       AND s.datum >= t.fran AND (t.till IS NULL OR s.datum <= t.till) LIMIT 1), n.parti) AS parti
-    FROM narvaro n JOIN ledamot l ON l.namn = n.namn JOIN sammantrade s ON s.id = n.sammantrade_id
-    WHERE n.kategori <> 'ovrig' AND s.organ = %(organ)s AND s.datum BETWEEN %(fran)s AND %(till)s
-    ORDER BY s.id, coalesce(l.huvud_id, l.id), n.kategori = 'beslutande' DESC
-"""
-
-
 def _ur_protokollen(conn: psycopg.Connection, fakta: Fakta, organ: str, ar: int) -> tuple[dict | None, dict | None]:
     """Valda (ordinarie ledamöter enligt närvarolistorna) och tjänstgörande, för andra organ än fullmäktige och
     för tjänstgörande i fullmäktige."""
     fran, till = PERIODER[ar]
-    rader = conn.execute(_NARVARO, {"organ": organ, "fran": fran, "till": till}).fetchall()
+    # En rad per person och sammanträde, i första hand som beslutande.
+    per: dict[tuple[int, int], dict] = {}
+    for r in gallande_uppgifter.narvaro(conn, organ=organ, fran=fran, till=till):
+        nyckel = (r["sammantrade_id"], r["person"])
+        if nyckel not in per or (r["kategori"] == "beslutande" and per[nyckel]["kategori"] != "beslutande"):
+            per[nyckel] = r
+    rader = list(per.values())
     if not rader:
         return None, None
     tjanst = [(r["parti"], fakta.kon.get(r["person"]), fakta.alder(r["person"], r["datum"]))
