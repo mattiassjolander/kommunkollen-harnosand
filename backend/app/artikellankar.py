@@ -18,8 +18,8 @@ from datetime import date, datetime, timezone
 
 import psycopg
 
-from . import kassering
 from .gallande_uppgifter import satt_rubriker
+from .publicering import EjTillatet, Flode, Konflikt, Ogiltig, Texter
 from .sources.harnosand import organ_ref
 
 _ADRESS = re.compile(r"^https?://[^\s/]+\.[^\s]+$", re.IGNORECASE)
@@ -28,20 +28,16 @@ MAX_KALLA = 100
 MAX_ADRESS = 2000
 
 
-class Ogiltig(ValueError):
-    pass
+# Granska, publicera, återkalla och kassera (#330). En länk har inga versioner och ersätter inget.
+FLODE = Flode(
+    "artikellank", redaktor="redaktor", innehall=("sammantrade_id", "paragraf", "url", "titel", "kalla", "datum"),
+    las=lambda conn, i: las(conn, i),
+    texter=Texter("länken", "en publicerad länk", "en granskad länk", "Ingen godkänner sin egen länk"),
+)
+granska, publicera, aterkalla, kassera = FLODE.granska, FLODE.publicera, FLODE.aterkalla, FLODE.kassera
 
-
-class EjTillatet(Exception):
-    pass
-
-
-class Konflikt(Exception):
-    pass
-
-
-_SELECT = """
-    SELECT a.*, s.datum AS sammantrade_datum, s.organ, b.rubrik
+_SELECT = f"""
+    SELECT a.*, {FLODE.markor("a")} AS versionsmarkor, s.datum AS sammantrade_datum, s.organ, b.rubrik
     FROM artikellank a
     JOIN sammantrade s ON s.id = a.sammantrade_id
     LEFT JOIN LATERAL (
@@ -64,7 +60,7 @@ def _ut(r: dict, redaktion: bool = True) -> dict:
     if redaktion:
         ut |= {k: _iso(r[k]) if isinstance(r[k], datetime) else r[k] for k in (
             "status", "redaktor", "skapad", "granskad_av", "granskad", "publicerad_av", "publicerad",
-            "aterkallad_av", "aterkallad", "aterkallelse")}
+            "aterkallad_av", "aterkallad", "aterkallelse", "versionsmarkor")}
     return ut
 
 
@@ -135,6 +131,7 @@ def skapa(conn: psycopg.Connection, data: dict, redaktor: str, idag: date,
 
 def ta_bort(conn: psycopg.Connection, lank_id: int, anvandare: str) -> None:
     """Redaktören tar bort sitt eget utkast."""
+    FLODE.sparra(conn, lank_id)
     r = _hamta(conn, lank_id)
     if r["redaktor"] != anvandare:
         raise EjTillatet("Bara den som skrev utkastet kan ta bort det")
@@ -142,55 +139,6 @@ def ta_bort(conn: psycopg.Connection, lank_id: int, anvandare: str) -> None:
         raise Konflikt(f"Bara ett utkast kan tas bort, länken är {r['status']}")
     conn.execute("DELETE FROM artikellank WHERE id = %s", (lank_id,))
     conn.commit()
-
-
-def _godkann(conn: psycopg.Connection, lank_id: int, utgivare: str, fran: str) -> dict:
-    r = _hamta(conn, lank_id)
-    if r["redaktor"] == utgivare:
-        raise EjTillatet("Ingen godkänner sin egen länk")
-    if r["status"] != fran:
-        raise Konflikt(f"Länken är {r['status']}, inte {fran}")
-    return r
-
-
-def granska(conn: psycopg.Connection, lank_id: int, utgivare: str, nu: datetime | None = None) -> dict:
-    _godkann(conn, lank_id, utgivare, "utkast")
-    conn.execute("UPDATE artikellank SET status = 'granskad', granskad_av = %s, granskad = %s WHERE id = %s",
-                 (utgivare, nu or datetime.now(timezone.utc), lank_id))
-    conn.commit()
-    return las(conn, lank_id)
-
-
-def publicera(conn: psycopg.Connection, lank_id: int, utgivare: str, nu: datetime | None = None) -> dict:
-    _godkann(conn, lank_id, utgivare, "granskad")
-    conn.execute("UPDATE artikellank SET status = 'publicerad', publicerad_av = %s, publicerad = %s WHERE id = %s",
-                 (utgivare, nu or datetime.now(timezone.utc), lank_id))
-    conn.commit()
-    return las(conn, lank_id)
-
-
-def aterkalla(conn: psycopg.Connection, lank_id: int, data: dict, utgivare: str,
-              nu: datetime | None = None) -> dict:
-    """En utgivare återkallar en publicerad länk direkt, med motivering."""
-    r = _hamta(conn, lank_id)
-    if r["status"] != "publicerad":
-        raise Konflikt(f"Bara en publicerad länk kan återkallas, den här är {r['status']}")
-    motivering = (data.get("motivering") or "").strip()
-    if not motivering:
-        raise Ogiltig("Ange varför länken återkallas")
-    conn.execute(
-        "UPDATE artikellank SET status = 'aterkallad', aterkallad_av = %s, aterkallad = %s, aterkallelse = %s "
-        "WHERE id = %s", (utgivare, nu or datetime.now(timezone.utc), motivering, lank_id))
-    conn.commit()
-    return las(conn, lank_id)
-
-
-def kassera(conn: psycopg.Connection, lank_id: int, data: dict, utgivare: str) -> dict:
-    """En utgivare kasserar ett utkast eller en granskad länk som inte ska publiceras."""
-    kassering.kassera(conn, "artikellank", _hamta(conn, lank_id), data, utgivare, vad="en granskad länk",
-                      uppgiften="länken", konflikt=Konflikt, ogiltig=Ogiltig)
-    conn.commit()
-    return las(conn, lank_id)
 
 
 # Läsaren: bara publicerade länkar, nyast artikel först. En länk till en paragraf som inte finns i sammanträdet

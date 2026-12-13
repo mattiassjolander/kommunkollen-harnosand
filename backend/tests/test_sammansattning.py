@@ -12,7 +12,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 
 import pytest
-from conftest import INSPELNINGAR, skapa_app
+from conftest import INSPELNINGAR, Klient, skapa_app
 from fastapi.testclient import TestClient
 from test_protokoll import kf
 from test_rattelser import logga_in
@@ -105,8 +105,8 @@ def test_ersattare_och_rostberattigade():
 
 @pytest.fixture
 def api(database_url: str, google) -> TestClient:
-    a = TestClient(skapa_app(database_url, google, kallor=[*kf(), Valmyndigheten(anrop_per_sekund=None)],
-                             anonym_lasning=True))
+    a = Klient(skapa_app(database_url, google, kallor=[*kf(), Valmyndigheten(anrop_per_sekund=None)],
+                         anonym_lasning=True))
     logga_in(a, "redaktor")
     svar = a.post("/api/insamlingar")
     assert svar.status_code == 200 and svar.json()["status"] == "lyckad", svar.text

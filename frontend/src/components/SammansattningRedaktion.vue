@@ -5,6 +5,7 @@
 // kasserade och återkallade uppgifter visas som historik.
 import { computed, onMounted, ref } from 'vue'
 import {
+  Andrad,
   avvisaValkoppling,
   bekraftaValkoppling,
   granskaPersonuppgift,
@@ -58,15 +59,23 @@ async function ladda() {
 }
 onMounted(ladda)
 
-async function gor(steg: () => Promise<unknown>) {
+// Felet från ett steg för en väntande uppgift, i raden som det gäller.
+const stegfel = ref<{ id: number; text: string } | null>(null)
+
+// Har uppgiften ändrats sedan den hämtades visas den nya versionen, och knappen gäller därefter den (#330).
+async function gor(steg: () => Promise<unknown>, uppgift?: Personuppgift) {
   fel.value = null
+  stegfel.value = null
   try {
     await steg()
     kasseras.value = null
     await ladda()
     emit('andrat')
   } catch (e) {
-    fel.value = e instanceof Error ? e.message : String(e)
+    if (e instanceof Andrad) await ladda()
+    const text = e instanceof Error ? e.message : String(e)
+    if (uppgift && vantande.value.some((u) => u.id === uppgift.id)) stegfel.value = { id: uppgift.id, text }
+    else fel.value = text
   }
 }
 
@@ -169,20 +178,21 @@ function valtext(k: Valkoppling): string {
         <span class="knappar">
           <template v-if="props.utgivare && u.redaktor !== props.epost">
             <button v-if="u.status === 'utkast'" type="button" data-testid="granska"
-                    @click="gor(() => granskaPersonuppgift(u.id))">Granska</button>
+                    @click="gor(() => granskaPersonuppgift(u), u)">Granska</button>
             <button v-else type="button" data-testid="publicera"
-                    @click="gor(() => publiceraPersonuppgift(u.id))">Publicera</button>
+                    @click="gor(() => publiceraPersonuppgift(u), u)">Publicera</button>
           </template>
           <button v-if="props.utgivare && kasseras !== u.id" type="button" data-testid="kassera"
                   @click="kasseras = u.id">Kassera</button>
           <button v-if="u.status === 'utkast' && u.redaktor === props.epost" type="button"
-                  @click="gor(() => taBortPersonuppgift(u.id))">Ta bort</button>
+                  @click="gor(() => taBortPersonuppgift(u.id), u)">Ta bort</button>
         </span>
+        <p v-if="stegfel?.id === u.id" class="fel hel" role="alert" data-testid="stegfel">{{ stegfel.text }}</p>
         <Kasseringsformular
           v-if="kasseras === u.id"
           class="hel"
           uppgiften="uppgiften"
-          @kassera="(m) => gor(() => kasseraPersonuppgift(u.id, m))"
+          @kassera="(m) => gor(() => kasseraPersonuppgift(u, m), u)"
           @avbryt="kasseras = null"
         />
       </li>

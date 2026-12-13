@@ -7,6 +7,7 @@
 import { computed, inject, nextTick, onMounted, ref, watch, type Ref } from 'vue'
 import { useRoute } from 'vue-router'
 import {
+  Andrad,
   aterkallaPartitillhorighet,
   EjInloggad,
   granskaPartitillhorighet,
@@ -39,6 +40,8 @@ const arRedaktor = computed(() => roller.value.includes('redaktor'))
 const alla = ref<Partitillhorighet[]>([])
 const laddar = ref(true)
 const fel = ref<string | null>(null)
+// Felet från ett steg, i kortet som det gäller. En batch har sitt nummer med minustecken.
+const stegfel = ref<{ id: number; text: string } | null>(null)
 const arbetar = ref<number | null>(null)
 // En ny version, en återkallelse eller en kassering, för en period i taget.
 const andras = ref<{ id: number; lage: 'version' | 'aterkalla' | 'kassera' } | null>(null)
@@ -78,17 +81,19 @@ const visaPerioden = () =>
 onMounted(() => (behorig.value ? ladda().then(visaPerioden) : (laddar.value = false)))
 watch(() => route.hash, visaPerioden)
 
-async function steg(t: Partitillhorighet, gor: (id: number) => Promise<unknown>) {
+// Har uppgiften ändrats sedan den hämtades visas den nya versionen, och knappen gäller därefter den (#330).
+async function steg(t: Partitillhorighet, gor: (t: Partitillhorighet) => Promise<unknown>) {
   arbetar.value = t.id
-  fel.value = null
+  stegfel.value = null
   try {
-    await gor(t.id)
+    await gor(t)
     andras.value = null
     aterkallelse.value = ''
     await ladda()
   } catch (e) {
     if (e instanceof EjInloggad) return utloggad()
-    fel.value = e instanceof Error ? e.message : String(e)
+    if (e instanceof Andrad) await ladda()
+    stegfel.value = { id: t.id, text: e instanceof Error ? e.message : String(e) }
   } finally {
     arbetar.value = null
   }
@@ -110,15 +115,17 @@ function batcher(status: Periodstatus) {
   for (const t of alla.value) if (t.batch !== null && t.status === status) ut.set(t.batch, [...(ut.get(t.batch) ?? []), t])
   return [...ut].map(([batch, perioder]) => ({ batch, perioder, egen: perioder.some(egen) }))
 }
-async function batchsteg(batch: number, gor: (b: number) => Promise<unknown>) {
+// Har någon period ändrats nekas hela batchen, och beskedet anger personerna (#330).
+async function batchsteg(batch: number, perioder: Partitillhorighet[], gor: typeof granskaPeriodbatch) {
   arbetar.value = -batch
-  fel.value = null
+  stegfel.value = null
   try {
-    await gor(batch)
+    await gor(batch, perioder)
     await ladda()
   } catch (e) {
     if (e instanceof EjInloggad) return utloggad()
-    fel.value = e instanceof Error ? e.message : String(e)
+    if (e instanceof Andrad) await ladda()
+    stegfel.value = { id: -batch, text: e instanceof Error ? e.message : String(e) }
   } finally {
     arbetar.value = null
   }
@@ -151,20 +158,23 @@ const ersatter = (t: Partitillhorighet) => alla.value.find((x) => x.id === t.ers
       </h2>
       <p class="anteckning">{{ g.text }}</p>
       <template v-if="arUtgivare && (g.status === 'utkast' || g.status === 'granskad')">
-        <div v-for="b in batcher(g.status)" :key="b.batch" class="batch" data-testid="batch" :data-batch="b.batch">
-          <span>Batch {{ b.batch }}: {{ b.perioder.length }} {{ b.perioder.length === 1 ? 'period' : 'perioder' }}</span>
-          <button
-            v-if="!b.egen"
-            type="button"
-            class="knapp primar"
-            :disabled="arbetar === -b.batch"
-            :data-testid="g.status === 'utkast' ? 'granska-batch' : 'publicera-batch'"
-            @click="batchsteg(b.batch, g.status === 'utkast' ? granskaPeriodbatch : publiceraPeriodbatch)"
-          >
-            {{ g.status === 'utkast' ? 'Markera hela batchen som granskad' : 'Publicera hela batchen' }}
-          </button>
-          <span v-else class="anteckning">Din egen batch. En annan utgivare godkänner den.</span>
-        </div>
+        <template v-for="b in batcher(g.status)" :key="b.batch">
+          <div class="batch" data-testid="batch" :data-batch="b.batch">
+            <span>Batch {{ b.batch }}: {{ b.perioder.length }} {{ b.perioder.length === 1 ? 'period' : 'perioder' }}</span>
+            <button
+              v-if="!b.egen"
+              type="button"
+              class="knapp primar"
+              :disabled="arbetar === -b.batch"
+              :data-testid="g.status === 'utkast' ? 'granska-batch' : 'publicera-batch'"
+              @click="batchsteg(b.batch, b.perioder, g.status === 'utkast' ? granskaPeriodbatch : publiceraPeriodbatch)"
+            >
+              {{ g.status === 'utkast' ? 'Markera hela batchen som granskad' : 'Publicera hela batchen' }}
+            </button>
+            <span v-else class="anteckning">Din egen batch. En annan utgivare godkänner den.</span>
+          </div>
+          <p v-if="stegfel?.id === -b.batch" class="fel batchfel" role="alert" :data-batchfel="b.batch">{{ stegfel.text }}</p>
+        </template>
       </template>
       <ul class="lista" :data-testid="`perioder-${g.status}`">
         <li
@@ -199,6 +209,7 @@ const ersatter = (t: Partitillhorighet) => alla.value.find((x) => x.id === t.ers
               · granskad av {{ t.granskad_av }}</template
             ><template v-if="t.publicerad_av"> · publicerad av {{ t.publicerad_av }}</template>
           </p>
+          <p v-if="stegfel?.id === t.id" class="fel" role="alert" data-testid="stegfel">{{ stegfel.text }}</p>
           <div class="knappar">
             <template v-if="arUtgivare && !egen(t)">
               <button
@@ -240,7 +251,7 @@ const ersatter = (t: Partitillhorighet) => alla.value.find((x) => x.id === t.ers
               class="knapp"
               :disabled="arbetar === t.id"
               data-testid="ta-bort"
-              @click="steg(t, taBortPartitillhorighet)"
+              @click="steg(t, (x) => taBortPartitillhorighet(x.id))"
             >
               Ta bort utkastet
             </button>
@@ -276,14 +287,14 @@ const ersatter = (t: Partitillhorighet) => alla.value.find((x) => x.id === t.ers
             v-else-if="andras?.id === t.id && andras.lage === 'kassera'"
             uppgiften="perioden"
             :arbetar="arbetar === t.id"
-            @kassera="(m) => steg(t, (id) => kasseraPartitillhorighet(id, m))"
+            @kassera="(m) => steg(t, (x) => kasseraPartitillhorighet(x, m))"
             @avbryt="andras = null"
           />
           <form
             v-else-if="andras?.id === t.id"
             class="aterkalla"
             data-testid="aterkalla-formular"
-            @submit.prevent="steg(t, (id) => aterkallaPartitillhorighet(id, aterkallelse))"
+            @submit.prevent="steg(t, (x) => aterkallaPartitillhorighet(x, aterkallelse))"
           >
             <label>
               Varför perioden återkallas
@@ -409,6 +420,15 @@ const ersatter = (t: Partitillhorighet) => alla.value.find((x) => x.id === t.ers
   display: flex;
   gap: 12px;
   align-items: center;
+  margin: 8px 0 0;
+  font-size: 13px;
+}
+/* På kortytan: felfärgen når inte 4,5:1 mot sidans bakgrund. */
+.batchfel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 8px 12px;
   margin: 8px 0 0;
   font-size: 13px;
 }

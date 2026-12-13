@@ -28,23 +28,11 @@ from __future__ import annotations
 import re
 from collections import defaultdict
 from collections.abc import Iterable
-from datetime import date, datetime, timezone
+from datetime import date
 
 import psycopg
 
-from . import kassering
-
-
-class Ogiltig(ValueError):
-    """Perioden är inte giltig."""
-
-
-class EjTillatet(PermissionError):
-    """Användaren får inte göra det här med perioden."""
-
-
-class Konflikt(Exception):
-    """Perioden har inte den status som steget kräver, eller överlappar en annan period."""
+from .publicering import EjTillatet, Flode, Konflikt, Ogiltig, Texter
 
 _PARTI = re.compile(r"[A-ZÅÄÖ]{1,4}|-")
 STATUSAR = ("utkast", "granskad", "publicerad", "ersatt", "aterkallad")
@@ -159,34 +147,6 @@ def ta_bort(conn: psycopg.Connection, period_id: int, redaktor: str) -> None:
     conn.execute("DELETE FROM partitillhorighet WHERE id = %s", (period_id,))
 
 
-def _godkann(conn: psycopg.Connection, period_id: int, utgivare: str, fran: str) -> dict:
-    t = _hamta(conn, period_id)
-    if t["redaktor"] == utgivare:
-        raise EjTillatet("Ingen godkänner sin egen registrering")
-    if t["status"] != fran:
-        raise Konflikt(f"Perioden är {t['status']}, inte {fran}")
-    return t
-
-
-def granska(conn: psycopg.Connection, period_id: int, utgivare: str) -> dict:
-    _godkann(conn, period_id, utgivare, "utkast")
-    conn.execute("UPDATE partitillhorighet SET status = 'granskad', granskad_av = %s, granskad = %s WHERE id = %s",
-                 (utgivare, datetime.now(timezone.utc), period_id))
-    return las(conn, period_id)
-
-
-def publicera(conn: psycopg.Connection, period_id: int, utgivare: str) -> dict:
-    t = _godkann(conn, period_id, utgivare, "granskad")
-    # Andra perioder kan ha publicerats sedan utkastet skrevs. Väntande perioder hindrar inte publiceringen.
-    _overlappar(conn, t["person"], t["fran"], t["till"], [period_id, t["ersatter_id"]], vantande=False)
-    if t["ersatter_id"] is not None:
-        conn.execute("UPDATE partitillhorighet SET status = 'ersatt' WHERE id = %s AND status IN "
-                     "('utkast', 'granskad', 'publicerad')", (t["ersatter_id"],))
-    conn.execute("UPDATE partitillhorighet SET status = 'publicerad', publicerad_av = %s, publicerad = %s WHERE id = %s",
-                 (utgivare, datetime.now(timezone.utc), period_id))
-    return las(conn, period_id)
-
-
 def ny_version(conn: psycopg.Connection, period_id: int, data: dict, redaktor: str) -> dict:
     """En ny version av en granskad eller publicerad period, som utkast. Den ersätter den gamla när den publiceras."""
     t = _hamta(conn, period_id)
@@ -243,62 +203,49 @@ def skapa_batch(conn: psycopg.Connection, data: dict, redaktor: str) -> list[dic
     return [las(conn, i) for i in ider]
 
 
-def _batch(conn: psycopg.Connection, batch: int, status: str) -> list[int]:
-    ider = [r["id"] for r in conn.execute(
-        "SELECT id FROM partitillhorighet WHERE batch = %s AND status = %s ORDER BY id", (batch, status))]
-    if not ider:
-        if not conn.execute("SELECT 1 FROM partitillhorighet WHERE batch = %s", (batch,)).fetchone():
-            raise LookupError(f"Batchen {batch} finns inte")
-        raise Konflikt(f"Batchen har inga perioder som är {status}")
-    return ider
+def _ledig(conn: psycopg.Connection, t: dict, till: str) -> None:
+    """Andra perioder kan ha publicerats sedan utkastet skrevs. Väntande perioder hindrar inte publiceringen."""
+    if till == "publicerad":
+        _overlappar(conn, _person(conn, t["ledamot_id"]), t["fran"], t["till"], [t["id"], t["ersatter_id"]],
+                    vantande=False)
 
 
-def granska_batch(conn: psycopg.Connection, batch: int, utgivare: str) -> list[dict]:
-    """Granskar batchens alla utkast. Perioder som redan granskats eller publicerats rad för rad lämnas."""
-    return [granska(conn, i, utgivare) for i in _batch(conn, batch, "utkast")]
+# Granska, publicera, återkalla och kassera (#330). Personens alla perioder låses, under alla ihopslagna namn, så att
+# två perioder som överlappar varandra inte kan publiceras samtidigt. Vid en återkallelse gäller protokollet och
+# härledningen igen.
+FLODE = Flode(
+    "partitillhorighet", redaktor="redaktor",
+    innehall=("ledamot_id", "parti", "fran", "till", "motivering", "ersatter_id"), ovrigt=("batch",),
+    lasgrupp="(SELECT coalesce(huvud_id, id) FROM ledamot WHERE id = {t}.ledamot_id) = "
+             "(SELECT coalesce(huvud_id, id) FROM ledamot WHERE id = {mal}.ledamot_id)",
+    villkor=_ledig, las=lambda conn, i: las(conn, i),
+    texter=Texter("perioden", "en publicerad period", "en granskad period", "Ingen godkänner sin egen registrering",
+                  namn="Partitillhörigheten"),
+)
+granska, publicera, aterkalla, kassera = FLODE.granska, FLODE.publicera, FLODE.aterkalla, FLODE.kassera
 
 
-def publicera_batch(conn: psycopg.Connection, batch: int, utgivare: str) -> list[dict]:
-    """Publicerar batchens alla granskade perioder. Allt eller inget: överlappar en period en publicerad period
-    publiceras ingen."""
-    ut = []
-    for i in _batch(conn, batch, "granskad"):
-        try:
-            ut.append(publicera(conn, i, utgivare))
-        except Konflikt as e:
-            t = las(conn, i)
-            raise Konflikt(f"{t['ledamot']['namn']}: {e}") from e
-    return ut
+def _batch(conn: psycopg.Connection, till: str, batch: int, data: dict, utgivare: str) -> list[dict]:
+    def namn(t: dict) -> str:
+        return las(conn, t["id"])["ledamot"]["namn"]
+
+    return FLODE.grupp(conn, till, "batch", batch, data, utgivare, gruppen="Batchen", uppgifterna="perioder", namn=namn)
 
 
-def aterkalla(conn: psycopg.Connection, period_id: int, data: dict, utgivare: str) -> dict:
-    """En utgivare återkallar en publicerad period direkt. Protokollet och härledningen gäller igen."""
-    t = _hamta(conn, period_id)
-    if t["status"] != "publicerad":
-        raise Konflikt(f"Bara en publicerad period kan återkallas, den här är {t['status']}")
-    return _satt_aterkallad(conn, period_id, data, utgivare, "Ange varför perioden återkallas")
+def granska_batch(conn: psycopg.Connection, batch: int, data: dict, utgivare: str) -> list[dict]:
+    """Granskar batchens alla utkast: {versioner: {period: versionsmarkor}}. Perioder som redan granskats eller
+    publicerats rad för rad lämnas. Har någon ändrats sedan utgivaren öppnade batchen granskas ingen."""
+    return _batch(conn, "granskad", batch, data, utgivare)
 
 
-def kassera(conn: psycopg.Connection, period_id: int, data: dict, utgivare: str) -> dict:
-    """En utgivare kasserar ett utkast eller en granskad period som inte ska publiceras, till exempel en dubblett
-    (#202). Perioden blir återkallad med motivering, vem och när, och finns kvar som historik. Att kassera är inget
-    godkännande, så utgivaren får kassera sin egen registrering."""
-    kassering.kassera(conn, "partitillhorighet", _hamta(conn, period_id), data, utgivare, vad="en granskad period",
-                      uppgiften="perioden", konflikt=Konflikt, ogiltig=Ogiltig)
-    return las(conn, period_id)
+def publicera_batch(conn: psycopg.Connection, batch: int, data: dict, utgivare: str) -> list[dict]:
+    """Publicerar batchens alla granskade perioder. Allt eller inget: överlappar en period en publicerad period, eller
+    har någon ändrats sedan utgivaren öppnade batchen, publiceras ingen."""
+    return _batch(conn, "publicerad", batch, data, utgivare)
 
 
-def _satt_aterkallad(conn: psycopg.Connection, period_id: int, data: dict, utgivare: str, saknas: str) -> dict:
-    motivering = (data.get("motivering") or "").strip()
-    if not motivering:
-        raise Ogiltig(saknas)
-    conn.execute("UPDATE partitillhorighet SET status = 'aterkallad', aterkallad_av = %s, aterkallad = %s, "
-                 "aterkallelse = %s WHERE id = %s", (utgivare, datetime.now(timezone.utc), motivering, period_id))
-    return las(conn, period_id)
-
-
-_LISTA = """
-    SELECT t.*, p.id AS person, p.namn AS person_namn
+_LISTA = f"""
+    SELECT t.*, {FLODE.markor("t")} AS versionsmarkor, p.id AS person, p.namn AS person_namn
     FROM partitillhorighet t JOIN ledamot l ON l.id = t.ledamot_id
     JOIN ledamot p ON p.id = coalesce(l.huvud_id, l.id)
 """
@@ -312,6 +259,7 @@ def _ut(t: dict) -> dict:
         "redaktor": t["redaktor"], "skapad": t["skapad"], "granskad_av": t["granskad_av"], "granskad": t["granskad"],
         "publicerad_av": t["publicerad_av"], "publicerad": t["publicerad"],
         "aterkallad_av": t["aterkallad_av"], "aterkallad": t["aterkallad"], "aterkallelse": t["aterkallelse"],
+        "versionsmarkor": t["versionsmarkor"],
     }
 
 

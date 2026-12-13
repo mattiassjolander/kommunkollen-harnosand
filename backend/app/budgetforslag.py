@@ -75,7 +75,7 @@ from psycopg.types.json import Jsonb
 
 from . import planforutsattningar as pf
 from . import db, kassering, protokoll, skatteunderlag, uppfoljning
-from .planforutsattningar import EjTillatet, Konflikt, Ogiltig
+from .publicering import EjTillatet, Flode, Konflikt, Ogiltig, Texter
 
 __all__ = ["EjTillatet", "Konflikt", "Ogiltig"]
 
@@ -622,6 +622,7 @@ def las_in(conn: psycopg.Connection, forslag: list[Forslag], redaktor: str, nu: 
     förslag räknas inte: filen läses in som ett nytt utkast."""
     antal = {"nya": 0, "uppdaterade": 0, "oforandrade": 0}
     for f in forslag:
+        FLODE.sparra_samma(conn, budgetar=f.budgetar, nyckel=f.nyckel)
         senaste = conn.execute(
             "SELECT id, status, inlast FROM budgetforslag WHERE budgetar = %s AND nyckel = %s AND status <> 'ersatt' "
             "AND (status <> 'aterkallad' OR publicerad IS NOT NULL) ORDER BY id DESC LIMIT 1", (f.budgetar, f.nyckel),
@@ -669,7 +670,7 @@ def for_over(conn: psycopg.Connection, nyckeltal: dict, redaktor: str, nu: datet
     antal = {"utkast": 0, "nya_utkast": 0, "ersatta": 0}
     rader = conn.execute(
         "SELECT id, budgetar, budgetbehandling, nyckel, filnamn, status, uppgifter, inlast, redaktorer FROM budgetforslag "
-        "ORDER BY id"
+        "ORDER BY id FOR UPDATE"
     ).fetchall()
     oppna = {(r["budgetar"], r["nyckel"]) for r in rader if r["status"] in ("utkast", "granskad")}
     for r in rader:
@@ -766,9 +767,33 @@ def _summering(u: dict) -> list[dict] | None:
 
 # Redigering och publicering
 
+def _uppdatera_sokindex(conn: psycopg.Connection) -> None:
+    """Sökindexet har de publicerade förslagens text (#142)."""
+    from . import sokindex
+
+    sokindex.uppdatera(conn, typer=("budgetforslag",))
+
+
+# Sökindexet uppdateras direkt när ett förslag återkallas. Efter en publicering görs det när svaret har skickats, med
+# `uppdatera_sokindex`: texten läses ur originalet, ibland med OCR, och det kan ta längre tid än proxyn väntar
+# (Cloudflare svarar 524 efter 100 sekunder).
+FLODE = Flode(
+    "budgetforslag", redaktor="redaktorer",
+    innehall=("budgetar", "budgetbehandling", "nyckel", "partier", "titel", "typ", "antagen", "filnamn", "sha256",
+              "inlast", "uppgifter", "anmarkning", "ersatter_id", "andring"),
+    ovrigt=("original",),  # sha256 ändras när originalet ändras
+    samma=("budgetar", "nyckel"), efter_aterkallelse=lambda conn, _: _uppdatera_sokindex(conn),
+    las=lambda conn, i: las(conn, i),
+    texter=Texter("förslaget", "ett publicerat förslag", "ett granskat förslag",
+                  "Ingen godkänner ett förslag som hen själv läst in eller ändrat", namn="Budgetförslaget",
+                  aterkallas=", till exempel vem som påpekade felet och när"),
+)
+granska, publicera, aterkalla, kassera = FLODE.granska, FLODE.publicera, FLODE.aterkalla, FLODE.kassera
+
 _KOLUMNER = ("id, budgetar, budgetbehandling, nyckel, partier, titel, typ, antagen, filnamn, sha256, uppgifter, anmarkning, status, "
              "redaktorer, skapad, andrad, granskad_av, granskad, publicerad_av, publicerad, inlast, aterkallad_av, aterkallad, "
-             "aterkallelse, ersatter_id, andring")
+             "aterkallelse, ersatter_id, andring, "
+             f"{FLODE.markor()} AS versionsmarkor")
 
 
 def _ut(conn: psycopg.Connection, r: dict, nyckeltal: dict, redaktion: bool = False) -> dict:
@@ -787,6 +812,7 @@ def _ut(conn: psycopg.Connection, r: dict, nyckeltal: dict, redaktion: bool = Fa
                "granskad": r["granskad"].isoformat() if r["granskad"] else None,
                "aterkallad_av": r["aterkallad_av"], "aterkallelse": r["aterkallelse"],
                "aterkallad": r["aterkallad"].isoformat() if r["aterkallad"] else None,
+               "versionsmarkor": r["versionsmarkor"],
                "mall": [{"id": f, "fraga": fraga} for f, fraga in MALL]}
     return ut
 
@@ -817,11 +843,13 @@ def las(conn: psycopg.Connection, forslag_id: int) -> dict:
 
 
 def andra(conn: psycopg.Connection, forslag_id: int, data: dict, redaktor: str, nu: datetime) -> dict:
-    """Ändrar ett utkast: {uppgifter?, partier?, titel?, antagen?, anmarkning?}. Ett granskat förslag blir utkast igen."""
+    """Ändrar ett utkast: {uppgifter?, partier?, titel?, antagen?, anmarkning?, versionsmarkor}. Ett granskat förslag
+    blir utkast igen. Har någon annan ändrat utkastet sedan redaktören öppnade det nekas sparandet (#330)."""
+    FLODE.kontrollera_version(conn, forslag_id, data)
     r = _hamta(conn, forslag_id)
     if r["status"] not in ("utkast", "granskad"):
         raise Konflikt(f"Förslaget är {r['status']} och kan inte ändras")
-    okanda = set(data) - {"uppgifter", "partier", "titel", "antagen", "anmarkning"}
+    okanda = set(data) - {"uppgifter", "partier", "titel", "antagen", "anmarkning", "versionsmarkor"}
     if okanda:
         raise Ogiltig(f"Okända fält: {', '.join(sorted(okanda))}")
     nt = _nt(_nyckeltal(conn, publicerade=False), r["budgetar"], r["budgetbehandling"])
@@ -842,48 +870,9 @@ def andra(conn: psycopg.Connection, forslag_id: int, data: dict, redaktor: str, 
         (Jsonb(nytt["uppgifter"]), nytt["partier"], nytt["titel"], nytt["antagen"], nytt["anmarkning"], redaktorer, nu,
          forslag_id),
     )
-    conn.commit()
     return las(conn, forslag_id)
 
 
-def _godkann(conn: psycopg.Connection, forslag_id: int, utgivare: str, fran: str) -> dict:
-    r = _hamta(conn, forslag_id)
-    if utgivare in r["redaktorer"]:
-        raise EjTillatet("Ingen godkänner ett förslag som hen själv läst in eller ändrat")
-    if r["status"] != fran:
-        raise Konflikt(f"Förslaget är {r['status']}, inte {fran}")
-    return r
-
-
-def granska(conn: psycopg.Connection, forslag_id: int, utgivare: str, nu: datetime) -> dict:
-    _godkann(conn, forslag_id, utgivare, "utkast")
-    conn.execute("UPDATE budgetforslag SET status = 'granskad', granskad_av = %s, granskad = %s WHERE id = %s",
-                 (utgivare, nu, forslag_id))
-    conn.commit()
-    return las(conn, forslag_id)
-
-
-def publicera(conn: psycopg.Connection, forslag_id: int, utgivare: str, nu: datetime) -> dict:
-    r = _godkann(conn, forslag_id, utgivare, "granskad")
-    conn.execute("UPDATE budgetforslag SET status = 'ersatt' WHERE status = 'publicerad' AND budgetar = %s AND nyckel = %s",
-                 (r["budgetar"], r["nyckel"]))
-    conn.execute("UPDATE budgetforslag SET status = 'publicerad', publicerad_av = %s, publicerad = %s WHERE id = %s",
-                 (utgivare, nu, forslag_id))
-    if r["ersatter_id"] is not None:
-        # Versionen den ersätter, om den inte hann publiceras.
-        conn.execute("UPDATE budgetforslag SET status = 'ersatt' WHERE id = %s AND status IN ('utkast', 'granskad')",
-                     (r["ersatter_id"],))
-    conn.commit()
-    # Sökindexet uppdateras efter svaret med `uppdatera_sokindex`: texten läses ur originalet, ibland med OCR, och
-    # det kan ta längre tid än proxyn väntar (Cloudflare svarar 524 efter 100 sekunder).
-    return las(conn, forslag_id)
-
-
-def _uppdatera_sokindex(conn: psycopg.Connection) -> None:
-    """Sökindexet har de publicerade förslagens text (#142)."""
-    from . import sokindex
-
-    sokindex.uppdatera(conn, typer=("budgetforslag",))
 
 
 _sokindexlas = threading.Lock()
@@ -933,32 +922,6 @@ def tidigare(conn: psycopg.Connection, forslag_id: int) -> dict:
         raise LookupError(f"Budgetförslaget {forslag_id} finns inte")
     r = _hamta(conn, forslag_id)
     return _ut(conn, r, _nyckeltal(conn, publicerade=True)) | {"status": r["status"]}
-
-
-def aterkalla(conn: psycopg.Connection, forslag_id: int, data: dict, utgivare: str, nu: datetime) -> dict:
-    """En utgivare återkallar ett publicerat förslag direkt, med motivering. Ingen annan godkänner det."""
-    r = _hamta(conn, forslag_id)
-    if r["status"] != "publicerad":
-        raise Konflikt(f"Bara ett publicerat förslag kan återkallas, det här är {r['status']}")
-    motivering = (data.get("motivering") or "").strip()
-    if not motivering:
-        raise Ogiltig("Ange varför förslaget återkallas, till exempel vem som påpekade felet och när")
-    conn.execute(
-        "UPDATE budgetforslag SET status = 'aterkallad', aterkallad_av = %s, aterkallad = %s, aterkallelse = %s "
-        "WHERE id = %s", (utgivare, nu, motivering, forslag_id),
-    )
-    _uppdatera_sokindex(conn)
-    conn.commit()
-    return las(conn, forslag_id)
-
-
-def kassera(conn: psycopg.Connection, forslag_id: int, data: dict, utgivare: str, nu: datetime) -> dict:
-    """En utgivare kasserar ett utkast eller ett granskat förslag som inte ska publiceras, till exempel fel fil (#206).
-    Det blir återkallat med motivering, vem och när, och finns kvar som historik. Läsaren ser det aldrig."""
-    kassering.kassera(conn, "budgetforslag", _hamta(conn, forslag_id), data, utgivare, vad="ett granskat förslag",
-                      uppgiften="förslaget", konflikt=Konflikt, ogiltig=Ogiltig, nu=nu, den_har="det här")
-    conn.commit()
-    return las(conn, forslag_id)
 
 
 def original(conn: psycopg.Connection, forslag_id: int, redaktion: bool) -> tuple[bytes, str, str]:

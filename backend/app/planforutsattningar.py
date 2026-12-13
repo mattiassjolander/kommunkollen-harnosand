@@ -41,6 +41,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 from . import kassering
+from .publicering import Flode, Konflikt, Ogiltig, Texter
 
 FILNAMN = "planforutsattningar.xlsx"
 # Motiveringen för en ny version som kommer från en ny inläsning av filen.
@@ -54,18 +55,6 @@ BIDRAG = "Generella bidrag och utjämning"
 RESULTAT = "Årets resultat"
 TOTALT = "Totalt"
 _KALLA = re.compile(r"(?P<nyckel>[A-Za-zÅÄÖåäö+]+) s\. (?P<sida>\d+)(?:[–-]\d+)?")
-
-
-class Ogiltig(ValueError):
-    """Uppgifterna är inte giltiga."""
-
-
-class EjTillatet(PermissionError):
-    """Användaren får inte göra det här."""
-
-
-class Konflikt(Exception):
-    """Uppgifterna har inte den status som steget kräver."""
 
 
 # Inläsningen
@@ -160,6 +149,7 @@ def las_in(conn: psycopg.Connection, lista_: list[Planforutsattning], redaktor: 
     planförutsättningar räknas inte: filen läses in som ett nytt utkast."""
     antal = {"nya": 0, "uppdaterade": 0, "oforandrade": 0}
     for p in lista_:
+        FLODE.sparra_samma(conn, budgetar=p.budgetar, budgetbehandling=p.budgetbehandling)
         senaste = conn.execute(
             "SELECT id, status, uppgifter FROM planforutsattningar WHERE budgetar = %s AND budgetbehandling = %s "
             "AND status <> 'ersatt' AND (status <> 'aterkallad' OR publicerad IS NOT NULL) ORDER BY id DESC LIMIT 1",
@@ -270,8 +260,19 @@ def kallor(text: str, forslag: dict[str, int]) -> list[dict]:
 
 # Granskning och publicering
 
+FLODE = Flode(
+    "planforutsattningar", redaktor="redaktorer",
+    innehall=("budgetar", "budgetbehandling", "filnamn", "uppgifter", "ersatter_id", "andring"),
+    samma=("budgetar", "budgetbehandling"), las=lambda conn, i: las(conn, i),
+    texter=Texter("planförutsättningarna", "publicerade planförutsättningar", "granskade planförutsättningar",
+                  "Ingen godkänner planförutsättningar som hen själv läst in",
+                  aterkallas=", till exempel vem som påpekade felet och när"),
+)
+granska, publicera, aterkalla, kassera = FLODE.granska, FLODE.publicera, FLODE.aterkalla, FLODE.kassera
+
 _KOLUMNER = ("id, budgetar, budgetbehandling, filnamn, uppgifter, status, redaktorer, andrad, granskad_av, granskad, publicerad_av, "
-             "publicerad, aterkallad_av, aterkallad, aterkallelse, ersatter_id, andring")
+             "publicerad, aterkallad_av, aterkallad, aterkallelse, ersatter_id, andring, "
+             f"{FLODE.markor()} AS versionsmarkor")
 
 
 def _forslag(conn: psycopg.Connection, budgetar: int, budgetbehandling: str, publicerade: bool) -> dict[str, int]:
@@ -297,7 +298,8 @@ def _ut(conn: psycopg.Connection, r: dict, redaktion: bool) -> dict:
         ut |= {"redaktorer": r["redaktorer"], "granskad_av": r["granskad_av"], "publicerad_av": r["publicerad_av"],
                "andrad": r["andrad"].isoformat(), "granskad": r["granskad"].isoformat() if r["granskad"] else None,
                "aterkallad_av": r["aterkallad_av"], "aterkallelse": r["aterkallelse"],
-               "aterkallad": r["aterkallad"].isoformat() if r["aterkallad"] else None}
+               "aterkallad": r["aterkallad"].isoformat() if r["aterkallad"] else None,
+               "versionsmarkor": r["versionsmarkor"]}
     return ut
 
 
@@ -351,63 +353,6 @@ def publicerad(conn: psycopg.Connection, budgetar: int, budgetbehandling: str = 
     r = conn.execute(f"SELECT {_KOLUMNER} FROM planforutsattningar WHERE budgetar = %s AND budgetbehandling = %s "
                      "AND status = 'publicerad'", (budgetar, budgetbehandling)).fetchone()
     return _ut(conn, r, redaktion=False) if r else None
-
-
-def _godkann(conn: psycopg.Connection, pf_id: int, utgivare: str, fran: str) -> dict:
-    r = _hamta(conn, pf_id)
-    if utgivare in r["redaktorer"]:
-        raise EjTillatet("Ingen godkänner planförutsättningar som hen själv läst in")
-    if r["status"] != fran:
-        raise Konflikt(f"Planförutsättningarna är {r['status']}, inte {fran}")
-    return r
-
-
-def granska(conn: psycopg.Connection, pf_id: int, utgivare: str, nu: datetime) -> dict:
-    _godkann(conn, pf_id, utgivare, "utkast")
-    conn.execute("UPDATE planforutsattningar SET status = 'granskad', granskad_av = %s, granskad = %s WHERE id = %s",
-                 (utgivare, nu, pf_id))
-    conn.commit()
-    return las(conn, pf_id)
-
-
-def publicera(conn: psycopg.Connection, pf_id: int, utgivare: str, nu: datetime) -> dict:
-    r = _godkann(conn, pf_id, utgivare, "granskad")
-    conn.execute("UPDATE planforutsattningar SET status = 'ersatt' WHERE status = 'publicerad' AND budgetar = %s "
-                 "AND budgetbehandling = %s", (r["budgetar"], r["budgetbehandling"]))
-    conn.execute("UPDATE planforutsattningar SET status = 'publicerad', publicerad_av = %s, publicerad = %s WHERE id = %s",
-                 (utgivare, nu, pf_id))
-    if r["ersatter_id"] is not None:
-        # Versionen den ersätter, om den inte hann publiceras.
-        conn.execute("UPDATE planforutsattningar SET status = 'ersatt' WHERE id = %s AND status IN ('utkast', 'granskad')",
-                     (r["ersatter_id"],))
-    conn.commit()
-    return las(conn, pf_id)
-
-
-def aterkalla(conn: psycopg.Connection, pf_id: int, data: dict, utgivare: str, nu: datetime) -> dict:
-    """En utgivare återkallar publicerade planförutsättningar direkt, med motivering. Ingen annan godkänner det."""
-    r = _hamta(conn, pf_id)
-    if r["status"] != "publicerad":
-        raise Konflikt(f"Bara publicerade planförutsättningar kan återkallas, de här är {r['status']}")
-    motivering = (data.get("motivering") or "").strip()
-    if not motivering:
-        raise Ogiltig("Ange varför planförutsättningarna återkallas, till exempel vem som påpekade felet och när")
-    conn.execute(
-        "UPDATE planforutsattningar SET status = 'aterkallad', aterkallad_av = %s, aterkallad = %s, aterkallelse = %s "
-        "WHERE id = %s", (utgivare, nu, motivering, pf_id),
-    )
-    conn.commit()
-    return las(conn, pf_id)
-
-
-def kassera(conn: psycopg.Connection, pf_id: int, data: dict, utgivare: str, nu: datetime) -> dict:
-    """En utgivare kasserar ett utkast eller granskade planförutsättningar som inte ska publiceras, till exempel fel fil
-    (#208). De blir återkallade med motivering, vem och när, och finns kvar som historik. Läsaren ser dem aldrig."""
-    kassering.kassera(conn, "planforutsattningar", _hamta(conn, pf_id), data, utgivare,
-                      vad="granskade planförutsättningar", uppgiften="planförutsättningarna", konflikt=Konflikt,
-                      ogiltig=Ogiltig, nu=nu, den_har="de här")
-    conn.commit()
-    return las(conn, pf_id)
 
 
 def aterkallad(conn: psycopg.Connection, budgetar: int, budgetbehandling: str = "") -> bool:
@@ -476,17 +421,18 @@ def _validera(budgetar: int, u: Any) -> dict:
 
 
 def andra(conn: psycopg.Connection, pf_id: int, data: dict, redaktor: str, nu: datetime) -> dict:
-    """Rättar ett utkast i gränssnittet: {uppgifter}. Ett granskat utkast blir utkast igen."""
+    """Rättar ett utkast i gränssnittet: {uppgifter, versionsmarkor}. Ett granskat utkast blir utkast igen. Har
+    någon annan ändrat det sedan redaktören öppnade det nekas sparandet (#330)."""
+    FLODE.kontrollera_version(conn, pf_id, data)
     r = _hamta(conn, pf_id)
     if r["status"] not in ("utkast", "granskad"):
         raise Konflikt(f"Planförutsättningarna är {r['status']} och kan inte ändras. Skapa en ny version")
-    if set(data) - {"uppgifter"}:
-        raise Ogiltig(f"Okända fält: {', '.join(sorted(set(data) - {'uppgifter'}))}")
+    if okanda := set(data) - {"uppgifter", "versionsmarkor"}:
+        raise Ogiltig(f"Okända fält: {', '.join(sorted(okanda))}")
     u = _validera(r["budgetar"], data.get("uppgifter"))
     redaktorer = r["redaktorer"] if redaktor in r["redaktorer"] else [*r["redaktorer"], redaktor]
     conn.execute(
         "UPDATE planforutsattningar SET uppgifter = %s, redaktorer = %s, andrad = %s, status = 'utkast', granskad_av = NULL, "
         "granskad = NULL WHERE id = %s", (Jsonb(u), redaktorer, nu, pf_id),
     )
-    conn.commit()
     return las(conn, pf_id)

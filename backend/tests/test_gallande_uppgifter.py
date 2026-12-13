@@ -205,15 +205,15 @@ def votering(conn, s: int, paragraf: int, *listor: list[tuple]) -> int:
 def perioden(conn, namn: str, parti: str, fran: date = date(2026, 1, 1), till: date | None = None) -> int:
     p = partitillhorighet.skapa(conn, {"ledamot_id": ledamoter.personer_for(conn, [namn])[namn], "parti": parti,
                                        "fran": fran, "till": till, "motivering": "m"}, "redaktor@test")
-    partitillhorighet.granska(conn, p["id"], "utgivare@test")
-    partitillhorighet.publicera(conn, p["id"], "utgivare@test")
+    partitillhorighet.granska(conn, p["id"], p, "utgivare@test")
+    partitillhorighet.publicera(conn, p["id"], p, "utgivare@test")
     return p["id"]
 
 
 def rattad(conn, **data) -> int:
     r = rattelser.skapa(conn, {"motivering": "m", "felet_i": "protokollet"} | data, "redaktor@test")
-    rattelser.granska(conn, r["id"], "utgivare@test")
-    rattelser.publicera(conn, r["id"], "utgivare@test")
+    rattelser.granska(conn, r["id"], r, "utgivare@test")
+    rattelser.publicera(conn, r["id"], r, "utgivare@test")
     return r["id"]
 
 
@@ -301,7 +301,7 @@ def test_ett_harlett_parti_bygger_pa_det_gallande_i_kallprotokollet(conn):
     # Det närmaste protokollets uppgift är rättad, och det härledda partiet följer med.
     r = rattad(conn, sammantrade_id=nara, objekt="narvaro", namn=ANNA, falt="parti", nytt="S")
     assert partiet(conn, s) == ("S", "annat_protokoll")
-    rattelser.aterkalla(conn, r, {"motivering": "m"}, "utgivare@test")
+    rattelser.aterkalla(conn, r, rattelser.las(conn, r) | {"motivering": "m"}, "utgivare@test")
     # En period i källprotokollet, som inte når fram till sammanträdet.
     perioden(conn, ANNA, "L", date(2026, 1, 1), date(2026, 2, 15))
     [rad_] = gallande_uppgifter.narvaro(conn, sammantrade=s, harled=True)
@@ -385,13 +385,13 @@ def test_en_publicerad_rattelse_mot_en_publicerad_period_visas_i_krocklistan(con
     # En rättelse med periodens parti stämmer, och en återkallad gäller inte.
     ny = rattelser.ny_version(conn, i_rosten, {"nytt": "S", "motivering": "m"}, "redaktor@test", {"redaktor"})
     assert len(krockar.lista(conn)[0]["rattelser"]) == 2  # den nya versionen är bara ett utkast
-    rattelser.granska(conn, ny["id"], "utgivare@test")
-    rattelser.publicera(conn, ny["id"], "utgivare@test")
+    rattelser.granska(conn, ny["id"], ny, "utgivare@test")
+    rattelser.publicera(conn, ny["id"], ny, "utgivare@test")
     assert [x["rattelse"]["id"] for x in krockar.lista(conn)[0]["rattelser"]] == [r]
-    partitillhorighet.aterkalla(conn, p, {"motivering": "m"}, "utgivare@test")
+    partitillhorighet.aterkalla(conn, p, partitillhorighet.las(conn, p) | {"motivering": "m"}, "utgivare@test")
     assert krockar.lista(conn) == []
     perioden(conn, ANNA, "S")
-    rattelser.aterkalla(conn, r, {"motivering": "m"}, "utgivare@test")
+    rattelser.aterkalla(conn, r, rattelser.las(conn, r) | {"motivering": "m"}, "utgivare@test")
     # Utan rättelsen är det protokollet som säger emot perioden, som en vanlig krock.
     [person] = krockar.lista(conn)
     assert (person["rattelser"], [k["protokollet"] for k in person["krockar"]]) == ([], ["M"])

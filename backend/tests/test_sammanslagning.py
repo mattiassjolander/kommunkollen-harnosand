@@ -13,7 +13,7 @@ from importlib import resources
 import httpx
 import psycopg
 import pytest
-from conftest import skapa_app
+from conftest import Klient, skapa_app
 from fastapi.testclient import TestClient
 from psycopg.types.json import Jsonb
 from test_flera_dokument import PP_155, PROTOKOLL_2026, Kalla, publicera, sammantrade, skilj_ut
@@ -35,7 +35,7 @@ def kalla() -> Kalla:
 
 @pytest.fixture
 def api(database_url, google, kalla) -> TestClient:
-    return TestClient(skapa_app(database_url, google, kallor=[kalla], anonym_lasning=True))
+    return Klient(skapa_app(database_url, google, kallor=[kalla], anonym_lasning=True))
 
 
 # Hjälpfunktioner: beslut direkt i databasen, som redaktionens vyer sparar dem.
@@ -448,7 +448,7 @@ def test_ett_beslut_vars_paragraf_saknas_flyttas_oforandrat_med_en_varning(conn,
     conn.commit()
 
     # Besluten har ingen verkan så länge paragrafen saknas.
-    api = TestClient(skapa_app(database_url, google, kallor=[], anonym_lasning=True))
+    api = Klient(skapa_app(database_url, google, kallor=[], anonym_lasning=True))
     las = api.get(f"/api/sammantraden/{till}").json()
     assert (las["felaktigheter"], las["artikellankar"], las["tidningsartiklar"]) == (0, [], 0)
     assert [b["rubrik"] for b in las["behandlingar"]] == ["Rubrik 5", "Rubrik 6", "Rubrik 7"]
@@ -575,7 +575,7 @@ def test_planerade_sammantraden_slas_ihop_genom_samma_modul(conn, database_url, 
     assert (s["plan"], s["flyttade"]["rattelser"], s["flyttade"]["artikellankar"]) == ("flyttad", [r], [lank])
     assert conn.execute("SELECT sammantrade_id FROM planversion").fetchone()["sammantrade_id"] == protokollet
 
-    api = TestClient(skapa_app(database_url, google, kallor=[], anonym_lasning=True))
+    api = Klient(skapa_app(database_url, google, kallor=[], anonym_lasning=True))
     svar = api.get(f"/api/sammantraden/{planerat}", follow_redirects=False)
     assert (svar.status_code, svar.headers["location"]) == (308, f"/api/sammantraden/{protokollet}")
 

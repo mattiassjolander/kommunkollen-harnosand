@@ -5,6 +5,7 @@
 // en redaktör har tagit ställning.
 import { computed, inject, reactive, ref, type Ref } from 'vue'
 import {
+  Andrad,
   EjInloggad,
   aterkallaProcess,
   avvisaProcess,
@@ -51,6 +52,7 @@ const motivering = reactive<Record<number, string>>({})
 const sparar = ref<number | null>(null)
 const atgardsfel = reactive<Record<number, string>>({})
 
+// Har uppgiften ändrats sedan den hämtades visas den nya versionen, och knappen gäller därefter den (#330).
 async function utfor(p: Process, steg: () => Promise<unknown>) {
   sparar.value = p.id
   delete atgardsfel[p.id]
@@ -60,6 +62,7 @@ async function utfor(p: Process, steg: () => Promise<unknown>) {
     await ladda()
   } catch (e) {
     if (e instanceof EjInloggad) return utloggad()
+    if (e instanceof Andrad) await ladda()
     atgardsfel[p.id] = e instanceof Error ? e.message : String(e)
   } finally {
     sparar.value = null
@@ -114,7 +117,7 @@ async function laggTill() {
               </button>
             </div>
           </template>
-          <p v-if="atgardsfel[p.id]" class="fel">{{ atgardsfel[p.id] }}</p>
+          <p v-if="atgardsfel[p.id]" class="fel" role="alert" data-testid="stegfel">{{ atgardsfel[p.id] }}</p>
         </Processkort>
       </div>
     </section>
@@ -156,11 +159,11 @@ async function laggTill() {
               <span v-if="egen(p)" class="not">Du har lagt till processen eller läst in steg och kan inte själv godkänna den.</span>
               <template v-else-if="p.steg.length">
                 <button v-if="p.granskning === 'utkast'" type="button" :disabled="sparar === p.id" data-testid="granska"
-                        @click="utfor(p, () => granskaProcess(p.id))">
+                        @click="utfor(p, () => granskaProcess(p))">
                   Granskad
                 </button>
                 <button v-else type="button" :disabled="sparar === p.id" data-testid="publicera"
-                        @click="utfor(p, () => publiceraProcess(p.id))">
+                        @click="utfor(p, () => publiceraProcess(p))">
                   Publicera
                 </button>
               </template>
@@ -171,7 +174,7 @@ async function laggTill() {
             </button>
           </div>
           <form v-if="motivering[p.id] !== undefined" class="atgarder"
-                @submit.prevent="utfor(p, () => (p.granskning === 'publicerad' ? aterkallaProcess : avvisaProcess)(p.id, motivering[p.id]))">
+                @submit.prevent="utfor(p, () => (p.granskning === 'publicerad' ? aterkallaProcess : avvisaProcess)(p, motivering[p.id]))">
             <label class="bred">
               Motivering
               <input v-model="motivering[p.id]" type="text" data-testid="motivering" />
@@ -181,7 +184,7 @@ async function laggTill() {
             </button>
             <button type="button" @click="delete motivering[p.id]">Avbryt</button>
           </form>
-          <p v-if="atgardsfel[p.id]" class="fel">{{ atgardsfel[p.id] }}</p>
+          <p v-if="atgardsfel[p.id]" class="fel" role="alert" data-testid="stegfel">{{ atgardsfel[p.id] }}</p>
         </Processkort>
       </div>
     </section>

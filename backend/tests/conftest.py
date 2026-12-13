@@ -15,6 +15,7 @@ import copy
 import hashlib
 import json
 import os
+import re
 import tempfile
 import uuid
 from pathlib import Path
@@ -206,10 +207,49 @@ def skapa_app(database_url: str, google: FalskGoogle, kallor=None, inspelningar:
     )
 
 
+# Adressen till ett steg i publiceringsflödet, eller till ett utkast som redaktören sparar, och var typens uppgifter läses.
+_STEG = re.compile(
+    r"/api/(?P<vag>rattelser|partitillhorighet|budgetforslag|planforutsattningar|uppfoljning|sammansattning/uppgifter|"
+    r"artikellankar|motstridigheter|processer)/(?P<batch>batcher/)?(?P<id>\d+)"
+    r"(?P<steg>/(?:granskning|publicering|aterkallelse|kassering|avvisning))?")
+_LISTOR = {"motstridigheter": [f"/api/motstridigheter/forslag?granskning={g}" for g in
+                               ("utkast", "granskad", "publicerad", "avvisad", "aterkallad")],
+           "processer": ["/api/processer/redaktion"]}
+
+
+class Klient(TestClient):
+    """En klient som har läst uppgiften precis innan den granskar, publicerar, återkallar eller kasserar den (#330).
+
+    Servern kräver versionsmarkören för den version som utgivaren såg. Testerna av annat än själva versionskontrollen
+    bryr sig inte om den, så klienten läser uppgiften och skickar med markören när testet inte anger någon. Ett test
+    av versionskontrollen anger `versionsmarkor` (eller `versioner` för en batch) själv, också när den ska saknas."""
+
+    def request(self, method, url, **kw):
+        m = _STEG.fullmatch(str(url))
+        data = kw.get("json") or {}
+        if (m and (m["steg"] and method == "POST" or method == "PATCH" and m["vag"] in ("budgetforslag", "planforutsattningar"))
+                and not {"versionsmarkor", "versioner"} & set(data)):
+            kw["json"] = data | self._last(m)
+        return super().request(method, url, **kw)
+
+    def _last(self, m: re.Match) -> dict:
+        uppgifter = []
+        for adress in _LISTOR.get(m["vag"], [f"/api/{m['vag']}"]):
+            svar = super().request("GET", adress)
+            if svar.status_code != 200:
+                return {}  # oinloggad eller utan roll: steget nekas av det skälet
+            svar = svar.json()
+            uppgifter += svar if isinstance(svar, list) else svar.get("forslag") or svar.get("processer") or []
+        if m["batch"]:
+            versioner = {str(u["id"]): u["versionsmarkor"] for u in uppgifter if u["batch"] == int(m["id"])}
+            return {"versioner": versioner}
+        return {"versionsmarkor": next((u["versionsmarkor"] for u in uppgifter if u["id"] == int(m["id"])), "")}
+
+
 @pytest.fixture
 def api(database_url: str, google: FalskGoogle) -> TestClient:
     """Oinloggad klient. Testinloggning finns (TESTENV)."""
-    return TestClient(skapa_app(database_url, google))
+    return Klient(skapa_app(database_url, google))
 
 
 @pytest.fixture
