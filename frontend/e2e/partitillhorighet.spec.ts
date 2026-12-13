@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { API_PORT } from '../playwright.config'
+import { steg } from './steg'
 
 const api = `http://127.0.0.1:${API_PORT}`
 
@@ -123,7 +124,7 @@ test('förslag bekräftas i en batch och publiceras tillsammans', async ({ page,
   // Återkalla, så att protokollens uppgifter gäller igen för följande tester.
   await request.post(`${api}/api/auth/test/utgivare`)
   for (const t of await (await request.get(`${api}/api/partitillhorighet?status=publicerad`)).json()) {
-    expect((await request.post(`${api}/api/partitillhorighet/${t.id}/aterkallelse`, { data: { motivering: 'Test.' } })).ok()).toBeTruthy()
+    await steg(request, 'partitillhorighet', t.id, 'aterkallelse', 'Test.')
   }
 })
 
@@ -143,8 +144,8 @@ test('en krock bekräftas som fel i protokollet', async ({ page, request }) => {
     data: { ledamot_id: person.ledamot_id, parti: '-', fran: '2026-03-23', till: '2026-03-23', motivering: 'Prov.' },
   })).json()
   await request.post(`${api}/api/auth/test/utgivare`)
-  await request.post(`${api}/api/partitillhorighet/${period.id}/granskning`)
-  await request.post(`${api}/api/partitillhorighet/${period.id}/publicering`)
+  await steg(request, 'partitillhorighet', period.id, 'granskning')
+  await steg(request, 'partitillhorighet', period.id, 'publicering')
 
   await page.request.post('/api/auth/test/redaktor')
   await page.goto('/redaktion/partitillhorighet')
@@ -166,18 +167,14 @@ test('en krock bekräftas som fel i protokollet', async ({ page, request }) => {
   const rattelse = (await (await request.get(`${api}/api/rattelser?status=utkast`)).json()).find(
     (r: { namn: string; sammantrade: { id: number } }) => r.namn === person.namn && r.sammantrade.id === sammantrade.id,
   )
-  await request.post(`${api}/api/rattelser/${rattelse.id}/granskning`)
-  await request.post(`${api}/api/rattelser/${rattelse.id}/publicering`)
+  await steg(request, 'rattelser', rattelse.id, 'granskning')
+  await steg(request, 'rattelser', rattelse.id, 'publicering')
   await page.request.post('/api/auth/logga-ut')
   await page.goto(`/politik/sammantraden/${sammantrade.id}`)
   await expect(page.getByTestId('felaktigheter')).toContainText('Innehåller felaktigheter')
 
-  for (const [url, motivering] of [
-    [`${api}/api/rattelser/${rattelse.id}/aterkallelse`, 'Test.'],
-    [`${api}/api/partitillhorighet/${period.id}/aterkallelse`, 'Test.'],
-  ]) {
-    expect((await request.post(url, { data: { motivering } })).ok()).toBeTruthy()
-  }
+  await steg(request, 'rattelser', rattelse.id, 'aterkallelse', 'Test.')
+  await steg(request, 'partitillhorighet', period.id, 'aterkallelse', 'Test.')
 })
 
 // Söm 2 (#328): en publicerad rättelse och en publicerad period med olika parti. Rättelsen gäller överallt, och raden i
@@ -202,9 +199,9 @@ test('en rättelse som skiljer sig från perioden visas i krocklistan med länk 
     },
   })).json()
   await request.post(`${api}/api/auth/test/utgivare`)
-  for (const url of [`partitillhorighet/${period.id}`, `rattelser/${rattelse.id}`]) {
-    expect((await request.post(`${api}/api/${url}/granskning`)).ok()).toBeTruthy()
-    expect((await request.post(`${api}/api/${url}/publicering`)).ok()).toBeTruthy()
+  for (const [vag, id] of [['partitillhorighet', period.id], ['rattelser', rattelse.id]] as [string, number][]) {
+    await steg(request, vag, id, 'granskning')
+    await steg(request, vag, id, 'publicering')
   }
 
   // Sammanträdets sida och ledamotens sida visar rättelsens parti.
@@ -229,12 +226,12 @@ test('en rättelse som skiljer sig från perioden visas i krocklistan med länk 
 
   // När rättelsen återkallas är det ingen krock längre.
   await request.post(`${api}/api/auth/test/utgivare`)
-  expect((await request.post(`${api}/api/rattelser/${rattelse.id}/aterkallelse`, { data: { motivering: 'Test.' } })).ok()).toBeTruthy()
+  await steg(request, 'rattelser', rattelse.id, 'aterkallelse', 'Test.')
   await page.goto('/redaktion/partitillhorighet')
   await expect(page.locator(`#period-${period.id}`)).toBeVisible()
   await expect(page.getByTestId('krocklista')).not.toContainText('Hämtar krockar')
   await expect(krock).toHaveCount(0)
-  expect((await request.post(`${api}/api/partitillhorighet/${period.id}/aterkallelse`, { data: { motivering: 'Test.' } })).ok()).toBeTruthy()
+  await steg(request, 'partitillhorighet', period.id, 'aterkallelse', 'Test.')
 })
 
 // Söm 2 (#202): en granskad period som är en dubblett kasseras av en utgivare med motivering. Den syns i
@@ -249,7 +246,7 @@ test('en utgivare kasserar en granskad period', async ({ page, request }) => {
   await request.post(`${api}/api/auth/test/redaktor`)
   const period = await (await request.post(`${api}/api/partitillhorighet`, { data })).json()
   await request.post(`${api}/api/auth/test/utgivare`)
-  expect((await request.post(`${api}/api/partitillhorighet/${period.id}/granskning`)).ok()).toBeTruthy()
+  await steg(request, 'partitillhorighet', period.id, 'granskning')
   // Samma period kan inte registreras igen medan den första väntar.
   await request.post(`${api}/api/auth/test/redaktor`)
   const dubblett = await request.post(`${api}/api/partitillhorighet`, { data })
@@ -278,8 +275,5 @@ test('en utgivare kasserar en granskad period', async ({ page, request }) => {
   const ny = await request.post(`${api}/api/partitillhorighet`, { data })
   expect(ny.status()).toBe(201)
   await request.post(`${api}/api/auth/test/utgivare`)
-  const kassering = await request.post(`${api}/api/partitillhorighet/${(await ny.json()).id}/kassering`, {
-    data: { motivering: 'Test.' },
-  })
-  expect(kassering.ok()).toBeTruthy()
+  await steg(request, 'partitillhorighet', (await ny.json()).id, 'kassering', 'Test.')
 })

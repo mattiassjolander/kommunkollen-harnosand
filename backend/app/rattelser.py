@@ -30,14 +30,14 @@ rättelse avvisas. En ny version räknas inte.
 from __future__ import annotations
 
 import re
-from datetime import datetime, timezone
 from typing import Any
 
 import psycopg
 from psycopg.types.json import Jsonb
 
-from . import kassering, motionarer
+from . import motionarer
 from .behandlingstyper import TYPER, klassa
+from .publicering import EjTillatet, Flode, Konflikt, Ogiltig, Texter
 
 FALT = {"behandling": ("rubrik", "beslut", "diarienummer", "typ", "motionarer"), "rost": ("rost", "parti"), "narvaro": ("parti",)}
 ROSTER = ("ja", "nej", "avstar", "franvarande")
@@ -46,18 +46,6 @@ KOPPLANDE_FALT = ("rubrik", "diarienummer")
 _PARTI = re.compile(r"[A-ZÅÄÖ]{1,4}|-")
 _DNR = re.compile(r"[\w/ .:-]{2,40}")
 FELET_I = ("protokollet", "inlasningen")
-
-
-class Ogiltig(ValueError):
-    """Rättelsen är inte giltig (fel fält eller värde)."""
-
-
-class EjTillatet(PermissionError):
-    """Användaren får inte göra det här med rättelsen."""
-
-
-class Konflikt(Exception):
-    """Rättelsen har inte den status som steget kräver."""
 
 
 def _ursprungligt(conn: psycopg.Connection, m: dict) -> Any:
@@ -247,44 +235,6 @@ def ta_bort(conn: psycopg.Connection, rattelse_id: int, redaktor: str) -> None:
     conn.execute("DELETE FROM rattelse WHERE id = %s", (rattelse_id,))
 
 
-def _godkann(conn: psycopg.Connection, rattelse_id: int, utgivare: str, fran: str) -> dict:
-    r = _hamta(conn, rattelse_id)
-    if r["redaktor"] == utgivare:
-        raise EjTillatet("Ingen godkänner sin egen rättelse")
-    if r["status"] != fran:
-        raise Konflikt(f"Rättelsen är {r['status']}, inte {fran}")
-    return r
-
-
-def granska(conn: psycopg.Connection, rattelse_id: int, utgivare: str) -> dict:
-    _godkann(conn, rattelse_id, utgivare, "utkast")
-    conn.execute("UPDATE rattelse SET status = 'granskad', granskad_av = %s, granskad = %s WHERE id = %s",
-                 (utgivare, datetime.now(timezone.utc), rattelse_id))
-    return las(conn, rattelse_id)
-
-
-def publicera(conn: psycopg.Connection, rattelse_id: int, utgivare: str) -> dict:
-    r = _godkann(conn, rattelse_id, utgivare, "granskad")
-    conn.execute(
-        """
-        UPDATE rattelse SET status = 'ersatt'
-        WHERE status = 'publicerad' AND sammantrade_id = %(s)s AND objekt = %(o)s
-          AND paragraf IS NOT DISTINCT FROM %(p)s AND votering IS NOT DISTINCT FROM %(v)s
-          AND namn = %(n)s AND falt = %(f)s
-        """,
-        {"s": r["sammantrade_id"], "o": r["objekt"], "p": r["paragraf"], "v": r["votering"], "n": r["namn"],
-         "f": r["falt"]},
-    )
-    conn.execute("UPDATE rattelse SET status = 'publicerad', publicerad_av = %s, publicerad = %s WHERE id = %s",
-                 (utgivare, datetime.now(timezone.utc), rattelse_id))
-    if r["ersatter_id"] is not None:
-        # Versionen den ersätter, om den inte hann publiceras.
-        conn.execute("UPDATE rattelse SET status = 'ersatt' WHERE id = %s AND status IN ('utkast', 'granskad')",
-                     (r["ersatter_id"],))
-    _rakna_om(conn, r)
-    return las(conn, rattelse_id)
-
-
 def ny_version(conn: psycopg.Connection, rattelse_id: int, data: dict, redaktor: str, roller: set[str]) -> dict:
     """En ny version av en granskad eller publicerad rättelse, som utkast. Den ersätter den gamla när den publiceras."""
     r = _hamta(conn, rattelse_id)
@@ -317,31 +267,6 @@ def ny_version(conn: psycopg.Connection, rattelse_id: int, data: dict, redaktor:
     return las(conn, rid)
 
 
-def aterkalla(conn: psycopg.Connection, rattelse_id: int, data: dict, utgivare: str) -> dict:
-    """En utgivare återkallar en publicerad rättelse direkt. Tolkningen gäller igen."""
-    r = _hamta(conn, rattelse_id)
-    if r["status"] != "publicerad":
-        raise Konflikt(f"Bara en publicerad rättelse kan återkallas, den här är {r['status']}")
-    motivering = (data.get("motivering") or "").strip()
-    if not motivering:
-        raise Ogiltig("Ange varför rättelsen återkallas")
-    conn.execute(
-        "UPDATE rattelse SET status = 'aterkallad', aterkallad_av = %s, aterkallad = %s, aterkallelse = %s WHERE id = %s",
-        (utgivare, datetime.now(timezone.utc), motivering, rattelse_id),
-    )
-    _rakna_om(conn, r)
-    return las(conn, rattelse_id)
-
-
-def kassera(conn: psycopg.Connection, rattelse_id: int, data: dict, utgivare: str) -> dict:
-    """En utgivare kasserar ett utkast eller en granskad rättelse som inte ska publiceras, till exempel en dubblett
-    (#204). Den blir återkallad med motivering, vem och när, och finns kvar som historik. Den har aldrig lagts på
-    uppgiften, så inget behöver räknas om. Ersätter den en publicerad version gäller den versionen som förut."""
-    kassering.kassera(conn, "rattelse", _hamta(conn, rattelse_id), data, utgivare, vad="en granskad rättelse",
-                      uppgiften="rättelsen", konflikt=Konflikt, ogiltig=Ogiltig)
-    return las(conn, rattelse_id)
-
-
 def _rakna_om(conn: psycopg.Connection, r: dict) -> None:
     """Det som bygger på de publicerade rättelserna räknas om när en rättelse publiceras eller återkallas."""
     if r["objekt"] == "behandling" and r["falt"] in KOPPLANDE_FALT:
@@ -361,8 +286,21 @@ def _rakna_om(conn: psycopg.Connection, r: dict) -> None:
                        extrahera=False)
 
 
-_LISTA = """
-    SELECT r.*, s.organ, s.datum,
+# Granska, publicera, återkalla och kassera (#330). Vid en återkallelse gäller tolkningen igen. En kasserad rättelse har
+# aldrig lagts på uppgiften, så inget räknas om, och ersätter den en publicerad version gäller den som förut (#204).
+FLODE = Flode(
+    "rattelse", redaktor="redaktor",
+    innehall=("sammantrade_id", "objekt", "paragraf", "votering", "namn", "falt", "ursprungligt", "nytt", "motivering",
+              "felet_i", "ersatter_id"),
+    samma=("sammantrade_id", "objekt", "paragraf", "votering", "namn", "falt"),
+    efter_publicering=_rakna_om, efter_aterkallelse=_rakna_om, las=lambda conn, i: las(conn, i),
+    texter=Texter("rättelsen", "en publicerad rättelse", "en granskad rättelse", "Ingen godkänner sin egen rättelse"),
+)
+granska, publicera, aterkalla, kassera = FLODE.granska, FLODE.publicera, FLODE.aterkalla, FLODE.kassera
+
+
+_LISTA = f"""
+    SELECT r.*, {FLODE.markor("r")} AS versionsmarkor, s.organ, s.datum,
            (SELECT rubrik FROM behandling b WHERE b.sammantrade_id = r.sammantrade_id AND b.paragraf = r.paragraf
             ORDER BY ordning LIMIT 1) AS rubrik
     FROM rattelse r JOIN sammantrade s ON s.id = r.sammantrade_id
@@ -385,6 +323,7 @@ def _ut(r: dict) -> dict:
         "publicerad_av": r["publicerad_av"], "publicerad": r["publicerad"],
         "ersatter_id": r["ersatter_id"],
         "aterkallad_av": r["aterkallad_av"], "aterkallad": r["aterkallad"], "aterkallelse": r["aterkallelse"],
+        "versionsmarkor": r["versionsmarkor"],
     }
 
 

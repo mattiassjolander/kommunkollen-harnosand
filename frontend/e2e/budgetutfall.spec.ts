@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { API_PORT } from '../playwright.config'
 import { WCAG } from './wcag'
+import { steg } from './steg'
 
 // Budget och utfall (#322): Nyckeltal för året ur Kolada och SCB, och Investeringar och finansiering ur
 // årsredovisningen och delårsrapporten med kontroll mot SCB. Uppföljningen för 2025 läses in ur
@@ -35,8 +36,8 @@ test.beforeAll(async ({ request }) => {
   expect((await request.post(`${api}/api/auth/test/utgivare`)).ok()).toBeTruthy()
   for (const u of await (await request.get(`${api}/api/uppfoljning?status=utkast`)).json()) {
     if (![2025, 2027].includes(u.budgetar)) continue
-    expect((await request.post(`${api}/api/uppfoljning/${u.id}/granskning`)).ok()).toBeTruthy()
-    expect((await request.post(`${api}/api/uppfoljning/${u.id}/publicering`)).ok()).toBeTruthy()
+    await steg(request, 'uppfoljning', u.id, 'granskning')
+    await steg(request, 'uppfoljning', u.id, 'publicering')
   }
   await request.post(`${api}/api/auth/logga-ut`)
 })

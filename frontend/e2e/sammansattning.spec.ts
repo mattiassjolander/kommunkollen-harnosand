@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { API_PORT } from '../playwright.config'
+import { steg } from './steg'
 
 // Sammansättning (#65): Valmyndighetens filer är inspelade med bara Härnösands rader.
 
@@ -97,7 +98,7 @@ test('en utgivare kasserar en granskad personuppgift', async ({ page, request })
   const data = { ledamot_id: person.id, kon: 'M', fodelsear: 1965, kalla: 'Kommunens presentation, sida 4' }
   const uppgift = await (await request.post(`${api}/api/sammansattning/uppgifter`, { data })).json()
   await request.post(`${api}/api/auth/test/utgivare`)
-  expect((await request.post(`${api}/api/sammansattning/uppgifter/${uppgift.id}/granskning`)).ok()).toBeTruthy()
+  await steg(request, 'sammansattning/uppgifter', uppgift.id, 'granskning')
   // Samma uppgift kan inte registreras igen medan den första väntar.
   await request.post(`${api}/api/auth/test/redaktor`)
   const dubblett = await request.post(`${api}/api/sammansattning/uppgifter`, { data })

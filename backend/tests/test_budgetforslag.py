@@ -19,7 +19,7 @@ from pathlib import Path
 
 import psycopg
 import pytest
-from conftest import skapa_app
+from conftest import Klient, skapa_app
 from test_protokoll import kf, kor
 from fastapi.testclient import TestClient
 from psycopg.types.json import Jsonb
@@ -34,7 +34,7 @@ REDAKTOR = "test-redaktor@kommunkollen.test"
 
 @pytest.fixture
 def api(database_url: str, google) -> TestClient:
-    return TestClient(skapa_app(database_url, google, anonym_lasning=True))
+    return Klient(skapa_app(database_url, google, anonym_lasning=True))
 
 
 def logga_in(api: TestClient, roll: str | None) -> None:
@@ -481,7 +481,7 @@ def test_summering_med_samma_mall(api, database_url, monkeypatch, capsys):
 def test_forslaget_kopplas_till_behandlingen_och_yrkandet(database_url, google, monkeypatch, capsys):
     """#48, kravspec 18: förslagen för 2027 ställdes i kommunfullmäktige 2026-06-15 § 108. Behandlingen
     hade ingen votering: ordföranden ställde de fem förslagen mot varandra."""
-    api = TestClient(skapa_app(database_url, google, kallor=kf(), anonym_lasning=True))
+    api = Klient(skapa_app(database_url, google, kallor=kf(), anonym_lasning=True))
     kor(api)
     las_in(database_url, monkeypatch, capsys)
     publicera_alla(api)

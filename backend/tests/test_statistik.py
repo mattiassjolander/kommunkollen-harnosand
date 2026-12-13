@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from conftest import skapa_app
+from conftest import Klient, skapa_app
 from fastapi.testclient import TestClient
 from test_protokoll import kf, kor
 from test_rattelser import behandling, publicerad, sammantrade_id
@@ -15,7 +15,7 @@ URL = "/api/statistik/behandlingar"
 
 @pytest.fixture
 def api(database_url: str, google) -> TestClient:
-    a = TestClient(skapa_app(database_url, google, kallor=kf(), anonym_lasning=True))
+    a = Klient(skapa_app(database_url, google, kallor=kf(), anonym_lasning=True))
     kor(a)
     a.post("/api/auth/logga-ut")
     return a

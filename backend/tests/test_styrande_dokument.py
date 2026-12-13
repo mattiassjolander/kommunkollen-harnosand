@@ -16,7 +16,7 @@ from pathlib import Path
 
 import httpx
 import pytest
-from conftest import INSPELNINGAR, skapa_app
+from conftest import INSPELNINGAR, Klient, skapa_app
 from fastapi.testclient import TestClient
 
 from app import db, styrande_dokument
@@ -74,8 +74,8 @@ class Sida(httpx.BaseTransport):
 
 def app_med(database_url: str, google, transport: httpx.BaseTransport | None = None,
             urval: int | None = None) -> TestClient:
-    a = TestClient(skapa_app(database_url, google, kallor=[StyrandeDokument(urval=urval, anrop_per_sekund=None)],
-                             transport=transport, anonym_lasning=True))
+    a = Klient(skapa_app(database_url, google, kallor=[StyrandeDokument(urval=urval, anrop_per_sekund=None)],
+                         transport=transport, anonym_lasning=True))
     assert a.post("/api/auth/test/redaktor").status_code == 200
     return a
 

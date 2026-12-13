@@ -132,6 +132,6 @@ def test_ett_rattat_beslut_andrar_planen(conn):
                                "nytt": SEPT + "22 februari, 22 mars och 26 april.",
                                "motivering": "Ett datum föll bort i tolkningen", "felet_i": "inlasningen"},
                               "redaktor@test")
-    rattelser.granska(conn, r["id"], "utgivare@test")
-    rattelser.publicera(conn, r["id"], "utgivare@test")
+    rattelser.granska(conn, r["id"], r, "utgivare@test")
+    rattelser.publicera(conn, r["id"], r, "utgivare@test")
     assert [x["datum"] for x in kf(conn, 2027)] == ["2027-02-22", "2027-03-22", "2027-04-26"]

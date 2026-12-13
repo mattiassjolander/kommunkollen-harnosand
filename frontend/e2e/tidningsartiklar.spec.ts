@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { WCAG } from './wcag'
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
 import { API_PORT } from '../playwright.config'
+import { steg } from './steg'
 
 // Tidningsartiklar i sammanträdeslistan och per behandling (#273). Artiklarna läggs på kommunfullmäktige 2026-02-23
 // (inspelat): en artikel på hela sammanträdet och den första paragrafen, och en på bara den paragrafen. Databasen finns
@@ -29,8 +30,8 @@ async function publicera(request: APIRequestContext, lank: Record<string, unknow
   expect(svar.status(), await svar.text()).toBe(201)
   const { id } = await svar.json()
   expect((await request.post('/api/auth/test/utgivare')).ok()).toBeTruthy()
-  expect((await request.post(`/api/artikellankar/${id}/granskning`)).ok()).toBeTruthy()
-  expect((await request.post(`/api/artikellankar/${id}/publicering`)).ok()).toBeTruthy()
+  await steg(request, 'artikellankar', id, 'granskning')
+  await steg(request, 'artikellankar', id, 'publicering')
 }
 
 const text = (n: number) => (n === 1 ? '1 tidningsartikel' : `${n} tidningsartiklar`)

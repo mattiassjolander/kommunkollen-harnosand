@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 
 import pytest
-from conftest import skapa_app
+from conftest import Klient, skapa_app
 from fastapi.testclient import TestClient
 from test_diarienummer_ur_kallelsen import Kalla
 from test_protokoll import kf
@@ -22,7 +22,7 @@ from app import db, sokindex
 
 @pytest.fixture
 def api(database_url, google) -> TestClient:
-    a = TestClient(skapa_app(database_url, google, kallor=[Kalla()], anonym_lasning=True))
+    a = Klient(skapa_app(database_url, google, kallor=[Kalla()], anonym_lasning=True))
     kor(a)
     a.post("/api/auth/logga-ut")
     return a
@@ -155,7 +155,7 @@ def test_filter_sortering_och_sidor(api):
 
 
 def test_senaste_forst(database_url, google):
-    a = TestClient(skapa_app(database_url, google, kallor=kf(), anonym_lasning=True))
+    a = Klient(skapa_app(database_url, google, kallor=kf(), anonym_lasning=True))
     kor(a)
     datum = [t["datum"] for t in sok(a, "fråga", sortering="datum", typ="behandling")["traffar"]]
     assert datum == sorted(datum, reverse=True) and len(set(datum)) > 3
@@ -237,7 +237,7 @@ def test_ombyggnaden_kan_avbrytas_och_aterupptas(api, database_url, monkeypatch)
 
 
 def test_kommandot(database_url, google, monkeypatch, capsys):
-    a = TestClient(skapa_app(database_url, google, kallor=[Kalla()], anonym_lasning=True))
+    a = Klient(skapa_app(database_url, google, kallor=[Kalla()], anonym_lasning=True))
     kor(a)
     monkeypatch.setenv("DATABASE_URL", database_url)
     sokindex.main([])
@@ -281,7 +281,7 @@ def test_sokfragorna_loggas_inte(api, caplog):
 def test_budgetforslagens_text_indexeras_nar_de_publiceras(database_url, google, monkeypatch, capsys):
     from test_budgetforslag import las_in, publicera_alla
 
-    a = TestClient(skapa_app(database_url, google, anonym_lasning=True))
+    a = Klient(skapa_app(database_url, google, anonym_lasning=True))
     las_in(database_url, monkeypatch, capsys)
     assert sok(a, "skattesats")["antal"] == 0  # utkasten är inte publicerade
     publicera_alla(a)

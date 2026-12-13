@@ -5,6 +5,7 @@
 import { computed, inject, reactive, ref, watch, type Ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
+  Andrad,
   EjInloggad,
   aterkallaMotstridighet,
   hamtaMotstridigheter,
@@ -57,6 +58,7 @@ const aterkallelse = reactive<Record<number, string>>({})
 const sparar = ref<number | null>(null)
 const atgardsfel = reactive<Record<number, string>>({})
 
+// Har uppgiften ändrats sedan den hämtades visas den nya versionen, och knappen gäller därefter den (#330).
 async function utfor(m: Motstridighet, steg: () => Promise<unknown>) {
   sparar.value = m.id
   delete atgardsfel[m.id]
@@ -67,6 +69,7 @@ async function utfor(m: Motstridighet, steg: () => Promise<unknown>) {
     await ladda()
   } catch (e) {
     if (e instanceof EjInloggad) return utloggad()
+    if (e instanceof Andrad) await ladda()
     atgardsfel[m.id] = e instanceof Error ? e.message : String(e)
   } finally {
     sparar.value = null
@@ -76,7 +79,7 @@ const spara = (m: Motstridighet) => {
   const f = formular[m.id]
   return utfor(m, () => sattMotstridighetsstatus(m.id, f.status, f.datum, f.anteckning))
 }
-const aterkalla = (m: Motstridighet) => utfor(m, () => aterkallaMotstridighet(m.id, aterkallelse[m.id]))
+const aterkalla = (m: Motstridighet) => utfor(m, () => aterkallaMotstridighet(m, aterkallelse[m.id]))
 
 /** En saklig text att skicka till kommunen. */
 function sammanstallning(m: Motstridighet): string {
@@ -180,7 +183,7 @@ async function kopiera(m: Motstridighet) {
         <button type="submit" :disabled="sparar === m.id">Återkalla</button>
         <button type="button" @click="delete aterkallelse[m.id]">Avbryt</button>
       </form>
-      <p v-if="atgardsfel[m.id]" class="fel">{{ atgardsfel[m.id] }}</p>
+      <p v-if="atgardsfel[m.id]" class="fel" role="alert" data-testid="stegfel">{{ atgardsfel[m.id] }}</p>
     </Motstridighetskort>
   </section>
 </template>

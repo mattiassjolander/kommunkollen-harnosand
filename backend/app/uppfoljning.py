@@ -86,7 +86,7 @@ from psycopg.types.json import Jsonb
 
 from . import ekonomi, kassering, serier
 from . import planforutsattningar as pf
-from .planforutsattningar import EjTillatet, Konflikt, Ogiltig
+from .publicering import Flode, Ogiltig, Texter
 
 FILNAMN = "uppfoljning.json"
 # Dokument som inte finns publikt läggs här i årsmappen och lagras i plattformen.
@@ -340,6 +340,7 @@ def las_in(conn: psycopg.Connection, lista_: list[Uppfoljning], redaktor: str, n
     kasserad uppföljning räknas inte: filen läses in som ett nytt utkast."""
     antal = {"nya": 0, "uppdaterade": 0, "oforandrade": 0}
     for u in lista_:
+        FLODE.sparra_samma(conn, budgetar=u.budgetar)
         senaste = conn.execute(
             "SELECT id, status, uppgifter FROM uppfoljning WHERE budgetar = %s AND status <> 'ersatt' "
             "AND (status <> 'aterkallad' OR publicerad IS NOT NULL) ORDER BY id DESC LIMIT 1", (u.budgetar,),
@@ -583,8 +584,19 @@ def _beslut(conn: psycopg.Connection, u: dict) -> dict[tuple[str, str, int], dic
 
 # Granskning och publicering
 
+# Dokumenten som lagras i plattformen ingår i innehållet genom filens sha256 i uppgifterna.
+FLODE = Flode(
+    "uppfoljning", redaktor="redaktorer", innehall=("budgetar", "filnamn", "uppgifter", "ersatter_id", "andring"),
+    samma=("budgetar",), las=lambda conn, i: las(conn, i),
+    texter=Texter("uppföljningen", "en publicerad uppföljning", "en granskad uppföljning",
+                  "Ingen godkänner en uppföljning som hen själv läst in",
+                  aterkallas=", till exempel vem som påpekade felet och när"),
+)
+granska, publicera, aterkalla, kassera = FLODE.granska, FLODE.publicera, FLODE.aterkalla, FLODE.kassera
+
 _KOLUMNER = ("id, budgetar, filnamn, uppgifter, status, redaktorer, andrad, granskad_av, granskad, publicerad_av, "
-             "publicerad, aterkallad_av, aterkallad, aterkallelse, ersatter_id, andring")
+             "publicerad, aterkallad_av, aterkallad, aterkallelse, ersatter_id, andring, "
+             f"{FLODE.markor()} AS versionsmarkor")
 
 
 def _visat_dokument(id_: int, nyckel: str, d: dict) -> dict:
@@ -609,7 +621,8 @@ def _ut(conn: psycopg.Connection, r: dict, redaktion: bool) -> dict:
         ut |= {"redaktorer": r["redaktorer"], "granskad_av": r["granskad_av"], "publicerad_av": r["publicerad_av"],
                "andrad": r["andrad"].isoformat(), "granskad": r["granskad"].isoformat() if r["granskad"] else None,
                "aterkallad_av": r["aterkallad_av"], "aterkallelse": r["aterkallelse"],
-               "aterkallad": r["aterkallad"].isoformat() if r["aterkallad"] else None}
+               "aterkallad": r["aterkallad"].isoformat() if r["aterkallad"] else None,
+               "versionsmarkor": r["versionsmarkor"]}
     return ut
 
 
@@ -630,61 +643,6 @@ def lista(conn: psycopg.Connection, status: str | None = None) -> list[dict]:
 
 def las(conn: psycopg.Connection, id_: int) -> dict:
     return _ut(conn, _hamta(conn, id_), redaktion=True)
-
-
-def _godkann(conn: psycopg.Connection, id_: int, utgivare: str, fran: str) -> dict:
-    r = _hamta(conn, id_)
-    if utgivare in r["redaktorer"]:
-        raise EjTillatet("Ingen godkänner en uppföljning som hen själv läst in")
-    if r["status"] != fran:
-        raise Konflikt(f"Uppföljningen är {r['status']}, inte {fran}")
-    return r
-
-
-def granska(conn: psycopg.Connection, id_: int, utgivare: str, nu: datetime) -> dict:
-    _godkann(conn, id_, utgivare, "utkast")
-    conn.execute("UPDATE uppfoljning SET status = 'granskad', granskad_av = %s, granskad = %s WHERE id = %s",
-                 (utgivare, nu, id_))
-    conn.commit()
-    return las(conn, id_)
-
-
-def publicera(conn: psycopg.Connection, id_: int, utgivare: str, nu: datetime) -> dict:
-    r = _godkann(conn, id_, utgivare, "granskad")
-    conn.execute("UPDATE uppfoljning SET status = 'ersatt' WHERE status = 'publicerad' AND budgetar = %s",
-                 (r["budgetar"],))
-    conn.execute("UPDATE uppfoljning SET status = 'publicerad', publicerad_av = %s, publicerad = %s WHERE id = %s",
-                 (utgivare, nu, id_))
-    if r["ersatter_id"] is not None:
-        conn.execute("UPDATE uppfoljning SET status = 'ersatt' WHERE id = %s AND status IN ('utkast', 'granskad')",
-                     (r["ersatter_id"],))
-    conn.commit()
-    return las(conn, id_)
-
-
-def aterkalla(conn: psycopg.Connection, id_: int, data: dict, utgivare: str, nu: datetime) -> dict:
-    """En utgivare återkallar en publicerad uppföljning direkt, med motivering."""
-    r = _hamta(conn, id_)
-    if r["status"] != "publicerad":
-        raise Konflikt(f"Bara en publicerad uppföljning kan återkallas, den här är {r['status']}")
-    motivering = (data.get("motivering") or "").strip()
-    if not motivering:
-        raise Ogiltig("Ange varför uppföljningen återkallas, till exempel vem som påpekade felet och när")
-    conn.execute(
-        "UPDATE uppfoljning SET status = 'aterkallad', aterkallad_av = %s, aterkallad = %s, aterkallelse = %s "
-        "WHERE id = %s", (utgivare, nu, motivering, id_),
-    )
-    conn.commit()
-    return las(conn, id_)
-
-
-def kassera(conn: psycopg.Connection, id_: int, data: dict, utgivare: str, nu: datetime) -> dict:
-    """En utgivare kasserar ett utkast eller en granskad uppföljning som inte ska publiceras, till exempel fel fil
-    (#207). Den blir återkallad med motivering, vem och när, och finns kvar som historik. Läsaren ser den aldrig."""
-    kassering.kassera(conn, "uppfoljning", _hamta(conn, id_), data, utgivare, vad="en granskad uppföljning",
-                      uppgiften="uppföljningen", konflikt=Konflikt, ogiltig=Ogiltig, nu=nu)
-    conn.commit()
-    return las(conn, id_)
 
 
 # Läsaren

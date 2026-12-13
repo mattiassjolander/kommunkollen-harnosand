@@ -442,7 +442,7 @@ _Avoid_: Flödesschema, BPMN-diagram
 En person som registrerar och redigerar uppgifter på plattformen. Står med jävsdeklarationen på Om-sidan.
 
 **Utgivare**:
-En person som godkänner en redaktörs registrering för publicering. Ingen godkänner sin egen registrering. Utgivaren hanterar också kontona på sidan **Redaktionen**, och står med jävsdeklarationen på Om-sidan.
+En person som godkänner en redaktörs registrering för publicering. Ingen godkänner sin egen registrering. Ett **godkännande** gäller den version som utgivaren såg: har uppgiften ändrats sedan dess nekas det, och utgivaren läser igenom den nya versionen (ADR-0002). Utgivaren hanterar också kontona på sidan **Redaktionen**, och står med jävsdeklarationen på Om-sidan.
 _Avoid_: Granskare, godkännare
 
 **Ansvarig utgivare**:

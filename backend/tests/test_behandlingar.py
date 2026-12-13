@@ -36,9 +36,9 @@ def ratta(conn, sid: int, paragraf: int, falt: str, nytt, publicera: bool = True
     r = rattelser.skapa(conn, {"objekt": "behandling", "sammantrade_id": sid, "paragraf": paragraf, "falt": falt,
                                "nytt": nytt, "motivering": "Så står det i protokollet", "felet_i": "inlasningen"},
                               "redaktor@test")
-    rattelser.granska(conn, r["id"], "utgivare@test")
+    rattelser.granska(conn, r["id"], r, "utgivare@test")
     if publicera:
-        rattelser.publicera(conn, r["id"], "utgivare@test")
+        rattelser.publicera(conn, r["id"], r, "utgivare@test")
 
 
 def test_en_rad_per_behandling_med_rattelser_och_typ(conn):
@@ -103,7 +103,7 @@ def test_publicerad_rattelse_av_diarienumret_andrar_kopplingen_direkt(conn):
     ratta(conn, kf, 5, "diarienummer", ["KS/2026-1"], publicera=False)
     assert arende(ks, 10) != arende(kf, 5)
     [r] = rattelser.lista(conn, "granskad")
-    rattelser.publicera(conn, r["id"], "utgivare@test")
+    rattelser.publicera(conn, r["id"], r, "utgivare@test")
     assert arende(ks, 10) == arende(kf, 5)
     arendet = arenden.las_arende(conn, arende(kf, 5))
     assert [b["paragraf"] for b in arendet["behandlingar"]] == [10, 5]

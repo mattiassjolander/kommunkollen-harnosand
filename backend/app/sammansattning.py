@@ -24,7 +24,8 @@ from datetime import date, datetime, timezone
 
 import psycopg
 
-from . import gallande_uppgifter, kassering
+from . import gallande_uppgifter
+from .publicering import EjTillatet, Flode, Konflikt, Ogiltig, Texter
 from .sources.harnosand import ORGAN, organ_ref
 from .sources.valmyndigheten import VALDAG, Valdata
 
@@ -34,18 +35,6 @@ ALDERSGRUPPER = (("18–29", 18, 29), ("30–49", 30, 49), ("50–64", 50, 64), 
 TOPP = 10  # de högst placerade per parti
 KONSTEXT = "Kön enligt folkbokföringen (Valmyndigheten)"
 _ERSATTARE = re.compile(r"ersättare", re.IGNORECASE)
-
-
-class Ogiltig(ValueError):
-    """Uppgiften är inte giltig."""
-
-
-class EjTillatet(PermissionError):
-    """Användaren får inte göra det här."""
-
-
-class Konflikt(Exception):
-    """Uppgiften har inte den status som steget kräver."""
 
 
 def periodnamn(ar: int) -> str:
@@ -408,6 +397,16 @@ class Fakta:
 
 # Redaktionens uppgifter (kön och födelseår med källa)
 
+# Granska, publicera, återkalla och kassera (#330). En person har högst en väntande uppgift, och inget ersätts.
+FLODE = Flode(
+    "personuppgift", redaktor="redaktor", innehall=("ledamot_id", "kon", "fodelsear", "kalla"),
+    las=lambda conn, i: _uppgift_ut(conn, i),
+    texter=Texter("uppgiften", "en publicerad uppgift", "en granskad uppgift", "Ingen godkänner sin egen registrering"),
+)
+granska_uppgift, publicera_uppgift = FLODE.granska, FLODE.publicera
+aterkalla_uppgift, kassera_uppgift = FLODE.aterkalla, FLODE.kassera
+
+
 def _uppgift_varden(data: dict) -> dict:
     kon = data.get("kon") or None
     if kon not in (None, "K", "M"):
@@ -439,7 +438,8 @@ def _uppgift(conn: psycopg.Connection, uppgift_id: int) -> dict:
 
 def _uppgift_ut(conn: psycopg.Connection, uppgift_id: int) -> dict:
     r = conn.execute(
-        "SELECT u.*, p.id AS person, p.namn AS person_namn FROM personuppgift u JOIN ledamot l ON l.id = u.ledamot_id "
+        f"SELECT u.*, {FLODE.markor('u')} AS versionsmarkor, p.id AS person, p.namn AS person_namn "
+        "FROM personuppgift u JOIN ledamot l ON l.id = u.ledamot_id "
         "JOIN ledamot p ON p.id = coalesce(l.huvud_id, l.id) WHERE u.id = %s", (uppgift_id,)).fetchone()
     return _uppgiftsrad(r)
 
@@ -449,12 +449,13 @@ def _uppgiftsrad(r: dict) -> dict:
             "fodelsear": r["fodelsear"], "kalla": r["kalla"], "status": r["status"], "redaktor": r["redaktor"],
             "skapad": r["skapad"], "granskad_av": r["granskad_av"], "publicerad_av": r["publicerad_av"],
             "publicerad": r["publicerad"], "aterkallelse": r["aterkallelse"], "aterkallad_av": r["aterkallad_av"],
-            "aterkallad": r["aterkallad"]}
+            "aterkallad": r["aterkallad"], "versionsmarkor": r["versionsmarkor"]}
 
 
 def uppgifter(conn: psycopg.Connection, status: str | None = None) -> list[dict]:
     rader = conn.execute(
-        "SELECT u.*, p.id AS person, p.namn AS person_namn FROM personuppgift u JOIN ledamot l ON l.id = u.ledamot_id "
+        f"SELECT u.*, {FLODE.markor('u')} AS versionsmarkor, p.id AS person, p.namn AS person_namn "
+        "FROM personuppgift u JOIN ledamot l ON l.id = u.ledamot_id "
         "JOIN ledamot p ON p.id = coalesce(l.huvud_id, l.id) WHERE (%(s)s::text IS NULL OR u.status = %(s)s) "
         "ORDER BY u.skapad DESC", {"s": status}).fetchall()
     return [_uppgiftsrad(r) for r in rader]
@@ -502,49 +503,6 @@ def ta_bort_uppgift(conn: psycopg.Connection, uppgift_id: int, redaktor: str) ->
     if u["status"] != "utkast":
         raise Konflikt("Bara ett utkast kan tas bort")
     conn.execute("DELETE FROM personuppgift WHERE id = %s", (uppgift_id,))
-
-
-def _godkann(conn: psycopg.Connection, uppgift_id: int, utgivare: str, fran: str) -> dict:
-    u = _uppgift(conn, uppgift_id)
-    if u["redaktor"] == utgivare:
-        raise EjTillatet("Ingen godkänner sin egen registrering")
-    if u["status"] != fran:
-        raise Konflikt(f"Uppgiften är {u['status']}, inte {fran}")
-    return u
-
-
-def granska_uppgift(conn: psycopg.Connection, uppgift_id: int, utgivare: str) -> dict:
-    _godkann(conn, uppgift_id, utgivare, "utkast")
-    conn.execute("UPDATE personuppgift SET status = 'granskad', granskad_av = %s, granskad = %s WHERE id = %s",
-                 (utgivare, datetime.now(timezone.utc), uppgift_id))
-    return _uppgift_ut(conn, uppgift_id)
-
-
-def publicera_uppgift(conn: psycopg.Connection, uppgift_id: int, utgivare: str) -> dict:
-    _godkann(conn, uppgift_id, utgivare, "granskad")
-    conn.execute("UPDATE personuppgift SET status = 'publicerad', publicerad_av = %s, publicerad = %s WHERE id = %s",
-                 (utgivare, datetime.now(timezone.utc), uppgift_id))
-    return _uppgift_ut(conn, uppgift_id)
-
-
-def aterkalla_uppgift(conn: psycopg.Connection, uppgift_id: int, data: dict, utgivare: str) -> dict:
-    u = _uppgift(conn, uppgift_id)
-    if u["status"] != "publicerad":
-        raise Konflikt(f"Bara en publicerad uppgift kan återkallas, den här är {u['status']}")
-    motivering = (data.get("motivering") or "").strip()
-    if not motivering:
-        raise Ogiltig("Ange varför uppgiften återkallas")
-    conn.execute("UPDATE personuppgift SET status = 'aterkallad', aterkallad_av = %s, aterkallad = %s, "
-                 "aterkallelse = %s WHERE id = %s", (utgivare, datetime.now(timezone.utc), motivering, uppgift_id))
-    return _uppgift_ut(conn, uppgift_id)
-
-
-def kassera_uppgift(conn: psycopg.Connection, uppgift_id: int, data: dict, utgivare: str) -> dict:
-    """En utgivare kasserar ett utkast eller en granskad uppgift som inte ska publiceras, till exempel en dubblett
-    (#205). Den blir återkallad med motivering, vem och när, och finns kvar som historik."""
-    kassering.kassera(conn, "personuppgift", _uppgift(conn, uppgift_id), data, utgivare, vad="en granskad uppgift",
-                      uppgiften="uppgiften", konflikt=Konflikt, ogiltig=Ogiltig)
-    return _uppgift_ut(conn, uppgift_id)
 
 
 def personer(conn: psycopg.Connection) -> list[dict]:
