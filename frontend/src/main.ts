@@ -49,6 +49,7 @@ import MotstridigheterView from './views/politik/MotstridigheterView.vue'
 import MotstridighetsforslagView from './views/politik/MotstridighetsforslagView.vue'
 import ProcesserView from './views/politik/ProcesserView.vue'
 import ProcessView from './views/politik/ProcessView.vue'
+import RevisionsanalysView from './views/politik/RevisionsanalysView.vue'
 import ProcessforslagView from './views/politik/ProcessforslagView.vue'
 import PolitikView from './views/politik/PolitikView.vue'
 import ProtokollavvikelserView from './views/politik/ProtokollavvikelserView.vue'
@@ -136,6 +137,7 @@ const router = createRouter({
       component: ProcessView,
       meta: { titel: 'Processer' },
     },
+    { path: '/redaktion/revision', component: RevisionsanalysView, meta: { titel: 'Revisionen' } },
     { path: '/redaktion/processer', component: ProcessforslagView, meta: { titel: 'Processer' } },
     { path: '/redaktion', redirect: '/redaktion/rattelser' },
     // Vyer som har bytt adress (#146, #160).

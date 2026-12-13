@@ -3337,6 +3337,72 @@ export interface Granskningsrad {
   utford_av: string | null
   har_foljebrev: boolean
   avvikelser: string[]
+  /** Ur den publicerade analysen: antalet rekommendationer och de uppföljningsstatusar som finns. null utan analys. */
+  uppfoljning: { rekommendationer: number; statusar: { id: Rekommendationsstatus; namn: string }[] } | null
+}
+
+export type Rekommendationsstatus = 'beslutad' | 'paborjad' | 'genomford' | 'ej_genomford' | 'ingen_uppgift'
+
+/** Ett ordagrant citat ur rapporten. `lank` går till sidan i plattformens kopia. */
+export interface Rapportcitat {
+  text: string
+  sida: number
+  lank: string
+}
+
+/** Ett organs svar på en rekommendation, eller en uppgift om en åtgärd (status). */
+export interface Revisionsuppgift {
+  status: Rekommendationsstatus | null
+  statusnamn?: string
+  datum: string
+  citat: string
+  kalla: {
+    typ: 'rapport' | 'svar' | 'protokoll' | 'handlingar'
+    sida: number
+    /** null: handlingarna finns inte kvar på kommunens sida. */
+    lank: string | null
+    titel: string | null
+    granskning_id: number | null
+    sammantrade: { id: number; datum: string; organ: Revisionsorgan } | null
+    /** Paragrafen där organet svarade, enligt redaktionen. */
+    paragraf: number | null
+  }
+}
+
+/** Bedömningen, rekommendationerna och uppföljningen, inlästa av skillen harnosandskollen-revision. */
+export interface Revisionsanalys {
+  id: number
+  publicerad: string | null
+  dokument_andrat: string | null
+  syfte: Rapportcitat
+  bedomning: Rapportcitat
+  sammanfattning: string | null
+  /** Granskningarna som en uppföljande granskning följer upp. */
+  tidigare: { id: number; titel: string; ar: number }[]
+  rekommendationer: (Rapportcitat & {
+    id: number
+    riktad_till: string
+    organ: {
+      organ: Revisionsorgan
+      status: Rekommendationsstatus
+      statusnamn: string
+      svar: Revisionsuppgift[]
+      /** En lista per åtgärd, med uppgifterna i tidsordning. Den sista gäller. */
+      atgarder: Revisionsuppgift[][]
+    }[]
+  })[]
+}
+
+export interface Redaktionsanalys extends Revisionsanalys {
+  versionsmarkor: string
+  granskning: Granskningsstatus | 'ersatt'
+  om: { id: number; titel: string; ar: number; typnamn: string | null }
+  redaktorer: string[]
+  skapad: string
+  granskad_av: string | null
+  publicerad_av: string | null
+  avvisning: string | null
+  aterkallelse: string | null
 }
 
 export interface Granskningslista {
@@ -3371,6 +3437,10 @@ export interface Revisionsgranskning extends Granskningsrad {
   /** Svaren som nämnderna har publicerat på kommunens sida. */
   publicerade_svar: Revisionsdokument[]
   kalla: Detaljplankalla
+  /** Den publicerade analysen, om den finns. */
+  analys: Revisionsanalys | null
+  /** De uppföljande granskningarna, med revisionens egen bedömning av vad som har hänt. */
+  foljs_upp_av: { id: number; titel: string; ar: number; bedomning: Rapportcitat }[]
 }
 
 export interface Revisionskoppling extends Objektkoppling {
@@ -3387,6 +3457,19 @@ export interface Revisionskoppling extends Objektkoppling {
 
 export const hamtaGranskningar = () => hamta<Granskningslista>('/api/revision')
 export const hamtaGranskning = (id: number) => hamtaEllerSaknas<Revisionsgranskning>(`/api/revision/${id}`)
+
+export const hamtaRevisionsanalyser = () =>
+  hamta<{ analyser: Redaktionsanalys[]; andrade: Redaktionsanalys[] }>('/api/revision/analyser')
+export const granskaRevisionsanalys = (u: Visad) =>
+  skrivSammansattning<Redaktionsanalys>(`/api/revision/analyser/${u.id}/granskning`, 'POST', sedd(u))
+export const publiceraRevisionsanalys = (u: Visad) =>
+  skrivSammansattning<Redaktionsanalys>(`/api/revision/analyser/${u.id}/publicering`, 'POST', sedd(u))
+export const avvisaRevisionsanalys = (u: Visad, motivering: string) =>
+  skrivSammansattning<Redaktionsanalys>(`/api/revision/analyser/${u.id}/avvisning`, 'POST', sedd(u, motivering))
+export const aterkallaRevisionsanalys = (u: Visad, motivering: string) =>
+  skrivSammansattning<Redaktionsanalys>(`/api/revision/analyser/${u.id}/aterkallelse`, 'POST', sedd(u, motivering))
+export const taStallningTillRevisionsanalys = (id: number) =>
+  skrivSammansattning<Redaktionsanalys>(`/api/revision/analyser/${id}/stallning`)
 
 export async function hamtaRevisionskopplingar(
   status: Exclude<Kopplingsstatus, 'automatisk'> = 'forslag',

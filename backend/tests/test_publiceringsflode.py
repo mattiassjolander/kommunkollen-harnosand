@@ -1,6 +1,6 @@
 """Publiceringsflödet (#330): en utgivare godkänner den version som hen såg, och alla typer går samma väg.
 
-Samma tester körs mot alla nio typerna. `TYPER` har för varje typ ett utkast, hur det ändras på riktigt (av en
+Samma tester körs mot alla tio typerna. `TYPER` har för varje typ ett utkast, hur det ändras på riktigt (av en
 redaktör, en inläsning eller insamlingen) och adressen till stegen. Klienten är den vanliga TestClient, så varje test
 anger själv vilken version utgivaren såg.
 """
@@ -22,10 +22,12 @@ from psycopg.types.json import Jsonb
 from test_behandlingar import behandling, sammantrade
 from test_budgetforslag import FIXTURER
 from test_budgetforslag import las_in as las_in_budget
+from test_revisionsanalys import UNDERLAG, granskning
+from test_revisionsanalys import las_in as las_in_revisionsanalys
 
 from app import (
     artikellankar, budgetforslag, db, ledamoter, motstridigheter, partitillhorighet, planforutsattningar, processer,
-    publicering, rattelser, sammansattning, uppfoljning,
+    publicering, rattelser, revisionsanalys, sammansattning, uppfoljning,
 )
 
 REDAKTOR = "test-redaktor@kommunkollen.test"
@@ -161,6 +163,12 @@ def _process(conn, redaktor: str) -> int:
     return pid
 
 
+def _revisionsanalys(conn, redaktor: str) -> int:
+    granskning(conn)
+    las_in_revisionsanalys(conn, redaktor=redaktor)
+    return revisionsanalys.redaktionen(conn)["analyser"][0]["id"]
+
+
 @dataclass(frozen=True)
 class Typ:
     flode: publicering.Flode
@@ -184,6 +192,8 @@ TYPER = {t.flode.tabell: t for t in (
     Typ(uppfoljning.FLODE, "uppfoljning", _uppfoljning, lambda c, i: _uppfoljning(c, REDAKTOR, -1.5)),
     Typ(motstridigheter.FLODE, "motstridigheter", _motstridighet, _andra_motstridighet),
     Typ(processer.FLODE, "processer", _process, lambda c, i: _las_in_steg(c, REDAKTOR, "Skickar den digitalt.")),
+    Typ(revisionsanalys.FLODE, "revision/analyser", _revisionsanalys,
+        lambda c, i: las_in_revisionsanalys(c, {"analyser": [UNDERLAG["fil"]["analyser"][0] | {"sammanfattning": None}]})),
 )}
 
 

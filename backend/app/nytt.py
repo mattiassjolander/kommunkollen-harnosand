@@ -286,6 +286,13 @@ _UPPGIFTER = (
            FROM process WHERE status = ANY(%(status)s) AND {tid} > %(fran)s""",
         "/redaktion/processer",
     ),
+    (
+        """SELECT a.{tid} AS tid, NULL AS organ, NULL::date AS datum,
+                  'Revisionens bedömning och rekommendationer: ' || g.titel AS text, '/politik/revision/' || g.id AS till
+           FROM revisionsanalys a JOIN revisionsgranskning g ON g.id = a.granskning_id
+           WHERE a.status = ANY(%(status)s) AND a.{tid} > %(fran)s""",
+        "/redaktion/revision",
+    ),
 )
 
 
