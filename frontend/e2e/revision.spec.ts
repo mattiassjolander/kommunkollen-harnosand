@@ -3,12 +3,33 @@ import { WCAG } from './wcag'
 import { expect, test, type Page } from '@playwright/test'
 import { API_PORT } from '../playwright.config'
 
-// Revision (#337, steg 1): listan, granskningens sida, redaktionens kopplingsförslag och vägen lista → granskning →
+// Revision (#337): listan, granskningens sida, analysen från utkast till publicerad, redaktionens kopplingsförslag och vägen lista → granskning →
 // paragraf → tillbaka. Sidan Revisionen och sex av rapporterna är inspelade (backend/tests/fixtures/revision).
 // Kommunstyrelsens protokoll 2026-02-24 har § 30 Yttrande - Granskning investeringsprocessen.
 
 const api = `http://127.0.0.1:${API_PORT}`
 const INVEST = 'Granskning av investeringsprocessen'
+
+// Det skillen skriver (docs/revision.md). De inspelade rapporterna har bara sina två första sidor, så citaten är ur
+// följebrevet. Svaret och åtgärden är ur kommunstyrelsens publicerade yttrande.
+const svaret = (text: string) => ({ typ: 'svar', dokument: '18.61299ec19d429006cf63ff', sida: 2, text })
+const REKOMMENDATION = 'lämnar synpunkter på de slutsatser som finns redovisade i rapporten'
+const ANALYS = {
+  rapport: '18.521e871a19b90f17c652bd4c',
+  syfte: { sida: 1, text: 'genomfört en översiktlig granskning av kommunens investeringsprocess' },
+  bedomning: { sida: 1, text: 'Uppdraget ingick i revisionsplanen för år 2025.' },
+  sammanfattning: 'Revisionen har granskat hur kommunen beslutar om investeringar.',
+  rekommendationer: [
+    {
+      text: REKOMMENDATION,
+      sida: 1,
+      riktad_till: 'kommunstyrelsen och samhällsnämnden',
+      organ: ['KS', 'SAM'],
+      svar: [{ organ: 'KS', kalla: svaret('Kommunstyrelsen är ansvarig för att riktlinjer och rutiner upprättas och efterföljs.') }],
+      atgarder: [{ organ: 'KS', uppgifter: [{ status: 'paborjad', kalla: svaret('En riktlinje är idag under bearbetande') }] }],
+    },
+  ],
+}
 
 test.describe.configure({ mode: 'serial' })
 
@@ -22,6 +43,17 @@ test.beforeAll(async ({ request }) => {
   const bekraftade = await (await request.get(`${api}/api/revision/kopplingar?status=bekraftad`)).json()
   for (const k of bekraftade) {
     await request.post(`${api}/api/revision/kopplingar/${k.id}/beslut`, { data: { status: 'forslag', motivering: 'Test' } })
+  }
+  // Detsamma gäller analysen.
+  await request.post(`${api}/api/auth/test/utgivare`)
+  const { analyser } = await (await request.get(`${api}/api/revision/analyser`)).json()
+  for (const a of analyser) {
+    const steg = { publicerad: 'aterkallelse', utkast: 'avvisning', granskad: 'avvisning' }[a.granskning as string]
+    if (steg) {
+      await request.post(`${api}/api/revision/analyser/${a.id}/${steg}`, {
+        data: { versionsmarkor: a.versionsmarkor, motivering: 'Test' },
+      })
+    }
   }
 })
 
@@ -123,6 +155,65 @@ test('lista → granskning → paragraf → tillbaka, när redaktören har bekr�
   await lasare.context().close()
 })
 
+test('analysen läses in som utkast, granskas av en utgivare och visas sedan för läsaren', async ({ page, browser }) => {
+  const lasare = await (await browser.newContext()).newPage()
+  const lasIn = (analys: object) => page.request.post('/api/revision/analyser/inlasning', { data: { analyser: [analys] } })
+  await page.request.post('/api/auth/test/redaktor')
+  // Ett citat som inte står i rapporten avvisas.
+  const avvisad = await lasIn({ ...ANALYS, bedomning: { sida: 1, text: 'Investeringsprocessen fungerar väl.' } })
+  expect(avvisad.status()).toBe(422)
+  expect((await avvisad.json()).detail).toContain('citatet står inte ordagrant på sidan 1')
+  expect(await (await lasIn(ANALYS)).json()).toEqual({ nya: 1, oforandrade: 0 })
+
+  // Redaktören som läste in den har inga knappar, och läsaren ser inget.
+  await page.goto('/redaktion/revision')
+  const kort = page.getByTestId('revisionsanalys').filter({ hasText: INVEST })
+  await expect(kort.getByTestId('granskning')).toContainText('Utkast')
+  await expect(kort.getByTestId('granska')).toHaveCount(0)
+  await lasare.goto('/politik/revision?ar=2025')
+  await expect(lasare.getByTestId('antal-rekommendationer')).toHaveCount(0)
+  await rad(lasare, INVEST).getByRole('link', { name: INVEST }).click()
+  await expect(lasare.getByTestId('ingen-analys')).toContainText('inte sammanställda här än')
+  await expect(lasare.getByTestId('rekommendationer')).toHaveCount(0)
+
+  await page.request.post('/api/auth/test/utgivare')
+  await page.goto('/')
+  await page.goto('/redaktion/revision')
+  await granska(page)
+  await kort.getByTestId('granska').click()
+  await expect(kort.getByTestId('granskning')).toContainText('Granskad')
+  await kort.getByTestId('publicera').click()
+  await expect(kort.getByTestId('granskning')).toContainText('Publicerad')
+
+  await lasare.reload()
+  const bedomning = lasare.getByTestId('revisionens-bedomning')
+  await expect(bedomning.getByTestId('bedomning')).toHaveText('”Uppdraget ingick i revisionsplanen för år 2025.”')
+  await expect(bedomning.getByTestId('sammanfattning')).toContainText('Analys')
+  const rek = lasare.getByTestId('rekommendationer')
+  await expect(rek.getByRole('heading', { level: 2 })).toHaveText('1 rekommendation')
+  await expect(rek.getByRole('heading', { level: 3 })).toHaveText('Till kommunstyrelsen och samhällsnämnden')
+  await expect(rek.locator('[data-organ=SAM]').getByTestId('uppfoljningsstatus')).toHaveText('Ingen uppgift')
+  const ks = rek.getByTestId('uppfoljning').filter({ hasText: 'Kommunstyrelsen' })
+  await expect(ks.getByTestId('uppfoljningsstatus')).toHaveText('Påbörjad')
+  await ks.getByText('Svar och 1 åtgärd').click()
+  await expect(ks.getByTestId('uppgift')).toHaveCount(2)
+  await expect(ks.getByTestId('uppgift').last()).toContainText('Åtgärd, påbörjad · 31 mars 2026')
+  await expect(ks.getByRole('link', { name: 'Svaret på kommunens sida, s. 2' }).first()).toHaveAttribute(
+    'href',
+    /^\/api\/revision\/dokument\/\d+\/versioner\/1#page=2$/,
+  )
+  await granska(lasare)
+
+  // Filtret på uppföljningsstatus.
+  await lasare.goto('/politik/revision?ar=2025')
+  await expect(lasare.getByTestId('antal-rekommendationer')).toContainText('1 rekommendation, sammanställda ur 1 av dem')
+  await lasare.getByTestId('uppfoljningsfilter').selectOption({ label: 'Påbörjad' })
+  await expect(lasare).toHaveURL(/uppfoljning=paborjad/)
+  await expect(lasare.getByTestId('granskning')).toHaveCount(1)
+  await expect(rad(lasare, INVEST).getByTestId('uppfoljningsstatus')).toHaveText(['Påbörjad', 'Ingen uppgift'])
+  await lasare.context().close()
+})
+
 test('rapporterna hittas i Sök', async ({ page }) => {
   await page.goto('/sok?q=konsultink%C3%B6p&typ=revision')
   await page.getByRole('link', { name: /Granskning av konsultinköp/ }).first().click()
@@ -139,6 +230,7 @@ for (const lage of ['light', 'dark'] as const) {
       await granska(page)
       await page.getByRole('link', { name: INVEST }).click()
       await expect(page.getByRole('heading', { name: INVEST, level: 1 })).toBeVisible()
+      await page.getByTestId('rekommendationer').getByText('Svar och 1 åtgärd').click()
       await granska(page)
       expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
     })

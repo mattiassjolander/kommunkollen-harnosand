@@ -215,11 +215,26 @@ def test_en_utbytt_fil_blir_en_ny_version_av_samma_rapport(database_url, google)
     a = app_med(database_url, google, t)
     kor(a)
     gid = granskningar(a)[IT]["id"]
+    # En analys som citerar rapporten (steg 2) märks när filen byts ut.
+    svar = a.post("/api/revision/analyser/inlasning", json={"analyser": [{
+        "rapport": re.search(r"/(18\.[0-9a-f]+)/", rapportsida(a, IT)["rapport"]["kommunens_url"])[1],
+        "syfte": {"sida": 1, "text": "genomfört en uppföljning av tidigare granskning av IT-säkerhet"},
+        "bedomning": {"sida": 1, "text": "Revisionen ser allvarligt på att tillräckliga åtgärder inte har vidtagits"},
+        "rekommendationer": [{"sida": 1, "text": "lämnar synpunkter på de slutsatser som finns redovisade i rapporten",
+                              "riktad_till": "kommunstyrelsen", "organ": ["KS"]}]}]})
+    assert svar.json() == {"nya": 1, "oforandrade": 0}, svar.text
+
+    def andrad() -> str | None:
+        return a.get("/api/revision/analyser").json()["analyser"][0]["dokument_andrat"]
+
+    kor(a)
+    assert andrad() is None
     # Samma filnamn med ett nytt id och en annan PDF.
     t.sida = re.sub(r'(?<=/download/)18\.[0-9a-f]+/\d+(?=/Uppf%C3%B6ljande%20granskning%20av%20IT)', "18.abc1/1790000000000", SIDA)
     t.filer = {"IT-säkerhet.pdf": (FIXTURER / "konsultinkop-urval.pdf").read_bytes()}
     k = kor(a)
     assert (k["antal_nya"], k["antal_andrade"]) == (0, 1)
+    assert andrad() is not None
     it = rapportsida(a, IT)
     assert it["id"] == gid
     assert [(v["version"], bool(v["ersatt"])) for v in it["rapport"]["versioner"]] == [(2, False), (1, True)]

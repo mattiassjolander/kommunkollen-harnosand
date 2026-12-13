@@ -55,6 +55,7 @@ Sidorna finns under **Redaktion** i sidomenyn, i grupperna Granska, Registrera o
 | [Partitillhörighet](/redaktion/partitillhorighet) | Fastställa en persons parti för en period | Redaktör och utgivare |
 | [Motstridigheter](/redaktion/motstridigheter) | Granska förslag till motstridigheter i styrande dokument | Redaktör och utgivare |
 | [Processer](/redaktion/processer) | Lägga till och granska processer ur styrande dokument | Redaktör och utgivare |
+| [Revisionen](/redaktion/revision) | Granska och publicera analyser av revisionens granskningar | Redaktör och utgivare |
 | [Att anmäla](/redaktion/att-anmala) | Följa upp protokollavvikelser som kan anmälas till kommunen | Redaktör och utgivare |
 | [Lagvarningar](/redaktion/lagvarningar) | Bedöma uppgifter som kan avvika från kommunallagen | Redaktör och utgivare |
 | [Tidningsartiklar](/redaktion/tidningsartiklar) | Granska och publicera länkar till tidningsartiklar | Redaktör och utgivare |
@@ -283,6 +284,18 @@ En process är en arbetsgång som redaktionen har valt att beskriva ur reglement
 
 Det publicerade finns under [Styrande dokument → Processer](/politik/styrande-dokument/processer). När ett dokument som ett steg citerar får en ny version märks steget *Dokumentet har ändrats*. Står citatet kvar och håller steget, välj **Håller fortfarande**. Annars återkallar en utgivare processen och skillen körs för den igen.
 
+## Revisionen
+
+[Revisionen](/redaktion/revision) visar analyserna av revisionens granskningar: syftet och revisionens bedömning, rekommendationerna per organ och vad organen har svarat och gjort. Allt utom den korta sammanfattningen, som är märkt *Analys*, är ordagranna citat med sida.
+
+1. En redaktör bekräftar först nämndernas svar på granskningen under [Kopplingar](/redaktion/kopplingar). Utan en bekräftad koppling godtas inte nämndens yttrande som källa.
+2. Skillen läser in analysen som ett utkast (se *Inläsning med skill* nedan).
+3. En utgivare som inte läste in analysen följer länkarna till rapporten och handlingarna, kontrollerar att varje rekommendation har rätt organ och att statusen stämmer med citatet, och väljer **Granskad** och sedan **Publicera**. Annars avvisas den med en motivering.
+
+Uppföljningsstatusen räknas ut ur åtgärderna. *Ingen uppgift* betyder att plattformen inte har någon källa om en åtgärd, inte att nämnden inte har gjort något.
+
+Har en nämnd gjort något nytt kör du skillen för granskningen igen. Den publicerade analysen ligger kvar tills den nya har publicerats. När rapporten eller ett citerat svar får en ny version märks analysen *Dokumentet har ändrats*. Står citaten kvar och håller analysen, välj **Håller fortfarande**. Det publicerade finns under [Revision](/politik/revision).
+
 ## Redaktionen
 
 [Redaktionen](/redaktion/redaktionen) visar alla konton som får logga in, även rena läsare. Bara utgivare ser sidan, och bara här syns e-postadresserna.
@@ -313,12 +326,13 @@ Budgetförslag, planförutsättningar och analysen av styrande dokument läses i
 |---|---|
 | `harnosandskollen-budgetforslag` | Planförutsättningar per budgetår och partiernas budgetförslag |
 | `harnosandskollen-styrande-dokument` | Motstridigheter och stegen i processerna |
+| `harnosandskollen-revision` | Revisionens bedömning, rekommendationerna och nämndernas åtgärder |
 
 **Det här gör redaktören:**
 
 1. Lämnar originalet (PDF, Word eller Excelfilen med planförutsättningarna) till den som kör skillen, eller kör skillen själv i en arbetskopia av repot.
 2. Kontrollerar det skillen har tolkat, lokalt, innan det läses in på servern.
-3. Efter inläsningen: kontrollerar och rättar utkasten under [Budgetutkast](/redaktion/budgetutkast), [Motstridigheter](/redaktion/motstridigheter) eller [Processer](/redaktion/processer).
+3. Efter inläsningen: kontrollerar och rättar utkasten under [Budgetutkast](/redaktion/budgetutkast), [Motstridigheter](/redaktion/motstridigheter), [Processer](/redaktion/processer) eller [Revisionen](/redaktion/revision).
 
 **Det här kräver administratören:**
 

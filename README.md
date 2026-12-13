@@ -66,6 +66,8 @@ Ledamotsregistret, partiet över tid och hur en redaktör slår ihop namn står 
 
 Kommunens styrande dokument, motstridigheterna i dem och processerna ur dem, med formaten för skillen `harnosandskollen-styrande-dokument`, står i [docs/styrande-dokument.md](docs/styrande-dokument.md).
 
+Revisionens granskningar och rekommendationer, med formatet för skillen `harnosandskollen-revision`, står i [docs/revision.md](docs/revision.md).
+
 Vilka ekonomiska nyckeltal som hämtas, och hur de täcker kravspecen, står i [docs/tackning-ekonomi.md](docs/tackning-ekonomi.md).
 
 Hur SKR:s skatteunderlagsprognos hämtas och räknas om för Härnösand står i [docs/skatteunderlag.md](docs/skatteunderlag.md). Omräkningen kräver LibreOffice (`soffice`).

@@ -207,7 +207,7 @@ function pdftext(d: Revisionsdokument): string {
       <h2 id="rekommendationer-rubrik">{{ antalRekommendationer === 1 ? '1 rekommendation' : `${antalRekommendationer} rekommendationer` }}</h2>
       <p class="not forsta mellan">
         Varje rekommendation följs upp per organ. Statusen kommer ur organens svar, protokoll och revisionens
-        uppföljningar. Ingen uppgift betyder att Kommunkollen inte har någon källa, inte att inget har gjorts.
+        uppföljningar. Ingen uppgift betyder att Kommunkollen inte har någon källa om en åtgärd, inte att inget har gjorts.
       </p>
       <Rekommendationer :a="g.analys" />
     </section>

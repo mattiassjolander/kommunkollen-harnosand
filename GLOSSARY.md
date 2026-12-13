@@ -283,11 +283,21 @@ En granskning som ett organ har svarat på enligt protokollet men vars rapport i
 En åtgärd som revisionen i en revisionsrapport rekommenderar ett visst organ att vidta.
 _Avoid_: Anmärkning, påpekande
 
+**Samlad bedömning**:
+Revisionens egna ord om vad en granskning kom fram till, citerade ordagrant med sida. Skilt från plattformens korta sammanfattning, som är märkt Analys.
+
+**Revisionsanalys**:
+Syftet, den samlade bedömningen, rekommendationerna och organens svar och åtgärder för en granskning. Skillen `harnosandskollen-revision` tar fram den, och den går som en helhet från utkast via granskad till publicerad (#337). Bara fördjupade och uppföljande granskningar analyseras.
+
 **Svar**:
 Ett organs yttrande över en revisionsrapports rekommendationer. Svaret är en behandling i organets protokoll. Plattformen föreslår kopplingen mellan behandlingen och granskningen, och en redaktör bekräftar den. Flera organ kan svara på samma granskning, och ett organ kan svara flera gånger. Ett svar som också ligger på kommunens sida är ett *publicerat svar*.
 
 **Åtgärd**:
-Något ett organ har beslutat att göra med anledning av en rekommendation, med status beslutad, påbörjad, genomförd eller ej genomförd. Skilt från *åtgärd i ett budgetförslag*.
+Något ett organ har beslutat att göra med anledning av en rekommendation, med status beslutad, påbörjad, genomförd eller ej genomförd. Skilt från *åtgärd i ett budgetförslag*. Varje uppgift om en åtgärd har en källa, och datumet är källans.
+
+**Uppföljningsstatus**:
+Hur långt ett organ har kommit med en rekommendation, uträknat ur organets åtgärder: beslutad, påbörjad, genomförd, ej genomförd eller *ingen uppgift*. Ingen uppgift betyder att plattformen inte har någon källa om en åtgärd, inte att inget har gjorts. En rekommendation till flera organ har en uppföljningsstatus per organ. Reglerna står i `docs/revision.md`.
+_Avoid_: Rekommendationens status, resultat
 
 ## Budget
 

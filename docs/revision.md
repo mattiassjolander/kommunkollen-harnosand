@@ -101,7 +101,7 @@ Uppföljningsstatusen räknas ut per rekommendation och organ och lagras inte. F
 | Någon är påbörjad eller genomförd, men inte alla genomförda | Påbörjad |
 | Annars, till exempel en beslutad och en ej genomförd | Beslutad |
 
-*Ingen uppgift* betyder att plattformen inte har någon källa, inte att inget har gjorts.
+*Ingen uppgift* betyder att plattformen inte har någon källa om en åtgärd, inte att inget har gjorts.
 
 ### När ett dokument ändras
 

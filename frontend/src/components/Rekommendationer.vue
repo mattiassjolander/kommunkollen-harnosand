@@ -97,6 +97,10 @@ ul {
   padding: 16px 0;
   border-bottom: 1px solid var(--line);
 }
+.grupp:last-child .rekommendationer > li:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
 blockquote {
   margin: 0;
   padding-left: 12px;
