@@ -19,7 +19,7 @@ import { datum } from '../format'
 import { arPlatshallare, REDAKTIONSUPPGIFTER as u } from '../redaktionsuppgifter'
 import { webbanalysPa } from '../webbanalys'
 
-const SENAST_ANDRAD = '2026-12-08'
+const SENAST_ANDRAD = '2026-12-13'
 const epostIfylld = computed(() => !arPlatshallare(u.epost))
 const statistik = webbanalysPa()
 
@@ -120,17 +120,17 @@ const LAGRING = [
         <li>Ett läsarkonto som inte har loggat in på 12 månader tas bort automatiskt, på samma sätt.</li>
       </ul>
       <h3>Redaktionen</h3>
-      <p>
+      <p data-testid="redaktionen">
         När någon i redaktionen loggar in får vi namn och e-postadress från Google-kontot. E-postadressen avgör vilka
         roller personen har. Vem i redaktionen som har registrerat, godkänt, publicerat eller återkallat en uppgift
-        sparas med uppgiften. Inloggningarna sparas i en inloggningslogg, och när kontot senast var aktivt sparas
-        också. Båda beskrivs nedan.
+        sparas med uppgiften, med e-postadress. Bara redaktörer och utgivare ser den, inte läsarna.
+        Inloggningarna sparas i en inloggningslogg, och när kontot senast var aktivt sparas också. Båda beskrivs nedan.
       </p>
       <h3 id="ip-konton">Kontona</h3>
       <ul data-testid="konton">
         <li>
           För redaktionens konton sparas e-postadress, namn och roller. Utgivarna i redaktionen lägger till, ändrar och
-          tar bort kontona, och bara de ser e-postadresserna. Läsarkontona beskrivs ovan.
+          tar bort kontona, och bara de ser listan över kontona. Läsarkontona beskrivs ovan.
         </li>
         <li>
           För redaktörer och utgivare sparas också partimedlemskap, politiska uppdrag och anställning eller uppdrag i
@@ -141,8 +141,8 @@ const LAGRING = [
           utan e-postadress.
         </li>
         <li>
-          Ett konto som tas bort raderas. Historiken över redaktionens konton finns kvar. Om läsarkonton skrivs ingen
-          historik.
+          Ett konto som tas bort raderas. Historiken över redaktionens konton finns kvar, och det gör också
+          e-postadressen vid de uppgifter som personen har arbetat med. Om läsarkonton skrivs ingen historik.
         </li>
       </ul>
       <h3>Den som kontaktar oss</h3>
@@ -306,7 +306,7 @@ const LAGRING = [
         <dt>Förtroendevalda</dt>
         <dd>
           Utan tidsgräns, eftersom uppgifterna visar vad som har beslutats. Det gäller också uppgiften om vem i
-          redaktionen som har ändrat något.
+          redaktionen som har ändrat något, med e-postadress, även när kontot har tagits bort.
         </dd>
         <dt>Mejl till redaktionen</dt>
         <dd>Så länge vi behöver dem för att hantera det du skriver om.</dd>
