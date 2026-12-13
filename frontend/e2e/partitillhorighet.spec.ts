@@ -180,6 +180,63 @@ test('en krock bekräftas som fel i protokollet', async ({ page, request }) => {
   }
 })
 
+// Söm 2 (#328): en publicerad rättelse och en publicerad period med olika parti. Rättelsen gäller överallt, och raden i
+// krocklistan länkar till båda, kan inte bekräftas och försvinner när rättelsen återkallas.
+test('en rättelse som skiljer sig från perioden visas i krocklistan med länk till båda', async ({ page, request }) => {
+  const sammantrade = (await (await request.get(`${api}/api/sammantraden?organ=KF`)).json()).find(
+    (s: { datum: string }) => s.datum === '2026-03-23',
+  )
+  const narvaro = (await (await request.get(`${api}/api/sammantraden/${sammantrade.id}`)).json()).narvaro
+  const person = narvaro.find(
+    (p: { parti: string | null; ledamot_id: number | null; kategori: string; parti_harlett?: unknown }) =>
+      p.parti && p.parti !== '-' && p.ledamot_id && p.kategori === 'beslutande' && !p.parti_harlett,
+  )
+  await request.post(`${api}/api/auth/test/redaktor`)
+  const period = await (await request.post(`${api}/api/partitillhorighet`, {
+    data: { ledamot_id: person.ledamot_id, parti: person.parti, fran: '2026-03-23', till: '2026-03-23', motivering: 'Prov.' },
+  })).json()
+  const rattelse = await (await request.post(`${api}/api/rattelser`, {
+    data: {
+      sammantrade_id: sammantrade.id, objekt: 'narvaro', namn: person.namn, falt: 'parti', nytt: '-',
+      motivering: 'Prov.', felet_i: 'inlasningen',
+    },
+  })).json()
+  await request.post(`${api}/api/auth/test/utgivare`)
+  for (const url of [`partitillhorighet/${period.id}`, `rattelser/${rattelse.id}`]) {
+    expect((await request.post(`${api}/api/${url}/granskning`)).ok()).toBeTruthy()
+    expect((await request.post(`${api}/api/${url}/publicering`)).ok()).toBeTruthy()
+  }
+
+  // Sammanträdets sida och ledamotens sida visar rättelsens parti.
+  await page.goto(`/politik/sammantraden/${sammantrade.id}`)
+  const rad = page.getByTestId('person').filter({ hasText: person.namn }).first()
+  await expect(rad.getByTestId('parti')).toHaveAttribute('data-parti', '-')
+  const sida = await (await request.get(`${api}/api/ledamoter/${person.ledamot_id}`)).json()
+  expect(
+    sida.sammantraden.find((x: { sammantrade: { id: number } }) => x.sammantrade.id === sammantrade.id).parti,
+  ).toBe('-')
+
+  await page.request.post('/api/auth/test/redaktor')
+  await page.goto('/redaktion/partitillhorighet')
+  const krock = page.locator(`[data-testid="rattelsekrock"][data-rattelse="${rattelse.id}"]`)
+  await expect(krock).toContainText('rättelsen anger')
+  await expect(krock.getByRole('checkbox')).toHaveCount(0)
+  await krock.getByTestId('till-perioden').click()
+  await expect(page.locator(`#period-${period.id}`)).toBeInViewport()
+  await krock.getByTestId('till-rattelsen').click()
+  await expect(page).toHaveURL(new RegExp(`/redaktion/rattelser#rattelse-${rattelse.id}$`))
+  await expect(page.locator(`#rattelse-${rattelse.id}`)).toBeInViewport()
+
+  // När rättelsen återkallas är det ingen krock längre.
+  await request.post(`${api}/api/auth/test/utgivare`)
+  expect((await request.post(`${api}/api/rattelser/${rattelse.id}/aterkallelse`, { data: { motivering: 'Test.' } })).ok()).toBeTruthy()
+  await page.goto('/redaktion/partitillhorighet')
+  await expect(page.locator(`#period-${period.id}`)).toBeVisible()
+  await expect(page.getByTestId('krocklista')).not.toContainText('Hämtar krockar')
+  await expect(krock).toHaveCount(0)
+  expect((await request.post(`${api}/api/partitillhorighet/${period.id}/aterkallelse`, { data: { motivering: 'Test.' } })).ok()).toBeTruthy()
+})
+
 // Söm 2 (#202): en granskad period som är en dubblett kasseras av en utgivare med motivering. Den syns i
 // historiken men inte bland de väntande, och en ny period för samma tid går att registrera igen.
 test('en utgivare kasserar en granskad period', async ({ page, request }) => {

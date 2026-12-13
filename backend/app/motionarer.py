@@ -5,8 +5,7 @@ motionen väcktes, annars till ärendets första behandling. Den följer det van
 (rattelser.py, ADR-0002). Bara personer som finns i registret kan anges, och namnet blir personens
 huvudnamn, så att namnvarianter räknas som samma person.
 
-Partiet förifylls ur personens närvaro vid sammanträdet där motionen väcktes. Saknas det där härleds
-det som för närvarolistan (partier.harled, ADR-0004): samma protokoll, annars närmaste protokoll.
+Partiet förifylls med det som gäller för personen vid sammanträdet där motionen väcktes (gallande_uppgifter.py).
 """
 
 from __future__ import annotations
@@ -16,8 +15,6 @@ from typing import Any
 
 import psycopg
 
-from . import partier
-from .partitillhorighet import Gallande
 
 _PARTI = re.compile(r"[A-ZÅÄÖ]{1,4}|-")
 
@@ -67,26 +64,7 @@ def normalisera(conn: psycopg.Connection, varde: Any) -> list[dict]:
 
 
 def parti_for(conn: psycopg.Connection, person_id: int, sammantrade_id: int) -> dict:
-    """Förslag på parti för personen vid sammanträdet: {parti, kalla}. Källan är en fastställd
-    partitillhörighet, närvaron vid
-    sammanträdet, eller den härledning som partier.harled gör. parti är None om inget hittas."""
-    p = _person(conn, person_id)
-    namn = [r["namn"] for r in conn.execute(
-        "SELECT namn FROM ledamot WHERE coalesce(huvud_id, id) = %s ORDER BY id", (p["id"],))]
-    # En fastställd partitillhörighet (#100) går före närvaron.
-    datum = conn.execute("SELECT datum FROM sammantrade WHERE id = %s", (sammantrade_id,)).fetchone()
-    if datum and (t := Gallande(conn, namn).period(namn[0], datum["datum"])):
-        return {"parti": t["parti"], "kalla": {"grund": "partitillhorighet", "sammantrade": None}}
-    rad = conn.execute(
-        "SELECT parti FROM narvaro WHERE sammantrade_id = %s AND namn = ANY(%s) AND parti IS NOT NULL "
-        "ORDER BY ordning LIMIT 1", (sammantrade_id, namn),
-    ).fetchone()
-    if rad:
-        return {"parti": rad["parti"], "kalla": {"grund": "narvaro", "sammantrade": None}}
-    harlett = partier.harled(conn, sammantrade_id, namn)
-    # Samma protokoll går före ett annat protokoll.
-    for grund in ("samma_protokoll", "annat_protokoll"):
-        for n in namn:
-            if (h := harlett.get(n)) and h["kalla"]["grund"] == grund:
-                return h
-    return {"parti": None, "kalla": None}
+    """Förslag på parti för personen vid sammanträdet, med källan: {parti, kalla} (gallande_uppgifter.parti_vid)."""
+    from . import gallande_uppgifter  # läser rättelserna, som läser härifrån
+
+    return gallande_uppgifter.parti_vid(conn, sammantrade_id, _person(conn, person_id)["id"])

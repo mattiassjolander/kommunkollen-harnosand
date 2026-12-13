@@ -3,6 +3,8 @@
 // gäller, men krocken visas tills redaktören har bekräftat den. En bekräftelse blir en rättelse av partiet med
 // periodens parti, och anger om felet finns i protokollet eller i inläsningen (#74). Visar krocken ett riktigt
 // partibyte ändrar redaktören perioderna på personens sida i stället.
+// Listan visar också publicerade rättelser mot publicerade perioder med ett annat parti (#328). Rättelsen gäller, och
+// de bekräftas inte här: redaktionen ändrar eller återkallar rättelsen eller perioden.
 import { computed, inject, onMounted, ref, type Ref } from 'vue'
 import { bekraftaKrockar, EjInloggad, hamtaKrockar, type FeletI, type Jag, type Personkrockar } from '../api'
 import { sammantradesdatum } from '../format'
@@ -23,7 +25,8 @@ const motivering = ref('')
 const sparar = ref(false)
 
 const nyckel = (k: { sammantrade: { id: number }; namn: string }) => `${k.sammantrade.id}|${k.namn}`
-const antal = computed(() => personer.value.reduce((n, p) => n + p.krockar.length, 0))
+const bekraftningsbara = computed(() => personer.value.reduce((n, p) => n + p.krockar.length, 0))
+const antal = computed(() => bekraftningsbara.value + personer.value.reduce((n, p) => n + p.rattelser.length, 0))
 
 async function ladda() {
   try {
@@ -78,6 +81,10 @@ async function bekrafta() {
       Sammanträden där närvarolistan anger ett annat parti än personens fastställda eller väntande period. Perioden
       gäller. Bekräfta krocken med var felet finns, eller ändra perioderna om det är ett partibyte.
     </p>
+    <p class="anteckning">
+      Listan visar också publicerade rättelser som anger ett annat parti än en publicerad period. Rättelsen gäller tills
+      rättelsen eller perioden har ändrats eller återkallats.
+    </p>
     <p v-if="laddar">Hämtar krockar…</p>
     <template v-else>
       <p v-if="meddelande" class="meddelande" role="status" data-testid="krockar-bekraftade">{{ meddelande }}</p>
@@ -86,7 +93,7 @@ async function bekrafta() {
         <h3>
           <RouterLink :to="`/politik/ledamoter/${p.ledamot.id}`">{{ p.ledamot.namn }}</RouterLink>
           <RouterLink
-            v-if="arRedaktor"
+            v-if="arRedaktor && p.krockar.length"
             :to="`/politik/ledamoter/${p.ledamot.id}#period-rubrik`"
             class="partibyte"
             data-testid="partibyte"
@@ -115,9 +122,29 @@ async function bekrafta() {
               </span>
             </label>
           </li>
+          <li
+            v-for="r in p.rattelser"
+            :key="`rattelse-${r.rattelse.id}`"
+            data-testid="rattelsekrock"
+            :data-rattelse="r.rattelse.id"
+            :data-sammantrade="r.sammantrade.id"
+          >
+            <RouterLink
+              :to="`/politik/sammantraden/${r.sammantrade.id}${r.paragraf ? `/paragraf/${r.paragraf}#votering-${r.votering}` : ''}`"
+            >
+              {{ r.sammantrade.organ.namn }} {{ sammantradesdatum(r.sammantrade.datum)
+              }}<template v-if="r.paragraf">, votering {{ r.votering }} i § {{ r.paragraf }}</template>
+            </RouterLink>
+            ·
+            <RouterLink :to="`/redaktion/rattelser#rattelse-${r.rattelse.id}`" data-testid="till-rattelsen">rättelsen</RouterLink>
+            anger <Partimarkering v-if="r.rattelse.parti" :parti="r.rattelse.parti" /><template v-else>inget parti</template>,
+            <RouterLink :to="`/redaktion/partitillhorighet#period-${r.period.id}`" data-testid="till-perioden">perioden</RouterLink>{{ ' ' }}
+            <Partimarkering :parti="r.period.parti" />
+            <span class="anteckning"> ({{ r.period.fran }} – {{ r.period.till ?? 'tills vidare' }})</span>
+          </li>
         </ul>
       </div>
-      <form v-if="arRedaktor && antal" class="bekrafta" data-testid="bekrafta-krockar-formular" @submit.prevent="bekrafta">
+      <form v-if="arRedaktor && bekraftningsbara" class="bekrafta" data-testid="bekrafta-krockar-formular" @submit.prevent="bekrafta">
         <FeletIVal v-model="feletI" />
         <label>
           Motivering

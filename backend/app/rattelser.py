@@ -400,6 +400,12 @@ def _med_historik(rader: list[dict], alla: dict[int, dict]) -> list[dict]:
     return ut
 
 
+def _rubriker(conn: psycopg.Connection, rader: list[dict]) -> list[dict]:
+    from .gallande_uppgifter import satt_rubriker  # läser rättelserna härifrån
+
+    return satt_rubriker(conn, rader)
+
+
 def las(conn: psycopg.Connection, rattelse_id: int) -> dict:
     rad = conn.execute(f"{_LISTA} WHERE r.id = %s", (rattelse_id,)).fetchone()
     if rad is None:
@@ -412,11 +418,12 @@ def las(conn: psycopg.Connection, rattelse_id: int) -> dict:
         """,
         (rattelse_id,),
     ).fetchall()
+    _rubriker(conn, [rad, *kedja])
     return _med_historik([rad], {r["id"]: r for r in kedja})[0]
 
 
 def lista(conn: psycopg.Connection, status: str | None = None) -> list[dict]:
-    alla = conn.execute(f"{_LISTA} ORDER BY r.skapad DESC, r.id DESC").fetchall()
+    alla = _rubriker(conn, conn.execute(f"{_LISTA} ORDER BY r.skapad DESC, r.id DESC").fetchall())
     return _med_historik([r for r in alla if status is None or r["status"] == status], {r["id"]: r for r in alla})
 
 
@@ -470,6 +477,11 @@ class Publicerade:
         b["typ"] = klassa(b.get("rubrik"), b.get("beslut"))
         self._lagg_pa(b, nyckel, "typ")
         return b
+
+    def rubrik(self, sammantrade_id: int, paragraf: int) -> str | None:
+        """Den rättade rubriken, eller None när ingen rättelse är publicerad."""
+        r = self._rader.get((sammantrade_id, "behandling", paragraf, None, "", "rubrik"))
+        return r["nytt"] if r else None
 
     def motionarer(self, sammantrade_id: int, paragraf: int) -> dict | None:
         """Den publicerade rättelsen av motionärerna på behandlingen, eller None."""

@@ -25,6 +25,7 @@ import re
 
 import psycopg
 
+from .gallande_uppgifter import satt_rubriker
 from .rattelser import FELET_I, PARAGRAFEN_FINNS
 from .sources.harnosand import organ_ref
 
@@ -78,7 +79,7 @@ def lista(conn: psycopg.Connection, fran: int, till: int, organ: str | None = No
         {"fran": fran, "till": till, "organ": organ},
     ).fetchall()
     rattelser: dict[int, list[dict]] = {}
-    for r in conn.execute(
+    for r in satt_rubriker(conn, conn.execute(
         f"""
         SELECT r.id, r.sammantrade_id, r.objekt, r.paragraf, r.votering, r.namn, r.falt, r.ursprungligt, r.nytt,
                r.motivering, r.felet_i, r.publicerad,
@@ -89,7 +90,7 @@ def lista(conn: psycopg.Connection, fran: int, till: int, organ: str | None = No
         ORDER BY r.paragraf NULLS FIRST, r.votering NULLS FIRST, r.namn, r.falt
         """,
         ([r["id"] for r in rader if r["har_rattelser"]],),
-    ):
+    ).fetchall()):
         rattelser.setdefault(r["sammantrade_id"], []).append({
             "id": r["id"], "objekt": r["objekt"], "paragraf": r["paragraf"], "votering": r["votering"],
             "namn": r["namn"] or None, "rubrik": r["rubrik"], "falt": r["falt"], "ursprungligt": r["ursprungligt"],

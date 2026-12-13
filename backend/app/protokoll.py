@@ -20,8 +20,9 @@ from datetime import date, datetime
 import psycopg
 from psycopg.types.json import Jsonb
 
-from . import (arenden, artikellankar, avvikelser, ledamoter, markningar, partier, protokollavvikelser, protokollgranskning,
-               protokollsammanstallning, kalender, kallelseunderlag, sammanslagning, sammantradesplan)
+from . import (arenden, artikellankar, avvikelser, gallande_uppgifter, ledamoter, markningar, protokollavvikelser,
+               protokollgranskning, protokollsammanstallning, kalender, kallelseunderlag, sammanslagning, sammantradesplan)
+from .gallande_uppgifter import rubrik_matchar, satt_rubriker
 from .kallelsepunkter import Kallelsenummer, efter_rattelser
 from .partitillhorighet import Gallande
 from .rattelser import PARAGRAFEN_FINNS, Publicerade
@@ -494,10 +495,10 @@ SOKTRAFFAR = 200
 def sok_behandlingar(
     conn: psycopg.Connection, q: str, organ: str | None = None, ar: int | None = None
 ) -> dict:
-    """Behandlingar vars rubrik eller diarienummer innehåller söktexten, senaste först."""
+    """Behandlingar vars rubrik (rättad eller tolkad) eller diarienummer innehåller söktexten, senaste först."""
     monster = "%" + q.strip().replace("\\", "\\\\").replace("%", r"\%").replace("_", r"\_") + "%"
     rader = conn.execute(
-        """
+        f"""
         SELECT b.paragraf, b.rubrik, d.diarienummer, d.ur_kallelsen, s.id AS sammantrade_id, s.organ, s.datum,
                s.tolkning, count(*) OVER () AS antal
         FROM behandling b JOIN sammantrade s ON s.id = b.sammantrade_id
@@ -506,7 +507,7 @@ def sok_behandlingar(
         CROSS JOIN LATERAL (SELECT CASE WHEN cardinality(b.diarienummer) = 0 AND kd.diarienummer IS NOT NULL
                                         THEN kd.diarienummer ELSE b.diarienummer END AS diarienummer,
                                    cardinality(b.diarienummer) = 0 AND kd.diarienummer IS NOT NULL AS ur_kallelsen) d
-        WHERE (b.rubrik ILIKE %(m)s OR EXISTS (SELECT 1 FROM unnest(d.diarienummer) dnr WHERE dnr ILIKE %(m)s))
+        WHERE ({rubrik_matchar("ILIKE", "m")} OR EXISTS (SELECT 1 FROM unnest(d.diarienummer) dnr WHERE dnr ILIKE %(m)s))
           AND (%(organ)s::text IS NULL OR s.organ = %(organ)s)
           AND (%(ar)s::int IS NULL OR extract(year FROM s.datum) = %(ar)s)
         ORDER BY s.datum DESC NULLS LAST, s.id DESC, b.ordning
@@ -525,35 +526,33 @@ def sok_behandlingar(
                     "organ": {"id": r["organ"], "namn": ORGAN[r["organ"]].namn if r["organ"] in ORGAN else r["organ"]},
                 },
             }
-            for r in rader
+            for r in satt_rubriker(conn, rader)
         ],
     }
 
 
-def _narvaro(rader: list[dict]) -> list[Narvaro]:
-    return [Narvaro(namn=r["namn"], parti=r["parti"], roll=r["roll"], kategori=r["kategori"],
-                    tjanstgor_for=r["tjanstgor_for"], tjanstgor_for_parti=r["tjanstgor_for_parti"],
-                    paragrafer=r["paragrafer"], jav=r["jav"], tom_plats=r["tom_plats"]) for r in rader]
-
-
-def _person(n: Narvaro, personer: dict[str, int]) -> dict:
+def _person(n: dict) -> dict:
     return {
-        "ledamot_id": personer.get(n.namn) if n.kategori != "ovrig" else None,
-        "namn": n.namn, "parti": n.parti, "roll": n.roll, "kategori": n.kategori,
-        "tjanstgor_for": {"namn": n.tjanstgor_for, "parti": n.tjanstgor_for_parti} if n.tjanstgor_for else None,
-        "paragrafer": n.paragrafer, "jav": n.jav,
-        **({"tom_plats": True} if n.tom_plats else {}),  # "Tom plats för Namn" (#165)
+        "ledamot_id": n["person"] if n["kategori"] != "ovrig" else None,
+        "namn": n["namn"], "parti": n["parti"], "roll": n["roll"], "kategori": n["kategori"],
+        "tjanstgor_for": n["tjanstgor_for"], "paragrafer": n["paragrafer"], "jav": n["jav"],
+        **({"tom_plats": True} if n["tom_plats"] else {}),  # "Tom plats för Namn" (#165)
+        # Varför partiet inte är det som närvarolistan anger (gallande_uppgifter.py).
+        **{k: n[k] for k in ("rattelser", "partitillhorighet", "parti_harlett") if k in n},
     }
 
 
-def _las_narvaro(conn: psycopg.Connection, sammantrade_id: int, dokument_id: int | None = None) -> list[Narvaro]:
+def _las_narvaro(conn: psycopg.Connection, sammantrade_id: int, dokument_id: int | None = None) -> list[dict]:
     """Sammanträdets närvaro, eller närvaron i ett paragrafprotokoll som behandlingar hämtats ur (#229)."""
-    if dokument_id is not None:
-        return _narvaro(conn.execute(
-            "SELECT * FROM dokumentnarvaro WHERE sammantrade_id = %s AND dokument_id = %s ORDER BY ordning",
-            (sammantrade_id, dokument_id)).fetchall())
-    return _narvaro(conn.execute(
-        "SELECT * FROM narvaro WHERE sammantrade_id = %s ORDER BY ordning", (sammantrade_id,)).fetchall())
+    return gallande_uppgifter.narvaro(conn, sammantrade=sammantrade_id, dokument=dokument_id, ovriga=True, harled=True)
+
+
+def _enligt(regel, narvaro: list[dict], paragrafer) -> list[dict]:
+    """Personerna som tolkningens regel (beslutande_i eller beslutande_vid) väljer för paragraferna."""
+    rader = [Narvaro(namn=n["namn"], parti=n["parti"], roll=n["roll"], kategori=n["kategori"],
+                     paragrafer=n["paragrafer"], jav=n["jav"]) for n in narvaro]
+    valda = {id(n) for n in regel(rader, paragrafer)}
+    return [_person(n) for n, rad in zip(narvaro, rader) if id(rad) in valda]
 
 
 def _paragraftext(paragrafer: list[int]) -> str:
@@ -659,10 +658,8 @@ def las_sammantrade(conn: psycopg.Connection, sammantrade_id: int) -> dict | Non
         (sammantrade_id,),
     ).fetchall()
     narvaro = _las_narvaro(conn, sammantrade_id)
-    personer = ledamoter.personer_for(conn, (n.namn for n in narvaro))
     pub = Publicerade(conn, [sammantrade_id])
     kn = Kallelsenummer(conn, [sammantrade_id])
-    gal = Gallande(conn, [x for n in narvaro for x in (n.namn, n.tjanstgor_for)])
     rattade = [efter_rattelser(pub.behandling(sammantrade_id, kn.satt(sammantrade_id, _behandling(b))))
                for b in behandlingar]
     _med_markningar(conn, sammantrade_id, behandlingar, rattade)
@@ -680,12 +677,10 @@ def las_sammantrade(conn: psycopg.Connection, sammantrade_id: int) -> dict | Non
         r["olasta_tabeller"] = olasta_tabeller(b, r, url)
     return _sammantrade(rad) | {
         "tidningsartiklar": artikellankar.antal_per_sammantrade(conn, [sammantrade_id]).get(sammantrade_id, 0),
-        "narvaro": _med_parti(conn, sammantrade_id, rad["datum"], pub, gal, [_person(n, personer) for n in narvaro]),
+        "narvaro": [_person(n) for n in narvaro],
         # Bara när protokollet har flera sittningar (#85): var och en med sina beslutande.
         "sittningar": [
-            {"nummer": i + 1} | x | {"beslutande": _med_parti(
-                conn, sammantrade_id, rad["datum"], pub, gal,
-                [_person(n, personer) for n in beslutande_i(narvaro, x["paragrafer"])])}
+            {"nummer": i + 1} | x | {"beslutande": _enligt(beslutande_i, narvaro, x["paragrafer"])}
             for i, x in enumerate(_las_sittningar(conn, sammantrade_id))
         ],
         "behandlingar": rattade,
@@ -729,26 +724,19 @@ def las_behandling(conn: psycopg.Connection, sammantrade_id: int, paragraf: int)
     narvaro = _las_narvaro(conn, sammantrade_id, b["dokument_id"])
     kalla = (_dokument(conn.execute(f"{_DOKUMENT} WHERE sd.dokument_id = %s", (b["dokument_id"],)).fetchone())
              if b["dokument_id"] else None)
-    personer = ledamoter.personer_for(conn, (n.namn for n in narvaro))
-    # Publicerade rättelser och fastställda partitillhörigheter läggs på tolkningen (rattelser.py,
-    # partitillhorighet.py).
-    pub = Publicerade(conn, [sammantrade_id])
-    gal = Gallande(conn, [x for n in narvaro for x in (n.namn, n.tjanstgor_for)])
-    behandling = efter_rattelser(pub.behandling(
+    behandling = efter_rattelser(Publicerade(conn, [sammantrade_id]).behandling(
         sammantrade_id, Kallelsenummer(conn, [sammantrade_id]).satt(sammantrade_id, _behandling(b))))
     _med_markningar(conn, sammantrade_id, [b], [behandling])
     behandling |= beslutets_delar(behandling["beslut"])  # efter rättelserna (#296)
     behandling["olasta_tabeller"] = olasta_tabeller(b, behandling, kalla["url"] if kalla else rad["dokument_url"])
     # Underlaget ur kallelsen på punktens sida (#314).
     behandling["underlag"] = kallelseunderlag.underlag_per_paragraf(conn, sammantrade_id).get(paragraf)
-    return behandling | _yrkanden_och_voteringar(conn, b, pub, rad["datum"]) | {
+    return behandling | _yrkanden_och_voteringar(conn, b, rad["datum"]) | {
         "sammantrade": _sammantrade(rad),
         # Dokumentet behandlingen kommer ifrån när det inte är sammanträdets protokoll (#229), annars None.
         "kalla": kalla,
-        "beslutande": _med_parti(conn, sammantrade_id, rad["datum"], pub, gal,
-                                 [_person(n, personer) for n in beslutande_vid(narvaro, paragraf)]),
-        "jav": _med_parti(conn, sammantrade_id, rad["datum"], pub, gal,
-                          [_person(n, personer) for n in narvaro if paragraf in n.jav]),
+        "beslutande": _enligt(beslutande_vid, narvaro, paragraf),
+        "jav": [_person(n) for n in narvaro if paragraf in n["jav"]],
         # Ärendet med vägen som en kort tidslinje (#294).
         "arende": arenden.arendets_vag(conn, sammantrade_id, paragraf),
         # Sittningen paragrafen hör till, när protokollet har flera (#85).
@@ -759,23 +747,12 @@ def las_behandling(conn: psycopg.Connection, sammantrade_id: int, paragraf: int)
     }
 
 
-def _med_parti(conn: psycopg.Connection, sammantrade_id: int, datum, pub: Publicerade, gal: Gallande,
-               personer: list[dict]) -> list[dict]:
-    """Partiet för personerna i närvarolistan: rättelse, fastställd partitillhörighet, protokollet, härlett."""
-    for p in personer:
-        pub.person(sammantrade_id, p)
-        if p["kategori"] != "ovrig":
-            gal.satt(p, datum)
-        gal.satt(p["tjanstgor_for"], datum)
-    return partier.fyll_i(conn, sammantrade_id, personer)
-
-
 def _partiordning(parti: str | None) -> tuple:
     # Alfabetiskt efter förkortning (design.md), partilös och okänt parti sist.
     return (parti is None, parti == "-", parti or "")
 
 
-def _yrkanden_och_voteringar(conn: psycopg.Connection, b: dict, pub: Publicerade, datum=None) -> dict:
+def _yrkanden_och_voteringar(conn: psycopg.Connection, b: dict, datum=None) -> dict:
     yrkanden = conn.execute(
         "SELECT text, personer, inledning, att_satser FROM yrkande WHERE behandling_id = %s ORDER BY ordning",
         (b["id"],)).fetchall()
@@ -783,25 +760,18 @@ def _yrkanden_och_voteringar(conn: psycopg.Connection, b: dict, pub: Publicerade
         "SELECT text, personer, partier FROM reservation WHERE behandling_id = %s ORDER BY ordning", (b["id"],)
     ).fetchall()
     voteringar = conn.execute("SELECT * FROM votering WHERE behandling_id = %s ORDER BY ordning", (b["id"],)).fetchall()
-    roster = conn.execute(
-        """
-        SELECT r.* FROM rost r JOIN votering v ON v.id = r.votering_id
-        WHERE v.behandling_id = %s ORDER BY r.votering_id, r.ordning
-        """,
-        (b["id"],),
-    ).fetchall()
-    namn = [n for r in roster for n in (r["namn"], r["ersatt"]) if n]
-    namn += [p["namn"] for y in [*yrkanden, *reservationer] for p in y["personer"]]
-    personer = ledamoter.personer_for(conn, namn)
+    roster = gallande_uppgifter.roster(conn, behandlingar=[b["id"]])
+    namn = [p["namn"] for y in [*yrkanden, *reservationer] for p in y["personer"]]
     gal = Gallande(conn, namn)
+    namn += [n for r in roster for n in (r["namn"], r["ersatt"] and r["ersatt"]["namn"]) if n]
+    personer = ledamoter.personer_for(conn, namn)
 
     def med_id(p: dict) -> dict:
         return gal.satt(dict(p), datum) | {"ledamot_id": personer.get(p["namn"])}
 
     ut_voteringar = []
     for v in voteringar:
-        vr = [gal.satt(pub.rost(b["sammantrade_id"], b["paragraf"], v["ordning"] + 1, dict(r)), datum)
-              for r in roster if r["votering_id"] == v["id"]]
+        vr = [r for r in roster if r["votering_id"] == v["id"]]
         per_parti: dict[str | None, dict[str, int]] = {}
         for r in vr:
             per_parti.setdefault(r["parti"], {"ja": 0, "nej": 0, "avstar": 0, "franvarande": 0})[r["rost"]] += 1
@@ -817,9 +787,7 @@ def _yrkanden_och_voteringar(conn: psycopg.Connection, b: dict, pub: Publicerade
                 {"namn": r["namn"], "parti": r["parti"], "rost": r["rost"], "rattelser": r.get("rattelser"),
                  "partitillhorighet": r.get("partitillhorighet"),
                  "ledamot_id": personer.get(r["namn"]) if r["namn"] else None,
-                 "ersatt": gal.satt({"namn": r["ersatt"], "parti": r["ersatt_parti"],
-                                     "ledamot_id": personer.get(r["ersatt"])}, datum)
-                 if r["ersatt"] else None}
+                 "ersatt": r["ersatt"] | {"ledamot_id": personer.get(r["ersatt"]["namn"])} if r["ersatt"] else None}
                 for r in vr
             ],
             "per_parti": [{"parti": p} | antal for p, antal in sorted(per_parti.items(), key=lambda x: _partiordning(x[0]))],
