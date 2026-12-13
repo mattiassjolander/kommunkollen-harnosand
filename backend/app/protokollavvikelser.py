@@ -18,6 +18,7 @@ from datetime import date, datetime
 import psycopg
 
 from . import kalender
+from .gallande_uppgifter import satt_rubriker
 from .protokollkontroller import TYPER, Fynd
 from .sources.harnosand import organ_ref
 
@@ -150,7 +151,7 @@ def _sammantraden(conn: psycopg.Connection, fran: int | None = None, till: int |
         {"id": sammantrade_id, "fran": fran, "till": till, "organ": organ},
     ).fetchall()
     ut: dict[int, dict] = {}
-    for r in rader:
+    for r in satt_rubriker(conn, rader):
         s = ut.setdefault(r["sammantrade_id"], {
             "sammantrade": {"id": r["sammantrade_id"], "datum": r["datum"], "organ": organ_ref(r["organ"])},
             "url": r["url"],

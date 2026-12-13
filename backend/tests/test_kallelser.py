@@ -94,6 +94,7 @@ def test_kallelserna_kopplas_till_sina_sammantraden(api):
     elva = handelse(api, "KF", "2026-10-26", "11:10")
     assert elva["kallelse"]["titel"] == "Kungörelse kommunfullmäktige 2026-10-26 kl. 11.00"
     assert elva["kallelse"]["typ"] == "kungorelse"
+    assert elva["kallelse"]["storlek"] == 172_100  # som för handlingarna (#331)
     assert [h["titel"] for h in elva["handlingar"]] == ["Handlingar kommunfullmäktige 2026-10-26, 11 00"]
     kvart = handelse(api, "KF", "2026-10-26", "13:15")
     assert kvart["kallelse"]["titel"] == "Kungörelse kommunfullmäktige 2026-10-26 kl. 13.15"

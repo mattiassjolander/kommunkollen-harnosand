@@ -1,11 +1,13 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import { arTemanamn, skapaTema, svenskDagFor, temaFor, type Tema } from './hogtider'
+import { adventstema, arTemanamn, skapaTema, svenskDagFor, temaFor, type Tema } from './hogtider'
 
 /*
  * Vilket högtidstema som visas (docs/design.md, Högtidsteman).
  * - ?tema=<namn> förhandsvisar ett tema oavsett datum, ?tema=inget stänger av det.
  * - ?datum=ÅÅÅÅ-MM-DD räknar temat för en annan dag, t.ex. ?tema=nedrakning&datum=2026-03-01.
+ * - ?tema=advent&datum=ÅÅÅÅ-MM-DD visar luvan, ljusstaken, raden och paketen som de är den dagen. Utan datum
+ *   gäller dagens datum, och utanför perioden visas julafton.
  * - "Visa inte teman" i sidfoten sparas i webbläsaren. Går lagringen inte att nå visas teman som vanligt.
  */
 const NYCKEL = 'kommunkollen-hogtidsteman'
@@ -40,8 +42,13 @@ export function useHogtidstema() {
 
   const tema = computed<Tema | null>(() => {
     const forhand = route.query.tema
-    const datum = giltigtDatum(route.query.datum) ?? nu.value
+    const valtDatum = giltigtDatum(route.query.datum)
+    const datum = valtDatum ?? nu.value
     if (forhand === 'inget') return null
+    if (forhand === 'advent') {
+      const dag = svenskDagFor(datum)
+      return adventstema(dag) ?? (valtDatum ? null : adventstema({ ar: dag.ar, manad: 12, dag: 24 }))
+    }
     if (arTemanamn(forhand)) return skapaTema(forhand, svenskDagFor(datum))
     if (!visaTeman.value) return null
     return temaFor(datum)

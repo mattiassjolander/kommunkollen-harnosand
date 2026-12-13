@@ -37,6 +37,7 @@ from datetime import date, datetime, timezone
 import psycopg
 
 from . import behandlingar
+from .gallande_uppgifter import satt_rubriker
 from .protokolltolkning import beslutets_delar
 from .sources.harnosand import NIVA, organ_ref
 STAENDE_GRANS = 6
@@ -493,6 +494,8 @@ def _kopplingar(conn: psycopg.Connection, villkor: str, parametrar: dict) -> lis
         """,
         parametrar,
     ).fetchall()
+    for sida in ("fran_", "till_"):
+        satt_rubriker(conn, rader, sida)
     ut = [_koppling(r) for r in rader if r["fran_rubrik"] is not None and r["till_rubrik"] is not None]
     # Historiken över besluten, äldst först (#77).
     historik: dict[int, list[dict]] = defaultdict(list)

@@ -19,6 +19,7 @@ from datetime import date, datetime, timezone
 import psycopg
 
 from . import kassering
+from .gallande_uppgifter import satt_rubriker
 from .sources.harnosand import organ_ref
 
 _ADRESS = re.compile(r"^https?://[^\s/]+\.[^\s]+$", re.IGNORECASE)
@@ -71,7 +72,7 @@ def _hamta(conn: psycopg.Connection, lank_id: int) -> dict:
     r = conn.execute(f"{_SELECT} WHERE a.id = %s", (lank_id,)).fetchone()
     if r is None:
         raise LookupError(f"Länken {lank_id} finns inte")
-    return r
+    return satt_rubriker(conn, [r])[0]
 
 
 def las(conn: psycopg.Connection, lank_id: int) -> dict:
@@ -83,7 +84,7 @@ def lista(conn: psycopg.Connection, status: str | None = None) -> list[dict]:
     rader = conn.execute(
         f"{_SELECT} WHERE %(s)s::text IS NULL OR a.status = %(s)s ORDER BY a.skapad DESC, a.id DESC",
         {"s": status}).fetchall()
-    return [_ut(r) for r in rader]
+    return [_ut(r) for r in satt_rubriker(conn, rader)]
 
 
 def _text(data: dict, falt: str, namn: str, maxlangd: int) -> str:
@@ -196,9 +197,10 @@ def kassera(conn: psycopg.Connection, lank_id: int, data: dict, utgivare: str) -
 # visas inte (#327).
 
 def _publicerade(conn: psycopg.Connection, villkor: str, params: tuple) -> list[dict]:
-    return [_ut(r, redaktion=False) for r in conn.execute(
+    rader = conn.execute(
         f"{_SELECT} WHERE a.status = 'publicerad' AND (a.paragraf IS NULL OR b.rubrik IS NOT NULL) "
-        f"AND {villkor} ORDER BY a.datum DESC, a.id DESC", params)]
+        f"AND {villkor} ORDER BY a.datum DESC, a.id DESC", params).fetchall()
+    return [_ut(r, redaktion=False) for r in satt_rubriker(conn, rader)]
 
 
 def for_sammantrade(conn: psycopg.Connection, sammantrade_id: int) -> list[dict]:

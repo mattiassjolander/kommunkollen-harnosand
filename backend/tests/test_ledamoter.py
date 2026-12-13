@@ -50,7 +50,7 @@ def test_ledamotssidan_visar_partibyte_roller_och_narvaro(api):
     s = api.get(f"/api/ledamoter/{ledamot(api, 'Carl-Fredrik Edgren')['id']}").json()
     assert s["namn"] == "Carl-Fredrik Edgren"
     # Partiet som protokollet anger, sammanträde för sammanträde. I juni anger närvarolistan inget
-    # parti, och partiet härleds (partier.py).
+    # parti, och partiet härleds (gallande_uppgifter.py).
     assert s["partier_over_tid"] == [
         {"parti": "V", "fran": "2026-02-23", "till": "2026-02-23", "antal": 1},
         {"parti": "-", "fran": "2026-03-23", "till": "2026-09-28", "antal": 4},

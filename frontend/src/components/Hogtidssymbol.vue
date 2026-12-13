@@ -1,18 +1,21 @@
 <script setup lang="ts">
 import type { Temasymbol } from '../hogtider'
+import Adventsljusstake from './Adventsljusstake.vue'
 
 /*
  * Symbolen vid logotypen under en högtid (docs/design.md, Högtidsteman). Högst 24 px, tunna linjer,
  * inga gradienter och ingen rörelse. Stjärnan och vågen är platsvarumärkets egna ikoner och används
  * som de är, med formen som mask så att de får linjefärgen i ljust och mörkt läge.
+ * Adventsljusstaken är större, 40 × 32 px, och har egna färger (#332).
  * Symbolen är dekor: raden i sidhuvudet bär innebörden.
  */
-defineProps<{ symbol: Temasymbol }>()
+defineProps<{ symbol: Temasymbol; ljus?: number }>()
 </script>
 
 <template>
   <span class="symbol" data-testid="hogtidssymbol" :data-symbol="symbol" aria-hidden="true">
-    <span v-if="symbol === 'stjarnan'" class="ikon stjarnan" />
+    <Adventsljusstake v-if="symbol === 'ljusstake'" class="ljusstake" :ljus="ljus ?? 0" />
+    <span v-else-if="symbol === 'stjarnan'" class="ikon stjarnan" />
     <span v-else-if="symbol === 'vagen'" class="ikon vagen" />
     <svg v-else viewBox="0 0 24 24" width="24" height="24">
       <g v-if="symbol === 'gnistor'" class="linje">
@@ -57,7 +60,19 @@ defineProps<{ symbol: Temasymbol }>()
   height: 24px;
   flex: none;
 }
-svg {
+/* Ljusstaken är högre än raden med ordmärket. Marginalen gör att raden behåller höjden 24 px, så att Kommunkollen
+   och menyn under står på samma ställe som andra dagar. */
+.symbol[data-symbol='ljusstake'] {
+  width: 40px;
+  height: 32px;
+  margin: -4px 0;
+  color: var(--hogtid-linje);
+}
+.ljusstake {
+  width: 40px;
+  height: 32px;
+}
+svg:not(.ljusstake) {
   width: 24px;
   height: 24px;
   overflow: visible;

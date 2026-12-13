@@ -31,6 +31,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 from . import protokolltolkning
+from .gallande_uppgifter import satt_rubriker
 from .sources.harnosand import ORGAN, organ_ref
 from .sources.styrande_dokument import SIDA, Dokumentlista, Lank
 
@@ -327,7 +328,7 @@ def _beslut(conn: psycopg.Connection, info: dict) -> list[dict]:
     ).fetchall()
     return [{"sammantrade_id": r["sammantrade_id"], "paragraf": r["paragraf"], "rubrik": r["rubrik"],
              "organ": organ_ref(r["organ"]), "datum": r["datum"].isoformat(), "grund": "samma diarienummer"}
-            for r in rader if any(normalisera_diarienummer(d, organ) == dnr for d in r["diarienummer"])]
+            for r in satt_rubriker(conn, rader) if any(normalisera_diarienummer(d, organ) == dnr for d in r["diarienummer"])]
 
 
 def kontrollerad(conn: psycopg.Connection) -> str | None:

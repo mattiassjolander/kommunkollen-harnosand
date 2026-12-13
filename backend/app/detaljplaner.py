@@ -33,6 +33,7 @@ from psycopg.types.json import Jsonb
 from .sources.detaljplaner import SIDA, SKEDESNAMN, Planlista
 from .sources.harnosand import organ_ref
 from . import behandlingar as behandlingar_
+from .gallande_uppgifter import satt_rubriker
 from .styrande_dokument import normalisera_diarienummer
 
 DATAKALLA = "harnosand-detaljplaner"
@@ -243,6 +244,7 @@ def _kopplingar(conn: psycopg.Connection, villkor: str, parametrar: dict) -> lis
         """,
         parametrar,
     ).fetchall()
+    satt_rubriker(conn, rader)
     ut = [{
         "id": r["id"], "status": r["status"], "grund": r["grund"], "underlag": r["underlag"],
         "redaktor": r["redaktor"], "beslutad": r["beslutad"],

@@ -38,6 +38,7 @@ from datetime import datetime
 import psycopg
 
 from .arenden import serie
+from .gallande_uppgifter import satt_rubriker
 from .rattelser import PARAGRAFEN_FINNS
 from .schema import SVERIGE
 from .sources.harnosand import organ_ref
@@ -167,18 +168,18 @@ def _nyheter(conn, fran) -> list[dict]:
 def _behandlingar(conn, fran, villkor: str) -> list[dict]:
     rader = conn.execute(
         f"""SELECT * FROM (
-              SELECT s.id, s.organ, s.datum, b.paragraf, b.rubrik, b.ordning, {_FORST_HAMTAD} AS tid
+              SELECT s.id AS sammantrade_id, s.organ, s.datum, b.paragraf, b.rubrik, b.ordning, {_FORST_HAMTAD} AS tid
               FROM behandling b
               JOIN sammantrade s ON s.id = b.sammantrade_id
               JOIN dokument d ON d.id = coalesce(b.dokument_id, s.dokument_id)
               WHERE {villkor}
-            ) x WHERE tid > %s ORDER BY datum DESC NULLS LAST, id DESC, ordning""",
+            ) x WHERE tid > %s ORDER BY datum DESC NULLS LAST, sammantrade_id DESC, ordning""",
         (fran,),
     ).fetchall()
     return [
         _post(f"§ {r['paragraf']} {r['rubrik']}", r["tid"], r["organ"], r["datum"],
-              till=f"/politik/sammantraden/{r['id']}/paragraf/{r['paragraf']}")
-        for r in rader
+              till=f"/politik/sammantraden/{r['sammantrade_id']}/paragraf/{r['paragraf']}")
+        for r in satt_rubriker(conn, rader)
     ]
 
 
@@ -186,17 +187,17 @@ def _bevakade(conn, fran, bevakade: dict[int, set[tuple[str, str]]]) -> list[dic
     """Nya behandlingar i de bevakade ärendena och nya kallelser med en punkt som har ett bevakat diarienummer."""
     rader = conn.execute(
         f"""SELECT * FROM (
-              SELECT s.id, s.organ, s.datum, b.paragraf, b.rubrik, b.ordning, {_FORST_HAMTAD} AS tid
+              SELECT s.id AS sammantrade_id, s.organ, s.datum, b.paragraf, b.rubrik, b.ordning, {_FORST_HAMTAD} AS tid
               FROM behandling b
               JOIN sammantrade s ON s.id = b.sammantrade_id
               JOIN arende_behandling a ON a.sammantrade_id = b.sammantrade_id AND a.paragraf = b.paragraf
               JOIN dokument d ON d.id = coalesce(b.dokument_id, s.dokument_id)
               WHERE a.arende_id = ANY(%s)
-            ) x WHERE tid > %s ORDER BY datum DESC NULLS LAST, id DESC, ordning""",
+            ) x WHERE tid > %s ORDER BY datum DESC NULLS LAST, sammantrade_id DESC, ordning""",
         (list(bevakade), fran),
     ).fetchall()
     ut = [_post(f"§ {r['paragraf']} {r['rubrik']}", r["tid"], r["organ"], r["datum"],
-                till=f"/politik/sammantraden/{r['id']}/paragraf/{r['paragraf']}") for r in rader]
+                till=f"/politik/sammantraden/{r['sammantrade_id']}/paragraf/{r['paragraf']}") for r in satt_rubriker(conn, rader)]
     nycklar = set().union(*bevakade.values())
     punkter = conn.execute(
         """SELECT k.organ, k.datum, k.typ, k.url, k.forst_sedd, p.rubrik, p.sida, p.diarienummer

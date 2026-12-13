@@ -335,9 +335,14 @@ const delaUpp = (namn: { id: number; namn: string }) =>
               <span v-if="r.antal_voteringar > 1" class="anteckning"> · votering {{ r.votering }} av {{ r.antal_voteringar }}</span>
               <Markningar :markningar="r.markningar" class="chips" />
             </th>
-            <td><Partimarkering :parti="r.parti" /><Periodmarkering v-if="r.partitillhorighet" :period="r.partitillhorighet" /></td>
+            <td>
+              <Partimarkering :parti="r.parti" />
+              <Periodmarkering v-if="r.partitillhorighet" :period="r.partitillhorighet" />
+              <Rattelsemarkering v-if="r.rattelser?.parti" :rattelse="r.rattelser.parti" falt="parti" />
+            </td>
             <td>
               {{ rosttext(r.rost) }}
+              <Rattelsemarkering v-if="r.rattelser?.rost" :rattelse="r.rattelser.rost" falt="rost" />
               <span v-if="rostadForslag(r)" class="anteckning"> · {{ rostadForslag(r) }}</span>
               <span v-if="r.ersatt" class="anteckning"> · ersättare för {{ namnOchParti(r.ersatt.namn, r.ersatt.parti) }}</span>
             </td>

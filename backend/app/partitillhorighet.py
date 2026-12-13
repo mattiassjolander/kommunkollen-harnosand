@@ -14,7 +14,9 @@ motionärer. Den läggs på när uppgiften läses. Tolkningen ändras inte. Ordn
 1. en publicerad rättelse av en enskild förekomst,
 2. en publicerad fastställd partitillhörighet,
 3. det som protokollet anger,
-4. det härledda partiet (partier.py).
+4. ett härlett parti.
+
+Ordningen läggs på i gallande_uppgifter.py, som ger partiet färdigt för närvaron och rösterna (#328).
 
 En förekomst där perioden ändrade partiet (protokollet angav inget eller ett annat parti) får markeringen
 "Parti fastställt av redaktionen" med vad protokollet sa. Ett sammanträde utan datum omfattas inte.

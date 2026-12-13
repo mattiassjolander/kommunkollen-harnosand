@@ -1542,6 +1542,8 @@ export interface Ledamot {
     parti: string | null
     rost: Rostval
     partitillhorighet?: Periodmarkering | null
+    /** Publicerade rättelser av rösten eller partiet. */
+    rattelser?: Rattelser | null
     ersatt: { namn: string; parti: string | null } | null
     ja_forslag: string | null
     nej_forslag: string | null
@@ -2375,12 +2377,14 @@ export interface Kalenderhandelse {
   plats_antagen: boolean
   plats_kalla: 'protokoll' | 'kallelse' | 'antagen' | null
   status: 'planerat' | 'installt' | 'borttaget' | 'hallet'
-  kallelse: { titel: string; url: string; typ: 'kungorelse' | 'kallelse' } | null
+  kallelse: { titel: string; url: string; typ: 'kungorelse' | 'kallelse'; storlek: number | null } | null
   handlingar: { titel: string; url: string; storlek: number | null }[]
   webbsandning: { url: string; inspelning: boolean } | null
   protokoll: boolean
   /** Föredragningslistan i kallelsen är läst: sammanträdet har en sida före protokollet (#314). */
   kallelsens_punkter: boolean
+  /** Sidan har handlingarnas ärenden, inte bara kungörelsens (#331). */
+  handlingar_lasta: boolean
   sekvens: number
   andrad: string | null
   plan_url: string | null
@@ -2557,9 +2561,22 @@ export interface Krock {
   protokollet: string
   period: { id: number; parti: string; fran: string; till: string | null; status: Periodstatus }
 }
+/** En publicerad rättelse av partiet mot en publicerad period med ett annat parti (#328). Rättelsen gäller. */
+export interface Rattelsekrock {
+  sammantrade: { id: number; datum: string; organ: Organ }
+  /** Namnet som i protokollet. */
+  namn: string
+  /** Voteringen som rättelsen gäller, null för närvarolistan. */
+  paragraf: number | null
+  votering: number | null
+  rattelse: { id: number; parti: string | null }
+  period: { id: number; parti: string; fran: string; till: string | null; status: Periodstatus }
+}
 export interface Personkrockar {
   ledamot: { id: number; namn: string }
   krockar: Krock[]
+  /** Kan inte bekräftas: rättelsen eller perioden ändras eller återkallas i stället. */
+  rattelser: Rattelsekrock[]
 }
 export interface Periodperson {
   ledamot: { id: number; namn: string }

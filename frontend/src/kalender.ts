@@ -128,6 +128,17 @@ export function periodtitel(vy: Kalendervy, datum: string): string {
 
 export const installt = (h: Kalenderhandelse) => h.status === 'installt' || h.status === 'borttaget'
 
+/**
+ * Dokumenten med sammanträdets handlingar (#331): handlingarna, annars nämndens kallelse, som har bilagorna i samma
+ * fil. Fullmäktiges kungörelse är inte handlingar. Ett inställt sammanträde har inga.
+ */
+export function handlingsdokument(h: Kalenderhandelse): { titel: string; url: string; storlek: number | null }[] {
+  if (installt(h)) return []
+  if (h.handlingar.length) return h.handlingar
+  const namnd = h.organ.id !== 'KF' && h.organ.id !== 'KS'
+  return namnd && h.kallelse?.typ === 'kallelse' ? [h.kallelse] : []
+}
+
 /** "13:00" */
 export function klockslag(t: string): string {
   return t.slice(0, 5)

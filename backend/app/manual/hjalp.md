@@ -161,6 +161,7 @@ En batch kan granskas och publiceras på en gång eller rad för rad. En batch p
 ### Vanliga fall
 
 - **Krock.** Ett sammanträde där närvarolistan uttryckligen anger ett annat parti än personens period. Perioden gäller, men krocken visas under *Krockar* tills den är bekräftad. Bekräfta den med var felet finns, så blir den en rättelse av partiet som går igenom samma granskning. Ett sammanträde där protokollet saknar parti är ingen krock.
+- **En rättelse och en period anger olika parti.** En publicerad rättelse av partiet gäller före en publicerad period. Skiljer de sig åt visas det också under *Krockar*, med länk till båda. Raden går inte att bekräfta. Ändra eller återkalla den som är fel, så försvinner raden när de stämmer överens.
 - **Ett riktigt partibyte.** Välj *Det är ett partibyte – ändra perioderna* och registrera en ny version av perioden med slutdatum, och en ny period för det nya partiet.
 - **En period är fel.** Ändra den genom en ny version. Ska den bort direkt återkallar utgivaren den, och protokollens uppgifter gäller igen.
 
