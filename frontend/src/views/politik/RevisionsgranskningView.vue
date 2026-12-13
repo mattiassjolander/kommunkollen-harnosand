@@ -181,7 +181,7 @@ function pdftext(d: Revisionsdokument): string {
         · <a :href="g.rapport.kommunens_url" target="_blank" rel="noopener">Rapporten hos kommunen</a>
       </template>
       <template v-if="g.kalla.kontrollerad"> · Kontrollerad {{ datum(g.kalla.kontrollerad) }}</template>.
-      Uppgifterna är lästa ur rapporten efter fasta regler, och svaren är hämtade ur protokollen.
+      {{ g.har_rapport ? "Uppgifterna är lästa ur rapporten efter fasta regler, och svaren är hämtade ur protokollen." : "Svaren är hämtade ur protokollen." }}
     </p>
   </template>
 </template>
