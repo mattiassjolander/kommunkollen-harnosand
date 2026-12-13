@@ -60,9 +60,9 @@ def test_forsta_korningen_registreras_med_resultat_per_kalla(api):
     assert status["senaste_korning"]["avslutad"]
     assert status["senaste_lyckade_korning"]["id"] == status["senaste_korning"]["id"]
     # Kolada, SCB, SKR, protokollen från fem organ, sammanträdesplanerna, Valmyndigheten, två rankningar, de styrande
-    # dokumenten, detaljplanerna och kommunens nyheter
-    assert status["kallor_kontrollerade"] == 15
-    assert status["kallor_utan_fel"] == 15
+    # dokumenten, detaljplanerna, revisionen och kommunens nyheter
+    assert status["kallor_kontrollerade"] == 16
+    assert status["kallor_utan_fel"] == 16
     assert status["fullstandigt_uppdaterad"] is True
 
     kolada = kalla(api, "kolada")
@@ -76,7 +76,7 @@ def test_forsta_korningen_registreras_med_resultat_per_kalla(api):
     assert {r["datakalla_id"] for r in korning["kallor"]} == {
         "kolada", "scb", "skr-skatteunderlagsprognos", *(f"harnosand-protokoll-{o}" for o in ("kf", "ks", "sam", "soc", "skol")),
         "harnosand-sammantradesplaner", "harnosand-styrande-dokument", "harnosand-detaljplaner", "harnosand-nyheter",
-        "valmyndigheten",
+        "harnosand-revision", "valmyndigheten",
         "foretagsklimat", "miljobasta-kommun"}
     [rad] = [r for r in korning["kallor"] if r["datakalla_id"] == "kolada"]
     assert rad["status"] == "lyckad"
@@ -132,8 +132,8 @@ def test_omkorning_av_en_enskild_kalla_gor_inte_de_andra_inaktuella(api):
     assert api.post("/api/insamlingar", params={"kalla": "kolada"}).status_code == 200
 
     status = api.get("/api/status").json()
-    assert status["kallor_kontrollerade"] == 15
-    assert status["kallor_utan_fel"] == 15
+    assert status["kallor_kontrollerade"] == 16
+    assert status["kallor_utan_fel"] == 16
     assert status["fullstandigt_uppdaterad"] is True
 
 

@@ -82,6 +82,7 @@ Hur SKR:s skatteunderlagsprognos hämtas och räknas om för Härnösand står i
 | `SOFFICE` | Sökväg till LibreOffice `soffice` om den inte finns i `PATH`. |
 | `PROTOKOLL_URVAL` | Högst så många protokoll per organsida och årsmapp. Bara för inspelningar och test, sätts inte i drift. |
 | `STYRANDE_URVAL` | Högst så många styrande dokument per rubrik på kommunens sida. Bara för inspelningar och test, sätts inte i drift. |
+| `REVISION_URVAL` | Delar av filnamn, skilda åt med `\|`: bara de av revisionens rapporter och svar hämtas. Bara för inspelningar och test, sätts inte i drift. |
 | `SESSION_SECRET` | Hemlighet för sessionskakan. Krävs på servern. Saknas den blir alla utloggade vid omstart. |
 | `SESSION_HTTPS_ONLY` | `true` när appen nås via https. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google-inloggning. Utan klient-id är den avstängd. |

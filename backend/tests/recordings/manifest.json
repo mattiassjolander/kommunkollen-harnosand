@@ -212,5 +212,13 @@
   "harnosand.se/download/18.580e43d7163221b2781b7407/1663078199525/Reglemente kommunalt partistöd.pdf": "harnosand/download_18.580e43d7163221b2781b7407_1663078199525_Reglemente_kommunalt_partist_d.pdf",
   "harnosand.se/download/18.5d78c790194f4b101e358e28/1739370577903/Riktlinjer för landsbygdsmedel 2025-2027.pdf": "harnosand/download_18.5d78c790194f4b101e358e28_1739370577903_Riktlinjer_f_r_landsbygdsmedel_2025_2027.pdf",
   "harnosand.se/download/18.5d78c790194f4b101e359266/1739370617728/Riktlinjer för landsbygdsmedel 2025–2027.pdf": "harnosand/download_18.5d78c790194f4b101e359266_1739370617728_Riktlinjer_f_r_landsbygdsmedel_2025_2027.pdf",
-  "harnosand.se/download/18.32ef4911832d26bbc62e0bd/1662993134811/2021-06-17, Delegationsordning (konsoliderad version).pdf": "harnosand/download_18.32ef4911832d26bbc62e0bd_1662993134811_2021_06_17__Delegationsordning__konsoliderad_version_.pdf"
+  "harnosand.se/download/18.32ef4911832d26bbc62e0bd/1662993134811/2021-06-17, Delegationsordning (konsoliderad version).pdf": "harnosand/download_18.32ef4911832d26bbc62e0bd_1662993134811_2021_06_17__Delegationsordning__konsoliderad_version_.pdf",
+  "harnosand.se/kommun--styrning/politik-och-demokrati/revisionen.html": "../fixtures/revision/revisionen.html",
+  "harnosand.se/download/18.32cf509919db11988f311653/1776865938082/Uppföljande granskning av IT-säkerhet.pdf": "../fixtures/revision/it-sakerhet-urval.pdf",
+  "harnosand.se/download/18.4c2f7a2d1a0a6426b2639f1a/1789657342084/Granskning_av_konsultinköp_Härnösands_kommun.pdf": "../fixtures/revision/konsultinkop-urval.pdf",
+  "harnosand.se/download/18.521e871a19b90f17c652bd4c/1767779416640/Granskning av investeringsprocessen.pdf": "../fixtures/revision/investeringsprocessen-urval.pdf",
+  "harnosand.se/download/18.3569683e199535e8150d9181/1758280529799/Granskning av styrning och ledning av överförmyndarnämnden.pdf": "../fixtures/revision/overformyndarnamnden-urval.pdf",
+  "harnosand.se/download/18.5c5a8d341931eff15d25fe6f/1731503293175/Granskning av delegationsordningar.pdf": "../fixtures/revision/delegationsordningar-urval.pdf",
+  "harnosand.se/download/18.61299ec19d429006cf63ff/1774965023685/Kommunstyrelsens svar på granskning av investeringsprocessen.pdf": "../fixtures/revision/svar-investeringsprocessen-urval.pdf",
+  "harnosand.se/download/18.56e92d9819d8193552f3ba35/1776243939520/Revisionsberättelse 2025 Härnösand.pdf": "../fixtures/revision/revisionsberattelse-urval.pdf"
 }

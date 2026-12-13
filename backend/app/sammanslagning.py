@@ -53,6 +53,7 @@ REGLER: dict[tuple[str, str], str] = {
     ("koppling", "fran_sammantrade_id"): SARSKILT,
     ("koppling", "till_sammantrade_id"): SARSKILT,
     ("detaljplan_koppling", "sammantrade_id"): SARSKILT,
+    ("revision_koppling", "sammantrade_id"): SARSKILT,
     ("protokollgranskning", "sammantrade_id"): SARSKILT,
     ("protokollavvikelse", "sammantrade_id"): SARSKILT,
     ("lagvarning", "sammantrade_id"): SARSKILT,
@@ -65,6 +66,7 @@ SORTER = {
     "rattelser": ("rättelse", "rättelser"),
     "kopplingar": ("koppling", "kopplingar"),
     "plankopplingar": ("plankoppling", "plankopplingar"),
+    "revisionskopplingar": ("revisionskoppling", "revisionskopplingar"),
     "granskningar": ("protokollgranskning", "protokollgranskningar"),
     "protokollavvikelser": ("protokollavvikelse", "protokollavvikelser"),
     "lagvarningar": ("lagvarning", "lagvarningar"),
@@ -85,7 +87,8 @@ def sla_ihop(conn: psycopg.Connection, fran: int, till: int, tid: datetime) -> d
 
     _rattelser(conn, fran, till, s)
     _kopplingar(conn, fran, till, s)
-    _plankopplingar(conn, fran, till, s)
+    _objektkopplingar(conn, fran, till, s, "detaljplan", "plan_id", "plankopplingar")
+    _objektkopplingar(conn, fran, till, s, "revision", "granskning_id", "revisionskopplingar")
     _granskningar(conn, fran, till, tid, s)
     _med_status(conn, fran, till, s, "protokollavvikelse", "protokollavvikelser", ("nyckel",))
     _med_status(conn, fran, till, s, "lagvarning", "lagvarningar", ("kontroll", "nyckel"))
@@ -192,21 +195,22 @@ def _kopplingar(conn: psycopg.Connection, fran: int, till: int, s: dict) -> None
                      "till_paragraf = %s WHERE id = %s", (*a, *b, kvar["id"]))
 
 
-def _plankopplingar(conn: psycopg.Connection, fran: int, till: int, s: dict) -> None:
+def _objektkopplingar(conn: psycopg.Connection, fran: int, till: int, s: dict, namn: str, objekt: str, sort: str) -> None:
+    """Kopplingarna mellan behandlingar och något annat: en detaljplan eller en av revisionens granskningar."""
     par: dict[tuple, list[dict]] = defaultdict(list)
     for r in conn.execute(
-        """
-        SELECT k.*, coalesce((SELECT max(tid) FROM detaljplan_kopplingsbeslut b WHERE b.koppling_id = k.id), k.beslutad)
+        f"""
+        SELECT k.*, coalesce((SELECT max(tid) FROM {namn}_kopplingsbeslut b WHERE b.koppling_id = k.id), k.beslutad)
                  AS beslut, k.sammantrade_id = %(fran)s AS flyttas
-        FROM detaljplan_koppling k WHERE k.sammantrade_id IN (%(fran)s, %(till)s) ORDER BY k.id
+        FROM {namn}_koppling k WHERE k.sammantrade_id IN (%(fran)s, %(till)s) ORDER BY k.id
         """,
         {"fran": fran, "till": till},
     ).fetchall():
-        par[(r["plan_id"], r["paragraf"])].append(r)
+        par[(r[objekt], r["paragraf"])].append(r)
     for rr in par.values():
         if any(r["flyttas"] for r in rr):
-            kvar = _behall_en(conn, "detaljplan_koppling", "detaljplan_kopplingsbeslut", "plankopplingar", rr, s)
-            conn.execute("UPDATE detaljplan_koppling SET sammantrade_id = %s WHERE id = %s", (till, kvar["id"]))
+            kvar = _behall_en(conn, f"{namn}_koppling", f"{namn}_kopplingsbeslut", sort, rr, s)
+            conn.execute(f"UPDATE {namn}_koppling SET sammantrade_id = %s WHERE id = %s", (till, kvar["id"]))
 
 
 def _granskningar(conn: psycopg.Connection, fran: int, till: int, tid: datetime, s: dict) -> None:
@@ -287,6 +291,7 @@ _PLATSER = {
     "kopplingar": "SELECT id, fran_sammantrade_id AS sammantrade_id, fran_paragraf AS paragraf FROM koppling "
                   "UNION ALL SELECT id, till_sammantrade_id, till_paragraf FROM koppling",
     "plankopplingar": "SELECT id, sammantrade_id, paragraf FROM detaljplan_koppling",
+    "revisionskopplingar": "SELECT id, sammantrade_id, paragraf FROM revision_koppling",
     "protokollavvikelser": "SELECT id, sammantrade_id, paragraf FROM protokollavvikelse",
     "lagvarningar": "SELECT id, sammantrade_id, paragraf FROM lagvarning",
     "artikellankar": "SELECT id, sammantrade_id, paragraf FROM artikellank WHERE status <> 'aterkallad'",

@@ -41,6 +41,8 @@ import StyrandeDokumentView from './views/politik/StyrandeDokumentView.vue'
 import StyrdokumentView from './views/politik/StyrdokumentView.vue'
 import DetaljplanerView from './views/politik/DetaljplanerView.vue'
 import DetaljplanView from './views/politik/DetaljplanView.vue'
+import RevisionView from './views/politik/RevisionView.vue'
+import RevisionsgranskningView from './views/politik/RevisionsgranskningView.vue'
 import NyheterView from './views/politik/NyheterView.vue'
 import TidningsartiklarView from './views/politik/TidningsartiklarView.vue'
 import MotstridigheterView from './views/politik/MotstridigheterView.vue'
@@ -119,6 +121,8 @@ const router = createRouter({
     { path: '/politik/styrande-dokument', component: StyrandeDokumentView, meta: { titel: 'Styrande dokument' } },
     { path: '/politik/detaljplaner', component: DetaljplanerView, meta: { titel: 'Detaljplaner' } },
     { path: '/politik/detaljplaner/:id(\\d+)', component: DetaljplanView, meta: { titel: 'Detaljplan' } },
+    { path: '/politik/revision', component: RevisionView, meta: { titel: 'Revision' } },
+    { path: '/politik/revision/:id(\\d+)', component: RevisionsgranskningView, meta: { titel: 'Granskning' } },
     { path: '/politik/styrande-dokument/:id(\\d+)', component: StyrdokumentView, meta: { titel: 'Styrande dokument' } },
     {
       path: '/politik/styrande-dokument/motstridigheter',

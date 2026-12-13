@@ -124,7 +124,18 @@ Flikarna *Bekräftade* och *Avvisade* visar tidigare kopplingsbeslut med vem som
 
 ### Detaljplaner
 
-Längst ned på [Kopplingar](/redaktion/kopplingar) står förslagen att koppla en detaljplan eller ett planprogram till en behandling. Skälet står på kortet: samma diarienummer, planens namn i rubriken eller fastighetsbeteckningen i rubriken. Namn och fastighetsbeteckning föreslås bara när rubriken handlar om en plan, till exempel *Detaljplan för …* eller *Planprogram …*. Bekräfta om behandlingen gäller planen. En bekräftad koppling visas på planens sida under [Detaljplaner](/politik/detaljplaner) och på behandlingen. Beslutet ändras på samma sätt som för andra kopplingar.
+Under rubriken *Detaljplaner* på [Kopplingar](/redaktion/kopplingar) står förslagen att koppla en detaljplan eller ett planprogram till en behandling. Skälet står på kortet: samma diarienummer, planens namn i rubriken eller fastighetsbeteckningen i rubriken. Namn och fastighetsbeteckning föreslås bara när rubriken handlar om en plan, till exempel *Detaljplan för …* eller *Planprogram …*. Bekräfta om behandlingen gäller planen. En bekräftad koppling visas på planens sida under [Detaljplaner](/politik/detaljplaner) och på behandlingen. Beslutet ändras på samma sätt som för andra kopplingar.
+
+### Revision
+
+Under rubriken *Revision*, längst ned på [Kopplingar](/redaktion/kopplingar), står behandlingar som ser ut att vara en nämnds svar på en av revisionens granskningar. Skälet står på kortet: granskningen nämns i rubriken eller i beslutet.
+
+1. Öppna behandlingen och kontrollera att nämnden svarar på just den granskningen. Samma titel kan återkomma olika år.
+2. Välj **Bekräfta koppling** om det stämmer, annars **Avvisa**.
+
+Flera nämnder kan svara på samma granskning, och en nämnd kan svara flera gånger, till exempel med en komplettering. Bekräfta varje svar för sig. En bekräftad koppling visas på granskningens sida under [Revision](/politik/revision) och på behandlingen. Tills dess ser läsarna bara att ett möjligt svar granskas av redaktionen.
+
+Står det *rapporten finns inte på kommunens sida* på kortet bygger granskningen bara på protokollet, och den blir synlig för läsarna först när kopplingen är bekräftad. Läggs rapporten upp senare kommer ett nytt förslag till den. När det bekräftas avvisas den gamla kopplingen automatiskt, så att svaret bara står på ett ställe.
 
 ## Namnvarianter
 

@@ -58,7 +58,7 @@ test('översikten visar datainsamlingens status: senaste och nästa uppdatering 
   await expect(status).toContainText('Fullständigt uppdaterad')
   await expect(status.getByTestId('senaste-insamling')).toContainText(/\d{1,2} [a-zä]+ \d{4}, \d{2}:\d{2}/)
   await expect(status.getByTestId('nasta-insamling')).toContainText(/\d{1,2} [a-zä]+ \d{4}, 03:00/)
-  await expect(status.getByTestId('kallstatus')).toContainText('15 av 15 kontrollerade utan fel')
+  await expect(status.getByTestId('kallstatus')).toContainText('16 av 16 kontrollerade utan fel')
 })
 
 // Katalogen över huvudområdena (#263): åtta kort i den beslutade ordningen, och genvägsraden är borta.

@@ -182,6 +182,16 @@ const voteringsrubrik = (v: Votering, antal: number) => (antal > 1 ? `Votering $
       </ul>
     </section>
 
+    <section v-if="b.revision?.length" class="kort" aria-labelledby="revision-rubrik" data-testid="kopplade-granskningar">
+      <h2 id="revision-rubrik">Revision</h2>
+      <p class="arendetext">Behandlingen är enligt redaktionen ett svar till kommunens revisorer på:</p>
+      <ul>
+        <li v-for="g in b.revision" :key="g.id">
+          <RouterLink :to="`/politik/revision/${g.id}`">{{ g.titel }}</RouterLink> ({{ g.ar }})
+        </li>
+      </ul>
+    </section>
+
     <Artikellankar :lankar="b.artikellankar ?? []" :sammantrade-id="b.sammantrade.id" :paragraf="b.paragraf" />
 
     <section v-if="b.yrkanden.length" class="kort" aria-labelledby="yrk-rubrik" data-testid="yrkanden">

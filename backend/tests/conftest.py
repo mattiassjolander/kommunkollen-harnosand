@@ -28,17 +28,19 @@ from app.auth import Inloggning, las_anvandare
 from app.main import create_app
 from app.recorded import InspeladTransport
 from app.robust import Robusthet
+from app.sources.revision import INSPELADE
 
 INSPELNINGAR = Path(__file__).parent / "recordings"
 
 
 def kopiera_inspelningar(mal: Path) -> Path:
     """Kopierar inspelningarna till `mal`, för tester som ändrar i en. Manifestet pekar också på fixturerna för
-    detaljplanerna (../fixtures/detaljplaner) och kommunens nyheter (../fixtures/nyheter), så de kopieras bredvid."""
+    detaljplanerna (../fixtures/detaljplaner), kommunens nyheter (../fixtures/nyheter) och revisionen
+    (../fixtures/revision), så de kopieras bredvid."""
     import shutil
 
     shutil.copytree(INSPELNINGAR, mal)
-    for mapp in ("detaljplaner", "nyheter"):
+    for mapp in ("detaljplaner", "nyheter", "revision"):
         shutil.copytree(INSPELNINGAR.parent / "fixtures" / mapp, mal.parent / "fixtures" / mapp, dirs_exist_ok=True)
     return mal
 
@@ -62,6 +64,8 @@ def utan_anropsgrans(monkeypatch):
     monkeypatch.setenv("STYRANDE_URVAL", "1")
     # Inspelningarna har plansidorna men inte planhandlingarna (#237).
     monkeypatch.setenv("DETALJPLAN_UTAN_DOKUMENT", "1")
+    # Inspelningarna har sex av revisionens rapporter och det publicerade svaret (#337).
+    monkeypatch.setenv("REVISION_URVAL", INSPELADE)
 
 
 @pytest.fixture(autouse=True)
