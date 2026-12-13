@@ -1527,7 +1527,7 @@ export interface Ledamot {
   namn_varianter: { id: number; namn: string; huvudnamn: boolean; antal: number }[]
   partier_over_tid: { parti: string | null; fran: string | null; till: string | null; antal: number }[]
   /** Publicerade fastställda partitillhörigheter (#100), äldst först. */
-  partitillhorighet: Partitillhorighet[]
+  partitillhorighet: Pick<Partitillhorighet, 'id' | 'parti' | 'fran' | 'till' | 'motivering' | 'publicerad'>[]
   organ: {
     organ: Organ
     roller: string[]
@@ -1600,7 +1600,8 @@ export interface Behandlingsref {
   rubrik: string
 }
 
-export interface Koppling {
+/** Kopplingen som läsaren får den på ärendets sida, utan vem som beslutade. */
+export interface Arendekoppling {
   id: number
   /** Den tidigare behandlingen. */
   fran: Behandlingsref
@@ -1609,6 +1610,10 @@ export interface Koppling {
   /** Diarienumret, hänvisningen som den står i beslutsunderlaget, eller motionens normaliserade titel. */
   underlag: string
   status: Kopplingsstatus
+}
+
+/** Kopplingen i redaktionens kö. */
+export interface Koppling extends Arendekoppling {
   /** Redaktören som fattade det senaste beslutet, och när. */
   redaktor: string | null
   beslutad: string | null
@@ -1664,7 +1669,7 @@ export interface Arende {
     beslut: string | null
     markningar: Markning[]
   })[]
-  kopplingar: Koppling[]
+  kopplingar: Arendekoppling[]
   /** Summan av behandlingarnas märkningar, med Lång beredning och Återkommande (#162). */
   markningar: Markning[]
   /** Det senaste beslutet, om det inte är ett förslag till ett annat organ. */

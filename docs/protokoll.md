@@ -278,7 +278,7 @@ Förslagen ligger i en kö (`/redaktion/kopplingar`), där en redaktör bekräft
 
 Slutligt beslut är det senaste beslutet i ärendet, om det inte föreslår kommunfullmäktige eller kommunstyrelsen något.
 
-API:t: `/api/arenden/{id}`, ärendet på `/api/sammantraden/{id}/behandlingar/{paragraf}` (`arende`), `/api/kopplingar?status=forslag` (med `&mina=true` bara egna beslut) samt `POST /api/kopplingar/{id}/bekraftelse`, `/avvisning` och `/beslut` med `{status, motivering}` för att ändra ett beslut (redaktör). Varje koppling har `historik`.
+API:t: `/api/arenden/{id}`, ärendet på `/api/sammantraden/{id}/behandlingar/{paragraf}` (`arende`), `/api/kopplingar?status=forslag` (med `&mina=true` bara egna beslut) samt `POST /api/kopplingar/{id}/bekraftelse`, `/avvisning` och `/beslut` med `{status, motivering}` för att ändra ett beslut (redaktör). Varje koppling i `/api/kopplingar` har `redaktor`, `beslutad` och `historik`. Ärendet är öppet för läsare och lämnar inte de uppgifterna, eftersom redaktören sparas med e-postadress.
 
 ## Rättelser
 

@@ -164,7 +164,7 @@ def _las(conn: psycopg.Connection, ledamot_id: int) -> dict | None:
         ],
         "partier_over_tid": _perioder(forekomster),
         # Fastställda partitillhörigheter (#100).
-        "partitillhorighet": partitillhorighet.lista(conn, ledamot_id=person, bara_publicerade=True),
+        "partitillhorighet": partitillhorighet.for_lasaren(conn, person),
         "organ": sorted(per_organ.values(), key=lambda o: list(ORGAN).index(o["organ"]["id"])
                         if o["organ"]["id"] in ORGAN else 99),
         "sammantraden": [

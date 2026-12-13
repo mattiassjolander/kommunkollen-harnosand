@@ -8,7 +8,10 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
+import pytest
+
 from app import db
+from app.auth import TESTDOMAN
 from app.protokoll import tolka_om
 from test_rattelser import api, logga_in, publicerad, sammantrade_id  # noqa: F401
 
@@ -227,3 +230,22 @@ def test_en_ny_version_raknas_inte_som_overlapp(api):
     logga_in(api, "utgivare")
     status = {t["id"]: t["status"] for t in api.get("/api/partitillhorighet").json()}
     assert (status[p["id"]], status[ny.json()["id"]]) == ("ersatt", "publicerad")
+
+
+@pytest.mark.parametrize("roll", [None, "lasare"])
+def test_lasaren_far_perioden_utan_redaktionens_uppgifter(api, roll):
+    """Personsidan är öppen. Den lämnar perioden, men inte vem som skrev, granskade eller publicerade den."""
+    glenn = ledamot(api, GLENN)
+    p = period(api, ledamot_id=glenn["id"], parti="SD", fran="2026-01-01", till=None)
+    publicera(api, p["id"])
+    logga_in(api, roll)
+    svar = api.get(f"/api/ledamoter/{glenn['id']}")
+    [t] = svar.json()["partitillhorighet"]
+    assert set(t) == {"id", "parti", "fran", "till", "motivering", "publicerad"}
+    assert (t["id"], t["parti"], t["fran"], t["till"]) == (p["id"], "SD", "2026-01-01", None)
+    assert TESTDOMAN not in svar.text
+
+    # Redaktionens vy har kvar uppgifterna.
+    logga_in(api, "redaktor")
+    [r] = api.get("/api/partitillhorighet", params={"status": "publicerad"}).json()
+    assert (r["redaktor"], r["publicerad_av"]) == (f"test-redaktor{TESTDOMAN}", f"test-utgivare{TESTDOMAN}")
