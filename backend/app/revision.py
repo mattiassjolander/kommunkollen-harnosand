@@ -33,7 +33,7 @@ import psycopg
 from . import behandlingar as behandlingar_, protokolltolkning, revisionsanalys, revisionsforslag, revisionstolkning
 from .gallande_uppgifter import satt_rubriker
 from .revisionsforslag import Granskning
-from .revisionsanalys import organet as _organ
+from .revisionsanalys import organet
 from .revisionstolkning import TYPNAMN
 from .sources.revision import SIDA, Revisionslank, Revisionslista
 
@@ -279,7 +279,7 @@ def _kopplingar(conn: psycopg.Connection, villkor: str, parametrar: dict) -> lis
         "redaktor": r["redaktor"], "beslutad": r["beslutad"],
         "granskning": {"id": r["granskning_id"], "titel": r["titel"], "typ": r["typ"], "typnamn": TYPNAMN.get(r["typ"]),
                        "ar": r["ar"], "har_rapport": r["kalla"] == "rapport"},
-        "behandling": {"sammantrade": {"id": r["sammantrade_id"], "datum": r["datum"], "organ": _organ(r["organ"])},
+        "behandling": {"sammantrade": {"id": r["sammantrade_id"], "datum": r["datum"], "organ": organet(r["organ"])},
                        "paragraf": r["paragraf"], "rubrik": r["rubrik"]},
         "historik": historik[r["id"]],
     } for r in rader]
@@ -366,7 +366,7 @@ def _las(conn: psycopg.Connection, granskning_id: int | None = None) -> list[dic
         ut.append({
             "id": r["id"], "titel": r["titel"], "ar": r["ar"], "typ": r["typ"], "typnamn": TYPNAMN.get(r["typ"]),
             "publicerad": r["publicerad"], "har_rapport": r["kalla"] == "rapport",
-            "organ": [{**_organ(o), "granskas": (r["id"], o) in granskas} for o in organ],
+            "organ": [{**organet(o), "granskas": (r["id"], o) in granskas} for o in organ],
             # Svaren i tidsordning. Ett organ kan ha svarat flera gånger.
             "svar": sorted(svar[r["id"]], key=lambda b: (str(b["sammantrade"]["datum"]), b["paragraf"])),
             "rapportdatum": r["rapportdatum"], "sista_svarsdag": r["sista_svarsdag"], "utford_av": r["utford_av"],
@@ -398,7 +398,7 @@ def las(conn: psycopg.Connection, granskning_id: int) -> dict | None:
         """, (granskning_id,)):
         d = dokument.setdefault(r["id"], {
             "id": r["id"], "slag": r["slag"], "titel": r["titel"], "kommunens_url": r["url"],
-            "organ": _organ(r["organ"]) if r["organ"] else None, "publicerad": r["publicerad"],
+            "organ": organet(r["organ"]) if r["organ"] else None, "publicerad": r["publicerad"],
             "borttagen": r["borttagen"], "versioner": []})
         d["versioner"].append({
             "version": r["version"], "kopia": f"/api/revision/dokument/{r['id']}/versioner/{r['version']}",
