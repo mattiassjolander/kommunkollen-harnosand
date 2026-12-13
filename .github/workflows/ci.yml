@@ -30,6 +30,9 @@ jobs:
       TESSDATA_PREFIX: /opt/tessdata
       KRAV_OCR: "1"
       KRAV_LIBREOFFICE: "1"
+      # Testerna körs parallellt och varje Tesseract startar annars en tråd per kärna. Då trängs trådarna
+      # och en sida kan ta över fem minuter (tidsgränsen i app/ocr.py). Texten blir densamma med en tråd.
+      OMP_THREAD_LIMIT: "1"
     defaults:
       run:
         working-directory: backend
@@ -49,7 +52,7 @@ jobs:
         run: sudo apt-get install -y --no-install-recommends libreoffice-calc-nogui && soffice --version
       - run: uv sync --locked
       # Parallellt: varje test har en egen databas (se tests/conftest.py).
-      - run: uv run pytest -q -n auto
+      - run: uv run pytest -q -n auto --durations=10
 
   frontend:
     name: Frontend – bygg och söm 2 (e2e)
