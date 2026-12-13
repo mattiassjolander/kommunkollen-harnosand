@@ -70,6 +70,23 @@ def test_socialnamndens_installda_manad_utan_datum():
     assert (juni.datum, juni.status, juni.nyckel) == (None, "installt", "2026-06")
 
 
+def test_tabellen_lases_nar_manadskolumnen_saknar_rubrik():
+    # Så ser samhällsnämndens sida ut sedan 2026-12-04.
+    def tabell(ar: int, rader: str) -> str:
+        return (f"<p><strong>Samhällsnämnden sammanträder följande dagar {ar}</strong></p><table><thead><tr>"
+                f"<th>&nbsp;</th><th><p>Datum<br></p></th><th><p>Tid<br></p></th></tr></thead><tbody>{rader}</tbody></table>")
+
+    sidan = (tabell(2026, "<tr><td><p>Januari <br></p></td><td>29</td><td>08.15</td></tr>")
+             + tabell(2027, "<tr><td><p>Januari <br></p></td><td>20</td><td>08.15</td></tr>"))
+    p = tolka_sida("SAM", "https://harnosand.se/x.html", sidan)
+    assert p.ar == [2026, 2027] and p.fel == []
+    assert [(r.nyckel, r.starttid) for r in p.rader] == [("2026-01-29", "08:15"), ("2027-01-20", "08:15")]
+
+    # En annan tabell utan rubrik på första kolumnen är ingen sammanträdesplan.
+    annan = tabell(2027, "<tr><td>Beredning</td><td>20</td><td>08.15</td></tr>")
+    assert tolka_sida("SAM", "https://harnosand.se/x.html", annan).ar == []
+
+
 def test_text_som_inte_kanns_igen_blir_anmarkning_och_fel():
     tabell = """<table><tr><th>Månad</th><th>Datum</th><th>Tid</th></tr>
       <tr><td>Mars</td><td>12</td><td>Lokal meddelas senare</td></tr>
