@@ -2,9 +2,9 @@
 // Hur en koppling mellan två behandlingar har gjorts (ADR-0002, ADR-0003). En automatisk koppling
 // är plattformens egen slutsats ur protokollen. En bekräftad koppling har granskats av en redaktör.
 import { computed } from 'vue'
-import type { Koppling } from '../api'
+import type { Arendekoppling } from '../api'
 
-const props = defineProps<{ koppling: Koppling }>()
+const props = defineProps<{ koppling: Arendekoppling }>()
 
 const TEXT = {
   automatisk: 'Automatisk koppling',

@@ -50,7 +50,8 @@ _PARTI = re.compile(r"[A-ZÅÄÖ]{1,4}|-")
 STATUSAR = ("utkast", "granskad", "publicerad", "ersatt", "aterkallad")
 
 __all__ = ["EjTillatet", "Konflikt", "Ogiltig", "Gallande", "skapa", "andra", "ta_bort", "granska", "publicera",
-           "ny_version", "aterkalla", "kassera", "las", "lista", "skapa_batch", "granska_batch", "publicera_batch"]
+           "ny_version", "aterkalla", "kassera", "las", "lista", "for_lasaren", "skapa_batch",
+           "granska_batch", "publicera_batch"]
 
 
 def _datum(v, namn: str, tomt: bool = False) -> date | None:
@@ -322,18 +323,24 @@ def las(conn: psycopg.Connection, period_id: int) -> dict:
     return _ut(rad)
 
 
-def lista(conn: psycopg.Connection, status: str | None = None, ledamot_id: int | None = None,
-          bara_publicerade: bool = False) -> list[dict]:
+def lista(conn: psycopg.Connection, status: str | None = None, ledamot_id: int | None = None) -> list[dict]:
+    """Perioderna för redaktionen, med vem som skrev, granskade och publicerade dem."""
     person = _person(conn, ledamot_id) if ledamot_id is not None else None
     rader = conn.execute(
         f"""{_LISTA}
         WHERE (%(s)s::text IS NULL OR t.status = %(s)s) AND (%(p)s::bigint IS NULL OR p.id = %(p)s)
-          AND (NOT %(pub)s OR t.status = 'publicerad')
         ORDER BY p.namn, t.fran, t.id
         """,
-        {"s": status, "p": person, "pub": bara_publicerade},
+        {"s": status, "p": person},
     ).fetchall()
     return [_ut(r) for r in rader]
+
+
+def for_lasaren(conn: psycopg.Connection, ledamot_id: int) -> list[dict]:
+    """Personens publicerade perioder som läsaren ser dem. Vem i redaktionen som skrev, granskade och publicerade
+    dem sparas med e-postadress och lämnas bara till redaktionen (`lista`)."""
+    return [{k: t[k] for k in ("id", "parti", "fran", "till", "motivering", "publicerad")}
+            for t in lista(conn, "publicerad", ledamot_id)]
 
 
 # Pålägg vid läsning

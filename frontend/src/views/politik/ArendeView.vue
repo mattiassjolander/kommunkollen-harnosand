@@ -6,7 +6,7 @@ import { computed, inject, ref, watch, type Ref } from 'vue'
 import Artikellankar from '../../components/Artikellankar.vue'
 import AttSatser from '../../components/AttSatser.vue'
 import { useRoute } from 'vue-router'
-import { EjInloggad, hamtaArende, Saknas, type Arende, type Jag, type Koppling } from '../../api'
+import { EjInloggad, hamtaArende, Saknas, type Arende, type Jag, type Arendekoppling } from '../../api'
 import Bevakaknapp from '../../components/Bevakaknapp.vue'
 import { sammantradesdatum } from '../../format'
 import Kallelsemarkering from '../../components/Kallelsemarkering.vue'
@@ -20,7 +20,7 @@ const jag = inject<Ref<Jag | null>>('jag', ref(null))
 const arRedaktor = computed(() => jag.value?.roller.includes('redaktor') ?? false)
 
 /** Redaktörens väg till beslutet om en koppling, för att se historiken eller ändra det (#77). */
-function beslutslank(k: Koppling) {
+function beslutslank(k: Arendekoppling) {
   return { path: '/redaktion/kopplingar', query: { ...(k.status === 'forslag' ? {} : { status: k.status }), koppling: String(k.id) } }
 }
 
@@ -49,7 +49,7 @@ const nyckel = (s: { id: number }, paragraf: number) => `${s.id}:${paragraf}`
 
 /** Kopplingen som för ärendet till behandlingen, från en tidigare behandling i ärendet. */
 const inkommande = computed(() => {
-  const ut = new Map<string, Koppling[]>()
+  const ut = new Map<string, Arendekoppling[]>()
   if (!a.value) return ut
   const medlemmar = new Set(a.value.behandlingar.map((b) => nyckel(b.sammantrade, b.paragraf)))
   for (const k of a.value.kopplingar) {

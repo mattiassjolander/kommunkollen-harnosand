@@ -459,7 +459,7 @@ def las_arende(conn: psycopg.Connection, arende_id: int) -> dict | None:
     medlem = "IN (SELECT sammantrade_id, paragraf FROM arende_behandling WHERE arende_id = %(a)s)"
     kopplingar = _kopplingar(
         conn, f"WHERE (k.fran_sammantrade_id, k.fran_paragraf) {medlem} OR (k.till_sammantrade_id, k.till_paragraf) {medlem}",
-        {"a": arende_id})
+        {"a": arende_id}, redaktion=False)
     diarienummer = list(dict.fromkeys(d for b in behandlingslista for d in b["diarienummer"]))
     sista = behandlingslista[-1] if behandlingslista else None
     return {
@@ -476,7 +476,9 @@ def las_arende(conn: psycopg.Connection, arende_id: int) -> dict | None:
     }
 
 
-def _kopplingar(conn: psycopg.Connection, villkor: str, parametrar: dict) -> list[dict]:
+def _kopplingar(conn: psycopg.Connection, villkor: str, parametrar: dict, redaktion: bool = True) -> list[dict]:
+    """Kopplingarna, för redaktionen med vem som beslutade och historiken. Redaktören sparas med e-postadress, så
+    läsarens svar (redaktion=False) har bara kopplingen och dess status."""
     rader = conn.execute(
         f"""
         SELECT k.*,
@@ -496,7 +498,9 @@ def _kopplingar(conn: psycopg.Connection, villkor: str, parametrar: dict) -> lis
     ).fetchall()
     for sida in ("fran_", "till_"):
         satt_rubriker(conn, rader, sida)
-    ut = [_koppling(r) for r in rader if r["fran_rubrik"] is not None and r["till_rubrik"] is not None]
+    ut = [_koppling(r, redaktion) for r in rader if r["fran_rubrik"] is not None and r["till_rubrik"] is not None]
+    if not redaktion:
+        return ut
     # Historiken över besluten, äldst först (#77).
     historik: dict[int, list[dict]] = defaultdict(list)
     if ut:
@@ -511,14 +515,17 @@ def _kopplingar(conn: psycopg.Connection, villkor: str, parametrar: dict) -> lis
     return ut
 
 
-def _koppling(r: dict) -> dict:
+def _koppling(r: dict, redaktion: bool) -> dict:
     def sida(s: str) -> dict:
         return {"sammantrade": {"id": r[f"{s}_sammantrade_id"], "datum": r[f"{s}_datum"],
                                 "organ": organ_ref(r[f"{s}_organ"])},
                 "paragraf": r[f"{s}_paragraf"], "rubrik": r[f"{s}_rubrik"]}
 
-    return {"id": r["id"], "fran": sida("fran"), "till": sida("till"), "grund": r["grund"],
-            "underlag": r["underlag"], "status": r["status"], "redaktor": r["redaktor"], "beslutad": r["beslutad"]}
+    ut = {"id": r["id"], "fran": sida("fran"), "till": sida("till"), "grund": r["grund"],
+          "underlag": r["underlag"], "status": r["status"]}
+    if redaktion:
+        ut |= {"redaktor": r["redaktor"], "beslutad": r["beslutad"]}
+    return ut
 
 
 def lista_kopplingar(conn: psycopg.Connection, status: str, redaktor: str | None = None) -> list[dict]:
