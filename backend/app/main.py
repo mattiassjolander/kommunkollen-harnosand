@@ -8,17 +8,18 @@ import logging
 import math
 import os
 import time
+from collections.abc import Callable
 from datetime import date, datetime, timezone
 import secrets
 from pathlib import Path
 
 import httpx
-from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request, Response
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi import BackgroundTasks, Body, Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import arenden, artikellankar, aterkommande, detaljplaner, hjalp, inloggningslogg, konton, lagvarningar, lasarval, protokollgranskning, krockar, motstridigheter, namnvarianter, nyheter, nytt, partiforslag, processer, partitillhorighet, auth, avvikelser, protokollavvikelser, budgetforslag, db, planforutsattningar, rankningar, rattelser, ekonomi, floden, ledamoter, motionarer, motioner, kalender, kommande, markningar, protokoll, resultatbro, sammansattning, sammantradesplan, serier, skatteunderlag, sokindex, sokvektorer, statistik, status, styrande_dokument, topplistor, undersokningar, uppfoljning
+from . import arenden, artikellankar, aterkommande, detaljplaner, hjalp, inloggningslogg, konton, lagvarningar, lasarval, protokollgranskning, krockar, motstridigheter, namnvarianter, nyheter, nytt, partiforslag, processer, partitillhorighet, auth, avvikelser, protokollavvikelser, budgetforslag, db, planforutsattningar, rankningar, rattelser, ekonomi, floden, ledamoter, motionarer, motioner, kalender, kommande, markningar, protokoll, publicering, resultatbro, sammansattning, sammantradesplan, serier, skatteunderlag, sokindex, sokvektorer, statistik, status, styrande_dokument, topplistor, undersokningar, uppfoljning
 from . import kallelseunderlag, sammanslagning, voteringsoversikt
 from .behandlingstyper import TYPER
 from .auth import Anvandare, Inloggning, krav_roll
@@ -850,26 +851,64 @@ def create_app(
         """Ändrar ett beslut (#77): {status: forslag|bekraftad|avvisad, motivering}."""
         return _besluta(koppling_id, str(data.get("status", "")), anv, data.get("motivering"))
 
-    # Redaktionella rättelser (#33): redaktören skriver, en annan person med rollen utgivare granskar och publicerar.
+    # Uppgifter som går genom publiceringsflödet (ADR-0002, publicering.py) har samma fel och samma svarskoder.
 
-    def _rattelse(steg, *args):
+    def _utfor(steg, *args):
         with db.connect(database_url) as conn:
             try:
                 return steg(conn, *args)
             except LookupError as e:
                 raise HTTPException(404, str(e)) from e
-            except rattelser.Ogiltig as e:
+            except publicering.Ogiltig as e:
                 raise HTTPException(422, str(e)) from e
-            except rattelser.EjTillatet as e:
+            except publicering.EjTillatet as e:
                 raise HTTPException(403, str(e)) from e
-            except rattelser.Konflikt as e:
+            except publicering.Andrad:
+                raise  # får sin kod av `uppgiften_har_andrats`
+            except publicering.Konflikt as e:
                 raise HTTPException(409, str(e)) from e
+
+    @app.exception_handler(publicering.Andrad)
+    def uppgiften_har_andrats(_: Request, e: publicering.Andrad) -> JSONResponse:
+        """Koden skiljer en ändrad uppgift från andra konflikter, så att vyn kan visa den nya versionen (#330)."""
+        return JSONResponse({"detail": str(e), "kod": "andrad"}, 409)
+
+    def _publiceringssteg(vag: str, flode: publicering.Flode, efter_publicering: Callable[[str], None] | None = None) -> None:
+        """Stegen i publiceringsflödet för en typ: POST /api/<vag>/{id}/granskning, /publicering, /aterkallelse och
+        /kassering (eller /avvisning), med {versionsmarkor} och för de två sista {motivering}. Bara en utgivare.
+
+        `efter_publicering` körs när svaret har skickats, så att publiceringen inte väntar på den."""
+        def registrera(namn: str, steg: Callable) -> None:
+            @app.post(f"/api/{vag}/{{id_}}/{namn}", name=f"{flode.tabell}_{namn}")
+            def utfor_steg(id_: int, bakgrund: BackgroundTasks, data: dict | None = Body(None),
+                           anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
+                ut = _utfor(steg, id_, data, anv.epost)
+                if namn == "publicering" and efter_publicering:
+                    bakgrund.add_task(efter_publicering, database_url)
+                return ut
+
+        registrera("granskning", flode.granska)
+        registrera("publicering", flode.publicera)
+        registrera("aterkallelse", flode.aterkalla)
+        registrera("avvisning" if flode.avvisas else "kassering", flode.kassera)
+
+    _publiceringssteg("rattelser", rattelser.FLODE)
+    _publiceringssteg("partitillhorighet", partitillhorighet.FLODE)
+    _publiceringssteg("budgetforslag", budgetforslag.FLODE, efter_publicering=budgetforslag.uppdatera_sokindex)
+    _publiceringssteg("planforutsattningar", planforutsattningar.FLODE)
+    _publiceringssteg("uppfoljning", uppfoljning.FLODE)
+    _publiceringssteg("sammansattning/uppgifter", sammansattning.FLODE)
+    _publiceringssteg("artikellankar", artikellankar.FLODE)
+    _publiceringssteg("motstridigheter", motstridigheter.FLODE)
+    _publiceringssteg("processer", processer.FLODE)
+
+    # Redaktionella rättelser (#33): redaktören skriver, en annan person med rollen utgivare granskar och publicerar.
 
     @app.get("/api/rattelser", dependencies=[Depends(krav_roll("redaktor", "utgivare"))])
     def lista_rattelser(
         status: str | None = Query(None, pattern="^(utkast|granskad|publicerad|ersatt|aterkallad)$"),
     ) -> list[dict]:
-        return _rattelse(rattelser.lista, status)
+        return _utfor(rattelser.lista, status)
 
     @app.post("/api/rattelser", status_code=201)
     def skapa_rattelse(data: dict, anv: Anvandare = Depends(krav_roll("redaktor", "utgivare"))) -> dict:
@@ -878,43 +917,25 @@ def create_app(
         Motionärer (#78) kan också skrivas av en utgivare. Övriga uppgifter rättas av en redaktör."""
         if "redaktor" not in anv.roller and data.get("falt") != "motionarer":
             raise HTTPException(403, "Kräver rollen redaktör")
-        return _rattelse(rattelser.skapa, data, anv.epost)
+        return _utfor(rattelser.skapa, data, anv.epost)
 
     # Ändra och ta bort: bara den som skrev utkastet (rattelser.py kontrollerar det).
     @app.patch("/api/rattelser/{rattelse_id}")
     def andra_rattelse(rattelse_id: int, data: dict,
                        anv: Anvandare = Depends(krav_roll("redaktor", "utgivare"))) -> dict:
-        return _rattelse(rattelser.andra, rattelse_id, data, anv.epost)
+        return _utfor(rattelser.andra, rattelse_id, data, anv.epost)
 
     @app.delete("/api/rattelser/{rattelse_id}", status_code=204)
     def ta_bort_rattelse(rattelse_id: int, anv: Anvandare = Depends(krav_roll("redaktor", "utgivare"))) -> Response:
-        _rattelse(rattelser.ta_bort, rattelse_id, anv.epost)
+        _utfor(rattelser.ta_bort, rattelse_id, anv.epost)
         return Response(status_code=204)
-
-    @app.post("/api/rattelser/{rattelse_id}/granskning")
-    def granska_rattelse(rattelse_id: int, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
-        return _rattelse(rattelser.granska, rattelse_id, anv.epost)
-
-    @app.post("/api/rattelser/{rattelse_id}/publicering")
-    def publicera_rattelse(rattelse_id: int, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
-        return _rattelse(rattelser.publicera, rattelse_id, anv.epost)
 
     # Ändra en granskad eller publicerad rättelse genom en ny version, och återkalla en publicerad (#74).
     @app.post("/api/rattelser/{rattelse_id}/versioner", status_code=201)
     def ny_version_av_rattelse(rattelse_id: int, data: dict,
                                anv: Anvandare = Depends(krav_roll("redaktor", "utgivare"))) -> dict:
         """En ny version som utkast: {nytt, motivering, felet_i}. Saknade fält tas från den gamla versionen."""
-        return _rattelse(rattelser.ny_version, rattelse_id, data, anv.epost, set(anv.roller))
-
-    @app.post("/api/rattelser/{rattelse_id}/aterkallelse")
-    def aterkalla_rattelse(rattelse_id: int, data: dict, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
-        """Återkalla en publicerad rättelse direkt: {motivering}. Tolkningen gäller igen."""
-        return _rattelse(rattelser.aterkalla, rattelse_id, data, anv.epost)
-
-    @app.post("/api/rattelser/{rattelse_id}/kassering")
-    def kassera_rattelse(rattelse_id: int, data: dict, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
-        """Kasserar ett utkast eller en granskad rättelse (#204): {motivering}."""
-        return _rattelse(rattelser.kassera, rattelse_id, data, anv.epost)
+        return _utfor(rattelser.ny_version, rattelse_id, data, anv.epost, set(anv.roller))
 
     # Granskade protokoll (#176): en redaktör eller utgivare granskar hela protokollet. En person räcker.
 
@@ -947,30 +968,17 @@ def create_app(
     # Fastställd partitillhörighet per period (#100, ADR-0006): redaktören skriver, en annan person med rollen
     # utgivare granskar och publicerar. Ändras genom en ny version och kan återkallas, som en rättelse.
 
-    def _period(steg, *args):
-        with db.connect(database_url) as conn:
-            try:
-                return steg(conn, *args)
-            except LookupError as e:
-                raise HTTPException(404, str(e)) from e
-            except partitillhorighet.Ogiltig as e:
-                raise HTTPException(422, str(e)) from e
-            except partitillhorighet.EjTillatet as e:
-                raise HTTPException(403, str(e)) from e
-            except partitillhorighet.Konflikt as e:
-                raise HTTPException(409, str(e)) from e
-
     @app.get("/api/partitillhorighet", dependencies=[Depends(krav_roll("redaktor", "utgivare"))])
     def lista_partitillhorighet(
         status: str | None = Query(None, pattern="^(utkast|granskad|publicerad|ersatt|aterkallad)$"),
         ledamot_id: int | None = None,
     ) -> list[dict]:
-        return _period(partitillhorighet.lista, status, ledamot_id)
+        return _utfor(partitillhorighet.lista, status, ledamot_id)
 
     @app.post("/api/partitillhorighet", status_code=201)
     def skapa_partitillhorighet(data: dict, anv: Anvandare = Depends(krav_roll("redaktor"))) -> dict:
         """En period som utkast: {ledamot_id, parti, fran, till, motivering}. till kan vara null (tills vidare)."""
-        return _period(partitillhorighet.skapa, data, anv.epost)
+        return _utfor(partitillhorighet.skapa, data, anv.epost)
 
     @app.get("/api/partitillhorighet/forslag", dependencies=[Depends(krav_roll("redaktor"))])
     def partitillhorighet_forslag() -> list[dict]:
@@ -987,7 +995,7 @@ def create_app(
     @app.post("/api/partitillhorighet/krockar/bekraftelser", status_code=201)
     def bekrafta_krockar(data: dict, anv: Anvandare = Depends(krav_roll("redaktor"))) -> list[dict]:
         """Bekräftar krockar som rättelser (utkast): {felet_i, motivering, krockar: [{sammantrade_id, namn}]}."""
-        return _rattelse(krockar.bekrafta, data, anv.epost)
+        return _utfor(krockar.bekrafta, data, anv.epost)
 
     @app.get("/api/partitillhorighet/personer", dependencies=[Depends(krav_roll("redaktor", "utgivare"))])
     def partitillhorighet_personer() -> list[dict]:
@@ -999,66 +1007,40 @@ def create_app(
     def skapa_partitillhorighet_batch(data: dict, anv: Anvandare = Depends(krav_roll("redaktor"))) -> list[dict]:
         """Bekräftade förslag som utkast i en batch: {motivering, perioder: [{ledamot_id, parti, fran, till,
         motivering?}]}."""
-        return _period(partitillhorighet.skapa_batch, data, anv.epost)
+        return _utfor(partitillhorighet.skapa_batch, data, anv.epost)
 
     @app.post("/api/partitillhorighet/batcher/{batch}/granskning")
-    def granska_partitillhorighet_batch(batch: int, anv: Anvandare = Depends(krav_roll("utgivare"))) -> list[dict]:
-        return _period(partitillhorighet.granska_batch, batch, anv.epost)
+    def granska_partitillhorighet_batch(batch: int, data: dict | None = Body(None),
+                                        anv: Anvandare = Depends(krav_roll("utgivare"))) -> list[dict]:
+        """Granskar batchens utkast, helt eller inte alls: {versioner: {period: versionsmarkor}} (#330)."""
+        return _utfor(partitillhorighet.granska_batch, batch, data, anv.epost)
 
     @app.post("/api/partitillhorighet/batcher/{batch}/publicering")
-    def publicera_partitillhorighet_batch(batch: int, anv: Anvandare = Depends(krav_roll("utgivare"))) -> list[dict]:
-        return _period(partitillhorighet.publicera_batch, batch, anv.epost)
+    def publicera_partitillhorighet_batch(batch: int, data: dict | None = Body(None),
+                                          anv: Anvandare = Depends(krav_roll("utgivare"))) -> list[dict]:
+        """Publicerar batchens granskade perioder, helt eller inte alls: {versioner: {period: versionsmarkor}}."""
+        return _utfor(partitillhorighet.publicera_batch, batch, data, anv.epost)
 
     @app.patch("/api/partitillhorighet/{period_id}")
     def andra_partitillhorighet(period_id: int, data: dict, anv: Anvandare = Depends(krav_roll("redaktor"))) -> dict:
-        return _period(partitillhorighet.andra, period_id, data, anv.epost)
+        return _utfor(partitillhorighet.andra, period_id, data, anv.epost)
 
     @app.delete("/api/partitillhorighet/{period_id}", status_code=204)
     def ta_bort_partitillhorighet(period_id: int, anv: Anvandare = Depends(krav_roll("redaktor"))) -> Response:
-        _period(partitillhorighet.ta_bort, period_id, anv.epost)
+        _utfor(partitillhorighet.ta_bort, period_id, anv.epost)
         return Response(status_code=204)
-
-    @app.post("/api/partitillhorighet/{period_id}/granskning")
-    def granska_partitillhorighet(period_id: int, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
-        return _period(partitillhorighet.granska, period_id, anv.epost)
-
-    @app.post("/api/partitillhorighet/{period_id}/publicering")
-    def publicera_partitillhorighet(period_id: int, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
-        return _period(partitillhorighet.publicera, period_id, anv.epost)
 
     @app.post("/api/partitillhorighet/{period_id}/versioner", status_code=201)
     def ny_version_av_partitillhorighet(period_id: int, data: dict,
                                         anv: Anvandare = Depends(krav_roll("redaktor"))) -> dict:
-        return _period(partitillhorighet.ny_version, period_id, data, anv.epost)
-
-    @app.post("/api/partitillhorighet/{period_id}/aterkallelse")
-    def aterkalla_partitillhorighet(period_id: int, data: dict, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
-        return _period(partitillhorighet.aterkalla, period_id, data, anv.epost)
-
-    @app.post("/api/partitillhorighet/{period_id}/kassering")
-    def kassera_partitillhorighet(period_id: int, data: dict, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
-        """Kasserar ett utkast eller en granskad period (#202): {motivering}."""
-        return _period(partitillhorighet.kassera, period_id, data, anv.epost)
+        return _utfor(partitillhorighet.ny_version, period_id, data, anv.epost)
 
     # Partiernas budgetförslag (#48): läses in som utkast, rättas av redaktör och publiceras av utgivare.
-
-    def _budget(steg, *args):
-        with db.connect(database_url) as conn:
-            try:
-                return steg(conn, *args)
-            except LookupError as e:
-                raise HTTPException(404, str(e)) from e
-            except budgetforslag.Ogiltig as e:
-                raise HTTPException(422, str(e)) from e
-            except budgetforslag.EjTillatet as e:
-                raise HTTPException(403, str(e)) from e
-            except budgetforslag.Konflikt as e:
-                raise HTTPException(409, str(e)) from e
 
     @app.get("/api/budget", dependencies=[Depends(krav_roll("lasare"))])
     def budgetar() -> list[dict]:
         """Budgetåren med publicerade budgetförslag."""
-        return _budget(budgetforslag.budgetar)
+        return _utfor(budgetforslag.budgetar)
 
     @app.get("/api/budget/{ar}", dependencies=[Depends(krav_roll("lasare"))])
     def budgetjamforelse(
@@ -1067,7 +1049,7 @@ def create_app(
     ) -> dict:
         """De publicerade förslagen i en budgetbehandling bredvid varandra, mot planförutsättningarna och den antagna
         budgeten. Utan `budgetbehandling` visas den med den gällande årsplanen; tom är årsmappen (#247)."""
-        return _budget(budgetforslag.jamforelse, ar, budgetbehandling)
+        return _utfor(budgetforslag.jamforelse, ar, budgetbehandling)
 
     @app.get("/api/budget/{ar}/jamfor", dependencies=[Depends(krav_roll("lasare"))])
     def jamfor_tva_budgetforslag(
@@ -1075,67 +1057,45 @@ def create_app(
     ) -> dict:
         """Två publicerade förslag för budgetåret, A och B, mot sina planförutsättningar och med skillnaden B − A
         (#266). Nycklarna kan ha budgetbehandlingen som prefix, t.ex. `november/M+S`."""
-        return _budget(budgetforslag.jamfor, ar, a, b)
+        return _utfor(budgetforslag.jamfor, ar, a, b)
 
     @app.get("/api/budgetforslag", dependencies=[Depends(krav_roll("redaktor", "utgivare"))])
     def lista_budgetforslag(
         status: str | None = Query(None, pattern="^(utkast|granskad|publicerad|ersatt|aterkallad)$"),
     ) -> list[dict]:
-        return _budget(budgetforslag.lista, status)
+        return _utfor(budgetforslag.lista, status)
 
     @app.get("/api/budgetforslag/{forslag_id}", dependencies=[Depends(krav_roll("redaktor", "utgivare"))])
     def las_budgetforslag(forslag_id: int) -> dict:
-        return _budget(budgetforslag.las, forslag_id)
+        return _utfor(budgetforslag.las, forslag_id)
 
     @app.get("/api/budget/tidigare/forslag/{forslag_id}", dependencies=[Depends(krav_roll("lasare"))])
     def tidigare_budgetforslag(forslag_id: int) -> dict:
         """En förra version av ett förslag som har ändrats efter publicering (#76)."""
-        return _budget(budgetforslag.tidigare, forslag_id)
+        return _utfor(budgetforslag.tidigare, forslag_id)
 
     @app.get("/api/budget/tidigare/planforutsattningar/{pf_id}", dependencies=[Depends(krav_roll("lasare"))])
     def tidigare_planforutsattningar(pf_id: int) -> dict:
         """En förra version av planförutsättningar som har ändrats efter publicering (#76)."""
-        return _budget(planforutsattningar.tidigare, pf_id)
+        return _utfor(planforutsattningar.tidigare, pf_id)
 
     @app.patch("/api/budgetforslag/{forslag_id}")
     def andra_budgetforslag(forslag_id: int, data: dict, anv: Anvandare = Depends(krav_roll("redaktor"))) -> dict:
-        """Rättar ett utkast: {uppgifter, partier, titel, antagen, anmarkning}."""
-        return _budget(budgetforslag.andra, forslag_id, data, anv.epost, datetime.now(timezone.utc))
-
-    @app.post("/api/budgetforslag/{forslag_id}/granskning")
-    def granska_budgetforslag(forslag_id: int, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
-        return _budget(budgetforslag.granska, forslag_id, anv.epost, datetime.now(timezone.utc))
-
-    @app.post("/api/budgetforslag/{forslag_id}/publicering")
-    def publicera_budgetforslag(forslag_id: int, bakgrund: BackgroundTasks,
-                                anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
-        ut = _budget(budgetforslag.publicera, forslag_id, anv.epost, datetime.now(timezone.utc))
-        # Sökindexet efter svaret, så att publiceringen inte väntar på att texten läses ur originalet.
-        bakgrund.add_task(budgetforslag.uppdatera_sokindex, database_url)
-        return ut
+        """Rättar ett utkast: {uppgifter, partier, titel, antagen, anmarkning, versionsmarkor}."""
+        return _utfor(budgetforslag.andra, forslag_id, data, anv.epost, datetime.now(timezone.utc))
 
     @app.post("/api/budgetforslag/{forslag_id}/versioner", status_code=201)
     def ny_version_av_budgetforslag(forslag_id: int, data: dict,
                                     anv: Anvandare = Depends(krav_roll("redaktor", "utgivare"))) -> dict:
         """En ny version av ett publicerat eller återkallat förslag, som utkast: {motivering} (#76)."""
-        return _budget(budgetforslag.ny_version, forslag_id, data, anv.epost, datetime.now(timezone.utc))
-
-    @app.post("/api/budgetforslag/{forslag_id}/aterkallelse")
-    def aterkalla_budgetforslag(forslag_id: int, data: dict, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
-        """En utgivare återkallar ett publicerat förslag direkt, med motivering (#76)."""
-        return _budget(budgetforslag.aterkalla, forslag_id, data, anv.epost, datetime.now(timezone.utc))
-
-    @app.post("/api/budgetforslag/{forslag_id}/kassering")
-    def kassera_budgetforslag(forslag_id: int, data: dict, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
-        """Kasserar ett utkast eller ett granskat förslag (#206): {motivering}."""
-        return _budget(budgetforslag.kassera, forslag_id, data, anv.epost, datetime.now(timezone.utc))
+        return _utfor(budgetforslag.ny_version, forslag_id, data, anv.epost, datetime.now(timezone.utc))
 
     @app.get("/api/budgetforslag/{forslag_id}/original")
     def budgetforslagets_original(forslag_id: int, request: Request,
                                   anv: Anvandare | None = Depends(krav_roll("lasare"))) -> Response:
         """Originaldokumentet. Ett opublicerat förslag visas bara för redaktör och utgivare."""
         redaktion = bool(anv and anv.roller & {"redaktor", "utgivare"})
-        innehall, typ, namn = _budget(budgetforslag.original, forslag_id, redaktion)
+        innehall, typ, namn = _utfor(budgetforslag.original, forslag_id, redaktion)
         return Response(innehall, media_type=typ, headers={"Content-Disposition": f'inline; filename="{namn}"'})
 
     # Planförutsättningar per budgetår (#58): läses in som utkast tillsammans med förslagen.
@@ -1144,48 +1104,40 @@ def create_app(
     def lista_planforutsattningar(
         status: str | None = Query(None, pattern="^(utkast|granskad|publicerad|ersatt|aterkallad)$"),
     ) -> list[dict]:
-        return _budget(planforutsattningar.lista, status)
+        return _utfor(planforutsattningar.lista, status)
 
     @app.get("/api/planforutsattningar/{pf_id}", dependencies=[Depends(krav_roll("redaktor", "utgivare"))])
     def las_planforutsattningar(pf_id: int) -> dict:
-        return _budget(planforutsattningar.las, pf_id)
-
-    @app.post("/api/planforutsattningar/{pf_id}/granskning")
-    def granska_planforutsattningar(pf_id: int, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
-        return _budget(planforutsattningar.granska, pf_id, anv.epost, datetime.now(timezone.utc))
-
-    @app.post("/api/planforutsattningar/{pf_id}/publicering")
-    def publicera_planforutsattningar(pf_id: int, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
-        return _budget(planforutsattningar.publicera, pf_id, anv.epost, datetime.now(timezone.utc))
+        return _utfor(planforutsattningar.las, pf_id)
 
     @app.patch("/api/planforutsattningar/{pf_id}")
     def andra_planforutsattningar(pf_id: int, data: dict, anv: Anvandare = Depends(krav_roll("redaktor"))) -> dict:
-        """Rättar ett utkast: {uppgifter: {skattesats, tabeller}} (#76)."""
-        return _budget(planforutsattningar.andra, pf_id, data, anv.epost, datetime.now(timezone.utc))
+        """Rättar ett utkast: {uppgifter: {skattesats, tabeller}, versionsmarkor} (#76)."""
+        return _utfor(planforutsattningar.andra, pf_id, data, anv.epost, datetime.now(timezone.utc))
 
     @app.post("/api/planforutsattningar/{pf_id}/versioner", status_code=201)
     def ny_version_av_planforutsattningar(pf_id: int, data: dict,
                                           anv: Anvandare = Depends(krav_roll("redaktor", "utgivare"))) -> dict:
         """En ny version av publicerade eller återkallade planförutsättningar, som utkast: {motivering} (#76)."""
-        return _budget(planforutsattningar.ny_version, pf_id, data, anv.epost, datetime.now(timezone.utc))
+        return _utfor(planforutsattningar.ny_version, pf_id, data, anv.epost, datetime.now(timezone.utc))
 
     # Budget jämfört med utfall per budgetår (#83): läses in som utkast tillsammans med budgetförslagen.
 
     @app.get("/api/budget-och-utfall", dependencies=[Depends(krav_roll("lasare"))])
     def budget_och_utfall_ar() -> list[dict]:
         """Budgetåren med publicerad uppföljning."""
-        return _budget(uppfoljning.ar)
+        return _utfor(uppfoljning.ar)
 
     @app.get("/api/budget-och-utfall/{ar}", dependencies=[Depends(krav_roll("lasare"))])
     def budget_och_utfall(ar: int) -> dict:
         """Antagen och reviderad budget, delårsprognos och utfall för året, per nämnd och för resultatet."""
-        return _budget(uppfoljning.publicerad, ar)
+        return _utfor(uppfoljning.publicerad, ar)
 
     @app.get("/api/uppfoljning/{id_}/dokument/{nyckel}")
     def uppfoljningsdokument(id_: int, nyckel: str, anv: Anvandare | None = Depends(krav_roll("lasare"))) -> Response:
         """Ett dokument som inte finns publikt och lagras i plattformen, t.ex. en utbegärd delårsrapport."""
         redaktion = bool(anv and anv.roller & {"redaktor", "utgivare"})
-        innehall, _ = _budget(uppfoljning.dokument, id_, nyckel, redaktion)
+        innehall, _ = _utfor(uppfoljning.dokument, id_, nyckel, redaktion)
         return Response(innehall, media_type="application/pdf",
                         headers={"Content-Disposition": f'inline; filename="{nyckel}-{id_}.pdf"'})
 
@@ -1193,39 +1145,11 @@ def create_app(
     def lista_uppfoljning(
         status: str | None = Query(None, pattern="^(utkast|granskad|publicerad|ersatt|aterkallad)$"),
     ) -> list[dict]:
-        return _budget(uppfoljning.lista, status)
+        return _utfor(uppfoljning.lista, status)
 
     @app.get("/api/uppfoljning/{id_}", dependencies=[Depends(krav_roll("redaktor", "utgivare"))])
     def las_uppfoljning(id_: int) -> dict:
-        return _budget(uppfoljning.las, id_)
-
-    @app.post("/api/uppfoljning/{id_}/granskning")
-    def granska_uppfoljning(id_: int, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
-        return _budget(uppfoljning.granska, id_, anv.epost, datetime.now(timezone.utc))
-
-    @app.post("/api/uppfoljning/{id_}/publicering")
-    def publicera_uppfoljning(id_: int, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
-        return _budget(uppfoljning.publicera, id_, anv.epost, datetime.now(timezone.utc))
-
-    @app.post("/api/uppfoljning/{id_}/aterkallelse")
-    def aterkalla_uppfoljning(id_: int, data: dict, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
-        """En utgivare återkallar en publicerad uppföljning direkt, med motivering."""
-        return _budget(uppfoljning.aterkalla, id_, data, anv.epost, datetime.now(timezone.utc))
-
-    @app.post("/api/uppfoljning/{id_}/kassering")
-    def kassera_uppfoljning(id_: int, data: dict, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
-        """Kasserar ett utkast eller en granskad uppföljning (#207): {motivering}."""
-        return _budget(uppfoljning.kassera, id_, data, anv.epost, datetime.now(timezone.utc))
-
-    @app.post("/api/planforutsattningar/{pf_id}/aterkallelse")
-    def aterkalla_planforutsattningar(pf_id: int, data: dict, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
-        """En utgivare återkallar publicerade planförutsättningar direkt, med motivering (#76)."""
-        return _budget(planforutsattningar.aterkalla, pf_id, data, anv.epost, datetime.now(timezone.utc))
-
-    @app.post("/api/planforutsattningar/{pf_id}/kassering")
-    def kassera_planforutsattningar(pf_id: int, data: dict, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
-        """Kasserar ett utkast eller granskade planförutsättningar (#208): {motivering}."""
-        return _budget(planforutsattningar.kassera, pf_id, data, anv.epost, datetime.now(timezone.utc))
+        return _utfor(uppfoljning.las, id_)
 
     @app.get("/api/motionarer/parti", dependencies=[Depends(krav_roll("redaktor", "utgivare"))])
     def motionarens_parti(person_id: int, sammantrade_id: int) -> dict:
@@ -1303,75 +1227,45 @@ def create_app(
     # Sammansättning: kön och ålder bland kandidater, valda och tjänstgörande (#65). Statistiken är öppen. Kön och
     # ålder per person, kopplingarna och redaktionens uppgifter är bara för redaktionen.
 
-    def _sammansattning(steg, *args):
-        with db.connect(database_url) as conn:
-            try:
-                return steg(conn, *args)
-            except LookupError as e:
-                raise HTTPException(404, str(e)) from e
-            except sammansattning.Ogiltig as e:
-                raise HTTPException(422, str(e)) from e
-            except sammansattning.EjTillatet as e:
-                raise HTTPException(403, str(e)) from e
-            except sammansattning.Konflikt as e:
-                raise HTTPException(409, str(e)) from e
-
     @app.get("/api/sammansattning", dependencies=[Depends(krav_roll("lasare"))])
     def sammansattning_statistik(period: int = max(sammansattning.PERIODER), organ: str = "KF") -> dict:
         """Kön och ålder för kandidater, valda och tjänstgörande i ett organ under en mandatperiod."""
-        return _sammansattning(sammansattning.statistik, period, organ)
+        return _utfor(sammansattning.statistik, period, organ)
 
     @app.get("/api/sammansattning/kopplingar", dependencies=[Depends(krav_roll("redaktor", "utgivare"))])
     def sammansattning_kopplingar(
         status: str | None = Query(None, pattern="^(automatisk|forslag|bekraftad|avvisad)$"),
     ) -> list[dict]:
-        return _sammansattning(sammansattning.kopplingar, status)
+        return _utfor(sammansattning.kopplingar, status)
 
     @app.post("/api/sammansattning/kopplingar/{koppling_id}/bekraftelse")
     def bekrafta_valkoppling(koppling_id: int, anv: Anvandare = Depends(krav_roll("redaktor"))) -> dict:
-        return _sammansattning(sammansattning.besluta, koppling_id, "bekraftad", anv.epost)
+        return _utfor(sammansattning.besluta, koppling_id, "bekraftad", anv.epost)
 
     @app.post("/api/sammansattning/kopplingar/{koppling_id}/avvisning")
     def avvisa_valkoppling(koppling_id: int, anv: Anvandare = Depends(krav_roll("redaktor"))) -> dict:
-        return _sammansattning(sammansattning.besluta, koppling_id, "avvisad", anv.epost)
+        return _utfor(sammansattning.besluta, koppling_id, "avvisad", anv.epost)
 
     @app.get("/api/sammansattning/personer", dependencies=[Depends(krav_roll("redaktor", "utgivare"))])
     def sammansattning_personer() -> list[dict]:
         """Kön och ålder per person, med källa och kopplingar. Bara för redaktionen."""
-        return _sammansattning(sammansattning.personer)
+        return _utfor(sammansattning.personer)
 
     @app.get("/api/sammansattning/uppgifter", dependencies=[Depends(krav_roll("redaktor", "utgivare"))])
     def sammansattning_uppgifter(
         status: str | None = Query(None, pattern="^(utkast|granskad|publicerad|aterkallad)$"),
     ) -> list[dict]:
-        return _sammansattning(sammansattning.uppgifter, status)
+        return _utfor(sammansattning.uppgifter, status)
 
     @app.post("/api/sammansattning/uppgifter", status_code=201)
     def skapa_personuppgift(data: dict, anv: Anvandare = Depends(krav_roll("redaktor"))) -> dict:
         """Kön och födelseår med källa för en person utan uppgift: {ledamot_id, kon, fodelsear, kalla}."""
-        return _sammansattning(sammansattning.skapa_uppgift, data, anv.epost)
+        return _utfor(sammansattning.skapa_uppgift, data, anv.epost)
 
     @app.delete("/api/sammansattning/uppgifter/{uppgift_id}", status_code=204)
     def ta_bort_personuppgift(uppgift_id: int, anv: Anvandare = Depends(krav_roll("redaktor"))) -> Response:
-        _sammansattning(sammansattning.ta_bort_uppgift, uppgift_id, anv.epost)
+        _utfor(sammansattning.ta_bort_uppgift, uppgift_id, anv.epost)
         return Response(status_code=204)
-
-    @app.post("/api/sammansattning/uppgifter/{uppgift_id}/granskning")
-    def granska_personuppgift(uppgift_id: int, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
-        return _sammansattning(sammansattning.granska_uppgift, uppgift_id, anv.epost)
-
-    @app.post("/api/sammansattning/uppgifter/{uppgift_id}/publicering")
-    def publicera_personuppgift(uppgift_id: int, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
-        return _sammansattning(sammansattning.publicera_uppgift, uppgift_id, anv.epost)
-
-    @app.post("/api/sammansattning/uppgifter/{uppgift_id}/aterkallelse")
-    def aterkalla_personuppgift(uppgift_id: int, data: dict, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
-        return _sammansattning(sammansattning.aterkalla_uppgift, uppgift_id, data, anv.epost)
-
-    @app.post("/api/sammansattning/uppgifter/{uppgift_id}/kassering")
-    def kassera_personuppgift(uppgift_id: int, data: dict, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
-        """Kasserar ett utkast eller en granskad uppgift (#205): {motivering}."""
-        return _sammansattning(sammansattning.kassera_uppgift, uppgift_id, data, anv.epost)
 
     # Nyheter från kommunen (#238): kommunens RSS-flöde Kommun & styrning, nyast först.
     @app.get("/api/nyheter", dependencies=[Depends(krav_roll("lasare"))])
@@ -1382,50 +1276,21 @@ def create_app(
     # Länkar till tidningsartiklar (#238): en redaktör skriver, en annan person med rollen utgivare granskar och
     # publicerar (ADR-0002). Läsaren ser de publicerade på sammanträdet, behandlingen och ärendet.
 
-    def _artikellank(steg, *args):
-        with db.connect(database_url) as conn:
-            try:
-                return steg(conn, *args)
-            except LookupError as e:
-                raise HTTPException(404, str(e)) from e
-            except artikellankar.Ogiltig as e:
-                raise HTTPException(422, str(e)) from e
-            except artikellankar.EjTillatet as e:
-                raise HTTPException(403, str(e)) from e
-            except artikellankar.Konflikt as e:
-                raise HTTPException(409, str(e)) from e
-
     @app.get("/api/artikellankar", dependencies=[Depends(krav_roll("redaktor", "utgivare"))])
     def lista_artikellankar(
         status: str | None = Query(None, pattern="^(utkast|granskad|publicerad|aterkallad)$"),
     ) -> list[dict]:
-        return _artikellank(artikellankar.lista, status)
+        return _utfor(artikellankar.lista, status)
 
     @app.post("/api/artikellankar", status_code=201)
     def skapa_artikellank(data: dict, anv: Anvandare = Depends(krav_roll("redaktor"))) -> dict:
         """En länk som utkast: {sammantrade_id, paragraf, url, titel, kalla, datum}."""
-        return _artikellank(artikellankar.skapa, data, anv.epost, kalender.idag())
+        return _utfor(artikellankar.skapa, data, anv.epost, kalender.idag())
 
     @app.delete("/api/artikellankar/{lank_id}", status_code=204)
     def ta_bort_artikellank(lank_id: int, anv: Anvandare = Depends(krav_roll("redaktor", "utgivare"))) -> Response:
-        _artikellank(artikellankar.ta_bort, lank_id, anv.epost)
+        _utfor(artikellankar.ta_bort, lank_id, anv.epost)
         return Response(status_code=204)
-
-    @app.post("/api/artikellankar/{lank_id}/granskning")
-    def granska_artikellank(lank_id: int, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
-        return _artikellank(artikellankar.granska, lank_id, anv.epost)
-
-    @app.post("/api/artikellankar/{lank_id}/publicering")
-    def publicera_artikellank(lank_id: int, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
-        return _artikellank(artikellankar.publicera, lank_id, anv.epost)
-
-    @app.post("/api/artikellankar/{lank_id}/aterkallelse")
-    def aterkalla_artikellank(lank_id: int, data: dict, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
-        return _artikellank(artikellankar.aterkalla, lank_id, data, anv.epost)
-
-    @app.post("/api/artikellankar/{lank_id}/kassering")
-    def kassera_artikellank(lank_id: int, data: dict, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
-        return _artikellank(artikellankar.kassera, lank_id, data, anv.epost)
 
     # Detaljplaner och planprogram (#237). Kopplingarna till behandlingar är förslag som en redaktör beslutar om.
     @app.get("/api/detaljplaner", dependencies=[Depends(krav_roll("lasare"))])
@@ -1503,23 +1368,10 @@ def create_app(
     # Motstridigheter i styrande dokument (#151): förslag från insamlingen och skillen, granskade och publicerade av
     # en utgivare som inte läst in dem. Läsaren ser bara de publicerade.
 
-    def _motstridighet(steg, *args):
-        with db.connect(database_url) as conn:
-            try:
-                return steg(conn, *args)
-            except LookupError as e:
-                raise HTTPException(404, str(e)) from e
-            except motstridigheter.Ogiltig as e:
-                raise HTTPException(422, str(e)) from e
-            except motstridigheter.EjTillatet as e:
-                raise HTTPException(403, str(e)) from e
-            except motstridigheter.Konflikt as e:
-                raise HTTPException(409, str(e)) from e
-
     @app.get("/api/motstridigheter", dependencies=[Depends(krav_roll("lasare"))])
     def lista_motstridigheter(typ: str | None = None, status: str | None = None) -> dict:
         """De publicerade motstridigheterna, filtrerbara på typ och status."""
-        return _motstridighet(motstridigheter.publicerade, typ, status)
+        return _utfor(motstridigheter.publicerade, typ, status)
 
     @app.post("/api/motstridigheter")
     def las_in_motstridigheter(data: dict, anv: Anvandare = Depends(krav_roll("redaktor"))) -> dict:
@@ -1528,37 +1380,21 @@ def create_app(
             res = motstridigheter.las_in(conn, data, anv.epost, datetime.now(timezone.utc))
             conn.commit()
             return res
-        return _motstridighet(steg)
+        return _utfor(steg)
 
     @app.get("/api/motstridigheter/forslag", dependencies=[Depends(krav_roll("redaktor", "utgivare"))])
     def motstridighetsforslag(granskning: str | None = None, typ: str | None = None,
                               dokument: int | None = None) -> dict:
-        return _motstridighet(motstridigheter.forslag, granskning, typ, dokument)
-
-    @app.post("/api/motstridigheter/{mid}/granskning")
-    def granska_motstridighet(mid: int, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
-        return _motstridighet(motstridigheter.granska, mid, anv.epost, datetime.now(timezone.utc))
-
-    @app.post("/api/motstridigheter/{mid}/publicering")
-    def publicera_motstridighet(mid: int, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
-        return _motstridighet(motstridigheter.publicera, mid, anv.epost, datetime.now(timezone.utc))
-
-    @app.post("/api/motstridigheter/{mid}/avvisning")
-    def avvisa_motstridighet(mid: int, data: dict, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
-        return _motstridighet(motstridigheter.avvisa, mid, data, anv.epost, datetime.now(timezone.utc))
-
-    @app.post("/api/motstridigheter/{mid}/aterkallelse")
-    def aterkalla_motstridighet(mid: int, data: dict, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
-        return _motstridighet(motstridigheter.aterkalla, mid, data, anv.epost, datetime.now(timezone.utc))
+        return _utfor(motstridigheter.forslag, granskning, typ, dokument)
 
     @app.post("/api/motstridigheter/{mid}/status")
     def satt_motstridighetens_status(mid: int, data: dict, anv: Anvandare = Depends(krav_roll("redaktor"))) -> dict:
-        return _motstridighet(motstridigheter.satt_status, mid, data, anv.epost)
+        return _utfor(motstridigheter.satt_status, mid, data, anv.epost)
 
     @app.post("/api/motstridigheter/{mid}/stallning")
     def ta_stallning_till_motstridighet(mid: int, anv: Anvandare = Depends(krav_roll("redaktor"))) -> dict:
         """En redaktör har tagit ställning till att ett berört dokument har ändrats."""
-        return _motstridighet(motstridigheter.ta_stallning, mid, anv.epost)
+        return _utfor(motstridigheter.ta_stallning, mid, anv.epost)
 
     # Processer ur reglementen och delegationsordningar (#152): redaktionen bestämmer listan, skillen läser in stegen
     # och en utgivare som inte lagt till eller läst in processen granskar och publicerar den. Läsaren ser bara de
@@ -1571,12 +1407,12 @@ def create_app(
 
     @app.get("/api/processer/redaktion", dependencies=[Depends(krav_roll("redaktor", "utgivare"))])
     def processer_for_redaktionen() -> dict:
-        return _motstridighet(processer.redaktionen)
+        return _utfor(processer.redaktionen)
 
     @app.post("/api/processer")
     def lagg_till_process(data: dict, anv: Anvandare = Depends(krav_roll("redaktor"))) -> dict:
         """En redaktör lägger till en process på listan. Den blir ett utkast utan steg."""
-        return _motstridighet(processer.lagg_till, data, anv.epost, datetime.now(timezone.utc))
+        return _utfor(processer.lagg_till, data, anv.epost, datetime.now(timezone.utc))
 
     @app.post("/api/processer/inlasning")
     def las_in_processteg(data: dict, anv: Anvandare = Depends(krav_roll("redaktor"))) -> dict:
@@ -1585,32 +1421,16 @@ def create_app(
             res = processer.las_in(conn, data, anv.epost, datetime.now(timezone.utc))
             conn.commit()
             return res
-        return _motstridighet(steg)
+        return _utfor(steg)
 
     @app.get("/api/processer/{pid}", dependencies=[Depends(krav_roll("lasare"))])
     def las_process(pid: int) -> dict:
-        return _motstridighet(processer.las, pid)
-
-    @app.post("/api/processer/{pid}/granskning")
-    def granska_process(pid: int, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
-        return _motstridighet(processer.granska, pid, anv.epost, datetime.now(timezone.utc))
-
-    @app.post("/api/processer/{pid}/publicering")
-    def publicera_process(pid: int, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
-        return _motstridighet(processer.publicera, pid, anv.epost, datetime.now(timezone.utc))
-
-    @app.post("/api/processer/{pid}/avvisning")
-    def avvisa_process(pid: int, data: dict, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
-        return _motstridighet(processer.avvisa, pid, data, anv.epost, datetime.now(timezone.utc))
-
-    @app.post("/api/processer/{pid}/aterkallelse")
-    def aterkalla_process(pid: int, data: dict, anv: Anvandare = Depends(krav_roll("utgivare"))) -> dict:
-        return _motstridighet(processer.aterkalla, pid, data, anv.epost, datetime.now(timezone.utc))
+        return _utfor(processer.las, pid)
 
     @app.post("/api/processer/{pid}/steg/{sid}/stallning")
     def ta_stallning_till_processteg(pid: int, sid: int, anv: Anvandare = Depends(krav_roll("redaktor"))) -> dict:
         """En redaktör har tagit ställning till att dokumentet som steget citerar har ändrats."""
-        return _motstridighet(processer.ta_stallning, pid, sid, anv.epost)
+        return _utfor(processer.ta_stallning, pid, sid, anv.epost)
 
     @app.get("/api/styrande-dokument/{dokument_id}/versioner/{version}", dependencies=[Depends(krav_roll("lasare"))])
     def styrande_dokument_fil(dokument_id: int, version: int) -> Response:

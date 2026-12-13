@@ -6,6 +6,7 @@
 import { computed, inject, nextTick, onMounted, ref, type Ref } from 'vue'
 import { useRoute } from 'vue-router'
 import {
+  Andrad,
   EjInloggad,
   granskaRattelse,
   hamtaRattelser,
@@ -37,6 +38,8 @@ const kanNyVersion = (r: Rattelse) =>
 const alla = ref<Rattelse[]>([])
 const laddar = ref(true)
 const fel = ref<string | null>(null)
+// Felet från ett steg, i kortet som det gäller.
+const stegfel = ref<{ id: number; text: string } | null>(null)
 const arbetar = ref<number | null>(null)
 
 const STATUS: { status: Rattelsestatus; titel: string; text: string }[] = [
@@ -67,16 +70,18 @@ const visaRattelsen = () =>
   nextTick(() => route.hash && document.getElementById(route.hash.slice(1))?.scrollIntoView())
 onMounted(() => (behorig.value ? ladda().then(visaRattelsen) : (laddar.value = false)))
 
-async function steg(r: Rattelse, gor: (id: number) => Promise<unknown>) {
+// Har uppgiften ändrats sedan den hämtades visas den nya versionen, och knappen gäller därefter den (#330).
+async function steg(r: Rattelse, gor: (r: Rattelse) => Promise<unknown>) {
   arbetar.value = r.id
-  fel.value = null
+  stegfel.value = null
   try {
-    await gor(r.id)
+    await gor(r)
     andras.value = null
     await ladda()
   } catch (e) {
     if (e instanceof EjInloggad) return utloggad()
-    fel.value = e instanceof Error ? e.message : String(e)
+    if (e instanceof Andrad) await ladda()
+    stegfel.value = { id: r.id, text: e instanceof Error ? e.message : String(e) }
   } finally {
     arbetar.value = null
   }
@@ -155,6 +160,7 @@ function lank(r: Rattelse): string {
               · granskad av {{ r.granskad_av }}</template
             ><template v-if="r.publicerad_av"> · publicerad av {{ r.publicerad_av }}</template>
           </p>
+          <p v-if="stegfel?.id === r.id" class="fel" role="alert" data-testid="stegfel">{{ stegfel.text }}</p>
           <div class="knappar">
             <template v-if="arUtgivare && !egen(r)">
               <button
@@ -196,7 +202,7 @@ function lank(r: Rattelse): string {
               class="knapp"
               :disabled="arbetar === r.id"
               data-testid="ta-bort"
-              @click="steg(r, taBortRattelse)"
+              @click="steg(r, (x) => taBortRattelse(x.id))"
             >
               Ta bort utkastet
             </button>
@@ -224,7 +230,7 @@ function lank(r: Rattelse): string {
             v-if="andras?.id === r.id && andras.lage === 'kassera'"
             uppgiften="rättelsen"
             :arbetar="arbetar === r.id"
-            @kassera="(m) => steg(r, (id) => kasseraRattelse(id, m))"
+            @kassera="(m) => steg(r, (x) => kasseraRattelse(x, m))"
             @avbryt="andras = null"
           />
           <Rattelseandring
@@ -234,6 +240,7 @@ function lank(r: Rattelse): string {
             @klar="andras = null; ladda()"
             @avbryt="andras = null"
             @utloggad="utloggad"
+            @andrad="ladda"
           />
         </li>
       </ul>

@@ -286,11 +286,10 @@ def test_fel_i_revideringar_och_orsaker(andring, fel):
 
 def test_revideringens_beslut_lankar_till_behandlingen(database_url, google, monkeypatch, capsys):
     """Beslutet KF 2026-06-15 § 108 finns i protokollen och länkar dit; § 120 2027-09-27 visas som hänvisning."""
-    from conftest import skapa_app
-    from fastapi.testclient import TestClient
+    from conftest import Klient, skapa_app
     from test_protokoll import kf, kor
 
-    api = TestClient(skapa_app(database_url, google, kallor=kf(), anonym_lasning=True))
+    api = Klient(skapa_app(database_url, google, kallor=kf(), anonym_lasning=True))
     kor(api)
     las_in(database_url, monkeypatch, capsys)
     publicera_alla(api)
@@ -384,12 +383,11 @@ def test_utan_finansiering_ar_den_inte_avlast():
 
 
 def test_budget_och_utfall_visar_nyckeltalen_och_scb(database_url, google, monkeypatch, capsys):
-    from conftest import skapa_app
-    from fastapi.testclient import TestClient
+    from conftest import Klient, skapa_app
 
     from app import ekonomi
 
-    api = TestClient(skapa_app(database_url, google, anonym_lasning=True))
+    api = Klient(skapa_app(database_url, google, anonym_lasning=True))
     logga_in(api, "redaktor")
     assert api.post("/api/insamlingar").json()["status"] == "lyckad"
     assert "1 uppföljningar: 1 nya utkast" in las_in(database_url, monkeypatch, capsys, FINANSIERING)

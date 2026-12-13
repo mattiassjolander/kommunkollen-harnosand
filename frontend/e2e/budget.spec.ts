@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import { API_PORT } from '../playwright.config'
+import { steg } from './steg'
 
 // Läser in en mapp som servern gör vid start, med `python -m app.budgetforslag`, mot samma databas som servern:
 // DATABASE_URL i CI, annars den inbäddade Postgres som servern startade i backend/.e2e-db.
@@ -617,7 +618,7 @@ test('en utgivare kasserar ett granskat budgetförslag (#206)', async ({ page, r
   expect(ny.status()).toBe(201)
   const id = (await ny.json()).id
   await request.post(`${api}/api/auth/test/utgivare`)
-  expect((await request.post(`${api}/api/budgetforslag/${id}/granskning`)).ok()).toBeTruthy()
+  await steg(request, 'budgetforslag', id, 'granskning')
 
   await page.request.post('/api/auth/test/utgivare')
   await page.goto('/redaktion/budgetutkast')
@@ -665,7 +666,7 @@ test('en utgivare kasserar en granskad uppföljning (#207)', async ({ page, requ
 
   await request.post(`${api}/api/auth/test/utgivare`)
   const [ny] = await (await request.get(`${api}/api/uppfoljning?status=utkast`)).json()
-  expect((await request.post(`${api}/api/uppfoljning/${ny.id}/granskning`)).ok()).toBeTruthy()
+  await steg(request, 'uppfoljning', ny.id, 'granskning')
 
   await page.request.post('/api/auth/test/utgivare')
   await page.goto('/redaktion/budgetutkast')
@@ -703,7 +704,7 @@ test('en utgivare kasserar granskade planförutsättningar (#208)', async ({ pag
   expect(ny.status()).toBe(201)
   const id = (await ny.json()).id
   await request.post(`${api}/api/auth/test/utgivare`)
-  expect((await request.post(`${api}/api/planforutsattningar/${id}/granskning`)).ok()).toBeTruthy()
+  await steg(request, 'planforutsattningar', id, 'granskning')
 
   await page.request.post('/api/auth/test/utgivare')
   await page.goto('/redaktion/budgetutkast')
@@ -774,8 +775,8 @@ test('ett budgetår med två budgetbehandlingar: tidigare och gällande årsplan
   )
   // Vid en ny körning mot samma databas är förslagen redan publicerade och inläsningen ändrar inget.
   for (const f of utkast) {
-    expect((await request.post(`${api}/api/budgetforslag/${f.id}/granskning`)).ok()).toBeTruthy()
-    expect((await request.post(`${api}/api/budgetforslag/${f.id}/publicering`)).ok()).toBeTruthy()
+    await steg(request, 'budgetforslag', f.id, 'granskning')
+    await steg(request, 'budgetforslag', f.id, 'publicering')
   }
   const publicerade = await (await request.get(`${api}/api/budget/2021`)).json()
   expect(publicerade.budgetbehandlingar.map((b: { budgetbehandling: string; forslag: number }) => [b.budgetbehandling, b.forslag]))
@@ -1119,8 +1120,8 @@ test('två förslag från budgetbehandlingar med olika planförutsättningar (#2
   for (const vag of ['planforutsattningar', 'budgetforslag']) {
     const utkast = (await (await request.get(`${api}/api/${vag}?status=utkast`)).json()).filter((x: { budgetar: number }) => x.budgetar === 2020)
     for (const x of utkast) {
-      expect((await request.post(`${api}/api/${vag}/${x.id}/granskning`)).ok()).toBeTruthy()
-      expect((await request.post(`${api}/api/${vag}/${x.id}/publicering`)).ok()).toBeTruthy()
+      await steg(request, vag, x.id, 'granskning')
+      await steg(request, vag, x.id, 'publicering')
     }
   }
 

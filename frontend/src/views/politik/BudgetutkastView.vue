@@ -14,10 +14,13 @@
 // En utgivare kan kassera ett utkast eller en granskad inläsning som inte ska publiceras, till exempel fel fil (#206,
 // #208).
 // Den har aldrig publicerats, så läsaren ser ingen notis. Den visas under Återkallade och kasserade.
+// Har uppgiften ändrats sedan den hämtades nekas steget, och den nya versionen visas (#330). Den som sparar i ett
+// formulär har sina ändringar kvar, ser den sparade versionen ovanför och väljer själv vilken som gäller.
 import { computed, inject, onMounted, reactive, ref, type Ref } from 'vue'
 import Uppfoljningsutkast from '../../components/Uppfoljningsutkast.vue'
 import Kasseringsformular from '../../components/Kasseringsformular.vue'
 import {
+  Andrad,
   EjInloggad,
   andraBudgetforslag,
   aterkallaBudgetforslag,
@@ -41,6 +44,7 @@ import {
   type Kalla,
   type Plantabell,
   type Planutkast,
+  type Versionerad,
 } from '../../api'
 import { datumTid } from '../../format'
 import Partimarkering from '../../components/Partimarkering.vue'
@@ -108,27 +112,35 @@ interface Atgardsfalt {
   sida: string
 }
 const form = ref<Formular | null>(null)
+// Versionen som formuläret bygger på: markören när det öppnades. `krock` är kortet där någon annan har sparat sedan dess.
+const formversion = ref('')
+const planversion = ref('')
+const krock = ref<string | null>(null)
+
+async function hamtaAlla() {
+  const [utkast, granskade, pu, pg, bp, pp, ba, pa] = await Promise.all([
+    hamtaBudgetutkast('utkast'),
+    hamtaBudgetutkast('granskad'),
+    hamtaPlanutkast('utkast'),
+    hamtaPlanutkast('granskad'),
+    hamtaBudgetutkast('publicerad'),
+    hamtaPlanutkast('publicerad'),
+    hamtaBudgetutkast('aterkallad'),
+    hamtaPlanutkast('aterkallad'),
+  ])
+  publForslag.value = bp
+  publPlaner.value = pp
+  aterForslag.value = ba
+  aterPlaner.value = pa
+  lista.value = [...utkast, ...granskade].sort((a, b) => b.budgetar - a.budgetar || a.nyckel.localeCompare(b.nyckel))
+  planer.value = [...pu, ...pg].sort((a, b) => b.budgetar - a.budgetar)
+}
 
 async function ladda(visaLaddar = true) {
   if (visaLaddar) laddar.value = true
   fel.value = null
   try {
-    const [utkast, granskade, pu, pg, bp, pp, ba, pa] = await Promise.all([
-      hamtaBudgetutkast('utkast'),
-      hamtaBudgetutkast('granskad'),
-      hamtaPlanutkast('utkast'),
-      hamtaPlanutkast('granskad'),
-      hamtaBudgetutkast('publicerad'),
-      hamtaPlanutkast('publicerad'),
-      hamtaBudgetutkast('aterkallad'),
-      hamtaPlanutkast('aterkallad'),
-    ])
-    publForslag.value = bp
-    publPlaner.value = pp
-    aterForslag.value = ba
-    aterPlaner.value = pa
-    lista.value = [...utkast, ...granskade].sort((a, b) => b.budgetar - a.budgetar || a.nyckel.localeCompare(b.nyckel))
-    planer.value = [...pu, ...pg].sort((a, b) => b.budgetar - a.budgetar)
+    await hamtaAlla()
   } catch (e) {
     if (e instanceof EjInloggad) return utloggad()
     fel.value = e instanceof Error ? e.message : String(e)
@@ -139,8 +151,27 @@ async function ladda(visaLaddar = true) {
 onMounted(() => ladda())
 
 const s = (v: number | undefined | null) => (v === undefined || v === null ? '' : String(v))
+
+// Uppgiften har ändrats sedan den hämtades: den nya versionen hämtas, och knapparna gäller därefter den. Ett öppet
+// formulär rörs inte. Ger beskedet som visas i kortet.
+async function visaNy(e: Andrad): Promise<string> {
+  const [forslag, plan] = [lista.value.find((x) => x.id === oppen.value), planer.value.find((x) => x.id === oppenPlan.value)]
+  try {
+    await hamtaAlla()
+  } catch (f) {
+    if (f instanceof EjInloggad) utloggad()
+    return `${e.message} Den nya versionen kunde inte hämtas.`
+  }
+  // Det som rättas står kvar i listan även om någon annan hann publicera eller kassera det, så att inget skrivet försvinner.
+  if (forslag && !lista.value.some((x) => x.id === forslag.id)) lista.value.push(forslag)
+  if (plan && !planer.value.some((x) => x.id === plan.id)) planer.value.push(plan)
+  return e.message
+}
+
 function oppna(f: Budgetutkast) {
   oppen.value = f.id
+  formversion.value = f.versionsmarkor
+  if (krock.value === `f${f.id}`) krock.value = null
   const u = f.uppgifter
   form.value = {
     titel: f.titel,
@@ -232,6 +263,7 @@ async function steg<T extends { id: number; status: string }>(
   gor: () => Promise<T>,
   klart: string,
   arbetar: string,
+  vidAndrad?: () => void,
 ) {
   if (pagar[nyckel]) return false
   pagar[nyckel] = true
@@ -241,11 +273,17 @@ async function steg<T extends { id: number; status: string }>(
     if (ny.status === 'publicerad') lst.value = lst.value.filter((x) => x.id !== id)
     else lst.value = lst.value.map((x) => (x.id === id ? ny : x))
     meddelande[nyckel] = klart
+    if (krock.value === nyckel) krock.value = null
     if (ny.status !== 'utkast') oppen.value = null
     return true
   } catch (e) {
     if (e instanceof EjInloggad) {
       utloggad()
+      return false
+    }
+    if (e instanceof Andrad) {
+      meddelande[nyckel] = await visaNy(e)
+      vidAndrad?.()
       return false
     }
     meddelande[nyckel] = e instanceof Error ? e.message : String(e)
@@ -254,44 +292,56 @@ async function steg<T extends { id: number; status: string }>(
     delete pagar[nyckel]
   }
 }
+// Någon annan har sparat medan formuläret var öppet. Den sparade versionen visas ovanför formuläret, och ett nytt Spara
+// gäller den. Kunde den inte hämtas bygger formuläret fortfarande på den gamla, och nästa Spara nekas igen.
+function visaKrock(nyckel: string, version: Ref<string>, sparad: Versionerad | undefined) {
+  if (!sparad || sparad.versionsmarkor === version.value) return
+  krock.value = nyckel
+  version.value = sparad.versionsmarkor
+}
 const spara = (f: Budgetutkast) =>
   steg(
     `f${f.id}`,
     lista,
     f.id,
     () =>
-      andraBudgetforslag(f.id, {
+      andraBudgetforslag(f.id, formversion.value, {
         titel: form.value!.titel,
         partier: form.value!.partier.split(/[,\s+]+/).filter(Boolean),
         antagen: form.value!.antagen,
         anmarkning: form.value!.anmarkning,
         uppgifter: uppgifter(form.value!, f.uppgifter),
+      }).then((ny) => {
+        formversion.value = ny.versionsmarkor
+        return ny
       }),
     'Sparat som utkast.',
     'Sparar …',
+    () => visaKrock(`f${f.id}`, formversion, lista.value.find((x) => x.id === f.id)),
   )
-const granska = (f: Budgetutkast) => steg(`f${f.id}`, lista, f.id, () => granskaBudgetforslag(f.id), 'Granskat.', 'Granskar …')
+const granska = (f: Budgetutkast) => steg(`f${f.id}`, lista, f.id, () => granskaBudgetforslag(f), 'Granskat.', 'Granskar …')
 const PUBLICERAR = 'Publicerar … Det kan ta en stund.'
 // Efter en publicering hämtas listorna igen, eftersom den förra publicerade versionen nu är ersatt.
 const publicera = async (f: Budgetutkast) => {
-  const klar = await steg(`f${f.id}`, lista, f.id, () => publiceraBudgetforslag(f.id), 'Publicerat.', PUBLICERAR)
+  const klar = await steg(`f${f.id}`, lista, f.id, () => publiceraBudgetforslag(f), 'Publicerat.', PUBLICERAR)
   if (klar) await ladda(false)
 }
-const granskaPlan = (p: Planutkast) => steg(`p${p.id}`, planer, p.id, () => granskaPlanforutsattningar(p.id), 'Granskat.', 'Granskar …')
+const granskaPlan = (p: Planutkast) => steg(`p${p.id}`, planer, p.id, () => granskaPlanforutsattningar(p), 'Granskat.', 'Granskar …')
 const publiceraPlan = async (p: Planutkast) => {
-  const klar = await steg(`p${p.id}`, planer, p.id, () => publiceraPlanforutsattningar(p.id), 'Publicerat.', PUBLICERAR)
+  const klar = await steg(`p${p.id}`, planer, p.id, () => publiceraPlanforutsattningar(p), 'Publicerat.', PUBLICERAR)
   if (klar) await ladda(false)
 }
-async function aterkalla(slag: 'p' | 'f', id: number) {
+async function aterkalla(slag: 'p' | 'f', u: Versionerad) {
+  const id = u.id
   const nyckel = `${slag}${id}`
   meddelande[nyckel] = ''
   try {
     if (slag === 'p') {
-      const ny = await aterkallaPlanforutsattningar(id, aterkallelse.value)
+      const ny = await aterkallaPlanforutsattningar(u, aterkallelse.value)
       publPlaner.value = publPlaner.value.filter((x) => x.id !== id)
       aterPlaner.value = [ny, ...aterPlaner.value]
     } else {
-      const ny = await aterkallaBudgetforslag(id, aterkallelse.value)
+      const ny = await aterkallaBudgetforslag(u, aterkallelse.value)
       publForslag.value = publForslag.value.filter((x) => x.id !== id)
       aterForslag.value = [ny, ...aterForslag.value]
     }
@@ -299,7 +349,8 @@ async function aterkalla(slag: 'p' | 'f', id: number) {
     aterkallelse.value = ''
   } catch (e) {
     if (e instanceof EjInloggad) return utloggad()
-    meddelande[nyckel] = e instanceof Error ? e.message : String(e)
+    if (e instanceof Andrad) meddelande[nyckel] = await visaNy(e)
+    else meddelande[nyckel] = e instanceof Error ? e.message : String(e)
   }
 }
 async function nyVersion(slag: 'p' | 'f', id: number) {
@@ -322,19 +373,21 @@ async function nyVersion(slag: 'p' | 'f', id: number) {
     meddelande[nyckel] = e instanceof Error ? e.message : String(e)
   }
 }
-async function kassera(slag: 'p' | 'f', id: number, motivering: string) {
+async function kassera(slag: 'p' | 'f', u: Versionerad, motivering: string) {
+  const id = u.id
   const nyckel = `${slag}${id}`
   meddelande[nyckel] = ''
   try {
-    if (slag === 'p') await kasseraPlanforutsattningar(id, motivering)
-    else await kasseraBudgetforslag(id, motivering)
+    if (slag === 'p') await kasseraPlanforutsattningar(u, motivering)
+    else await kasseraBudgetforslag(u, motivering)
     kasseras.value = null
     if (slag === 'p' && oppenPlan.value === id) oppenPlan.value = null
     if (slag === 'f' && oppen.value === id) oppen.value = null
     await ladda(false)
   } catch (e) {
     if (e instanceof EjInloggad) return utloggad()
-    meddelande[nyckel] = e instanceof Error ? e.message : String(e)
+    if (e instanceof Andrad) meddelande[nyckel] = await visaNy(e)
+    else meddelande[nyckel] = e instanceof Error ? e.message : String(e)
   }
 }
 function borjaVersion(nyckel: string) {
@@ -343,6 +396,8 @@ function borjaVersion(nyckel: string) {
 }
 function oppnaPlan(p: Planutkast) {
   oppenPlan.value = p.id
+  planversion.value = p.versionsmarkor
+  if (krock.value === `p${p.id}`) krock.value = null
   planform.value = {
     procent: s(p.skattesats.procent),
     kalla: p.skattesats.kalla,
@@ -361,8 +416,16 @@ function planuppgifter(): Planuppgifterin {
   }
 }
 async function sparaPlan(p: Planutkast) {
-  await steg(`p${p.id}`, planer, p.id, () => andraPlanforutsattningar(p.id, planuppgifter()), 'Sparat som utkast.', 'Sparar …')
-  if (meddelande[`p${p.id}`] === 'Sparat som utkast.') oppenPlan.value = null
+  const klar = await steg(
+    `p${p.id}`,
+    planer,
+    p.id,
+    () => andraPlanforutsattningar(p.id, planversion.value, planuppgifter()),
+    'Sparat som utkast.',
+    'Sparar …',
+    () => visaKrock(`p${p.id}`, planversion, planer.value.find((x) => x.id === p.id)),
+  )
+  if (klar) oppenPlan.value = null
 }
 function borjaAterkalla(nyckel: string) {
   aterkallas.value = nyckel
@@ -438,7 +501,7 @@ const kontroller = (p: Planutkast, t: Plantabell) => p.kontroller.filter((k) => 
           <p class="meta">
             <strong>Skattesats:</strong> {{ nr(p.skattesats.procent) }} % ({{ p.skattesats.kalla }})
           </p>
-          <div v-if="oppenPlan !== p.id" class="plantabeller">
+          <div v-if="oppenPlan !== p.id || krock === `p${p.id}`" class="plantabeller">
             <table v-for="t in TABELLER" :key="t.nyckel" class="ramtabell" :data-tabell="t.nyckel">
               <caption>{{ t.rubrik }}, mnkr</caption>
               <tbody>
@@ -465,6 +528,13 @@ const kontroller = (p: Planutkast, t: Plantabell) => p.kontroller.filter((k) => 
           </div>
           <p class="meta">Kontroll är det angivna beloppet minus summan av posterna. ±0 betyder att tabellen går ihop.</p>
           <form v-if="oppenPlan === p.id && planform" class="formular" data-testid="planformular" @submit.prevent="sparaPlan(p)">
+            <div v-if="krock === `p${p.id}`" class="krock" data-testid="krock">
+              <p>
+                Dina ändringar finns kvar i formuläret. Den sparade versionen visas ovanför. Sparar du nu ersätter dina
+                uppgifter den.
+              </p>
+              <button type="button" :disabled="pagar[`p${p.id}`]" data-testid="borja-om" @click="oppnaPlan(p)">Släng mina ändringar och utgå från den sparade</button>
+            </div>
             <div class="falt">
               <label>Skattesats, % <input v-model="planform.procent" inputmode="decimal" class="kort-falt" /></label>
               <label>Källa <input v-model="planform.kalla" /></label>
@@ -499,7 +569,7 @@ const kontroller = (p: Planutkast, t: Plantabell) => p.kontroller.filter((k) => 
           <Kasseringsformular
             v-if="kasseras === `p${p.id}`"
             uppgiften="planförutsättningarna"
-            @kassera="(m) => kassera('p', p.id, m)"
+            @kassera="(m) => kassera('p', p, m)"
             @avbryt="kasseras = null"
           />
         </li>
@@ -529,7 +599,7 @@ const kontroller = (p: Planutkast, t: Plantabell) => p.kontroller.filter((k) => 
           <p v-if="f.anmarkning" class="meta">{{ f.anmarkning }}</p>
           <p v-if="f.andring" class="meta" data-testid="utkast-andring">Ny version av den publicerade: {{ f.andring.motivering }}</p>
 
-          <div v-if="oppen !== f.id" class="uppgifter" data-testid="uppgifter">
+          <div v-if="oppen !== f.id || krock === `f${f.id}`" class="uppgifter" data-testid="uppgifter">
             <p>
               <strong>Skattesats:</strong>
               <template v-if="f.uppgifter.skattesats.procent !== undefined"> {{ nr(f.uppgifter.skattesats.procent) }} %</template>
@@ -661,11 +731,18 @@ const kontroller = (p: Planutkast, t: Plantabell) => p.kontroller.filter((k) => 
           <Kasseringsformular
             v-if="kasseras === `f${f.id}`"
             uppgiften="förslaget"
-            @kassera="(m) => kassera('f', f.id, m)"
+            @kassera="(m) => kassera('f', f, m)"
             @avbryt="kasseras = null"
           />
 
           <form v-if="oppen === f.id && form" class="formular" @submit.prevent="spara(f)">
+            <div v-if="krock === `f${f.id}`" class="krock" data-testid="krock">
+              <p>
+                Dina ändringar finns kvar i formuläret. Den sparade versionen visas ovanför. Sparar du nu ersätter dina
+                uppgifter den.
+              </p>
+              <button type="button" :disabled="pagar[`f${f.id}`]" data-testid="borja-om" @click="oppna(f)">Släng mina ändringar och utgå från den sparade</button>
+            </div>
             <div class="falt">
               <label>Titel <input v-model="form.titel" /></label>
               <label>Partier <input v-model="form.partier" placeholder="S, MP, KD" /></label>
@@ -820,7 +897,7 @@ const kontroller = (p: Planutkast, t: Plantabell) => p.kontroller.filter((k) => 
               <button type="button" @click="versioneras = null">Avbryt</button>
             </div>
           </form>
-          <form v-if="aterkallas === x.nyckel" class="formular" data-testid="aterkalla-formular" @submit.prevent="aterkalla(x.slag, x.id)">
+          <form v-if="aterkallas === x.nyckel" class="formular" data-testid="aterkalla-formular" @submit.prevent="aterkalla(x.slag, x.a)">
             <label class="bred">
               Varför återkallas uppgiften? Ange gärna vem som påpekade felet och när.
               <textarea v-model="aterkallelse" rows="2" required data-testid="aterkalla-motivering" />
@@ -903,6 +980,16 @@ const kontroller = (p: Planutkast, t: Plantabell) => p.kontroller.filter((k) => 
   flex-wrap: wrap;
   gap: 8px 12px;
   align-items: baseline;
+}
+.krock {
+  border-left: 2px solid var(--line-strong);
+  padding-left: 12px;
+  margin-bottom: 12px;
+  font-size: 13px;
+}
+.krock p {
+  margin: 0 0 8px;
+  max-width: 70ch;
 }
 .partier {
   display: inline-flex;

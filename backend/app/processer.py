@@ -31,7 +31,8 @@ from typing import Any
 import psycopg
 
 from . import db, motstridigheter
-from .motstridigheter import EjTillatet, Konflikt, Ogiltig, citerat_stalle, jamforbar
+from .motstridigheter import citerat_stalle, jamforbar
+from .publicering import Flode, Konflikt, Ogiltig, Texter
 
 GRANSKNING = ("utkast", "granskad", "publicerad", "avvisad", "aterkallad")
 
@@ -161,8 +162,10 @@ def las_in(conn: psycopg.Connection, data: Any, redaktor: str, nu: datetime) -> 
     granskas på nytt. Samma steg som redan finns läses inte in igen. En publicerad process ändras inte: håller den inte
     längre återkallar en utgivare den först. Committar inte."""
     nya = oforandrade = 0
-    for f in tolka(conn, data):
-        p = f["process"]
+    for f in sorted(tolka(conn, data), key=lambda f: f["process"]["id"]):
+        # Låst och läst på nytt, så att inläsningen inte skriver över en process som just har godkänts.
+        FLODE.sparra(conn, f["process"]["id"])
+        p = _rad(conn, f["process"]["id"])
         # Samma steg igen är oförändrade, utom i en återkallad process: då blir de ett nytt utkast.
         if p["stegnyckel"] == f["nyckel"] and p["status"] != "aterkallad":
             oforandrade += 1
@@ -206,6 +209,7 @@ def markera_andrat(conn: psycopg.Connection, dokument_id: int, dag: date) -> Non
 def ta_stallning(conn: psycopg.Connection, pid: int, sid: int, redaktor: str) -> dict:
     """En redaktör har läst den nya versionen och steget håller: märkningen tas bort och versionen blir den senaste.
     Citatet ska stå kvar på sidan i den nya versionen. Annars läses nya steg in."""
+    FLODE.sparra(conn, pid)
     s = conn.execute("SELECT * FROM process_steg WHERE id = %s AND process_id = %s", (sid, pid)).fetchone()
     if s is None:
         raise LookupError(f"Steget {sid} finns inte i processen {pid}")
@@ -225,67 +229,34 @@ def ta_stallning(conn: psycopg.Connection, pid: int, sid: int, redaktor: str) ->
 # Granskning
 
 
+def _har_steg(conn: psycopg.Connection, r: dict, till: str) -> None:
+    if not conn.execute("SELECT 1 FROM process_steg WHERE process_id = %s", (r["id"],)).fetchone():
+        raise Konflikt("Processen har inga steg än. Skillen läser in dem")
+
+
+# Granska, publicera, återkalla och avvisa (#330). Processen godkänns som en helhet, så stegen och deras övergångar
+# ingår i innehållet, i ordning och utan sina id:n: samma steg inlästa på nytt är samma innehåll. Efter en återkallelse
+# kan skillen läsa in nya steg.
+FLODE = Flode(
+    "process", redaktor="redaktorer", avvisas=True, innehall=("namn", "beskrivning"),
+    ovrigt=("ordning", "skapad_av", "stegnyckel", "steg_inlasta"),
+    tillhorande="""(SELECT jsonb_agg(jsonb_build_array(
+        s.ordning, s.aktor, s.vem, s.vad, s.nar, s.dokument_id, s.version, s.sida, s.paragraf, s.citat, s.dokument_andrat,
+        (SELECT jsonb_agg(jsonb_build_array(n.ordning, o.villkor) ORDER BY n.ordning)
+         FROM process_overgang o JOIN process_steg n ON n.id = o.till_steg WHERE o.fran_steg = s.id)
+        ) ORDER BY s.ordning) FROM process_steg s WHERE s.process_id = {t}.id)""",
+    villkor=_har_steg, las=lambda conn, i: las(conn, i, redaktion=True),
+    texter=Texter("processen", "en publicerad process", "en granskad process",
+                  "Ingen godkänner en process som hen själv har lagt till eller läst in steg i"),
+)
+granska, publicera, aterkalla, avvisa = FLODE.granska, FLODE.publicera, FLODE.aterkalla, FLODE.kassera
+
+
 def _rad(conn: psycopg.Connection, pid: int) -> dict:
-    r = conn.execute("SELECT * FROM process WHERE id = %s", (pid,)).fetchone()
+    r = conn.execute(f"SELECT *, {FLODE.markor()} AS versionsmarkor FROM process WHERE id = %s", (pid,)).fetchone()
     if r is None:
         raise LookupError(f"Processen {pid} finns inte")
     return r
-
-
-def _godkann(conn: psycopg.Connection, pid: int, utgivare: str, fran: str) -> dict:
-    r = _rad(conn, pid)
-    if utgivare in r["redaktorer"]:
-        raise EjTillatet("Ingen godkänner en process som hen själv har lagt till eller läst in steg i")
-    if r["status"] != fran:
-        raise Konflikt(f"Processen är {r['status']}, inte {fran}")
-    if not conn.execute("SELECT 1 FROM process_steg WHERE process_id = %s", (pid,)).fetchone():
-        raise Konflikt("Processen har inga steg än. Skillen läser in dem")
-    return r
-
-
-def granska(conn: psycopg.Connection, pid: int, utgivare: str, nu: datetime) -> dict:
-    _godkann(conn, pid, utgivare, "utkast")
-    conn.execute("UPDATE process SET status = 'granskad', granskad_av = %s, granskad = %s WHERE id = %s",
-                 (utgivare, nu, pid))
-    conn.commit()
-    return las(conn, pid, redaktion=True)
-
-
-def publicera(conn: psycopg.Connection, pid: int, utgivare: str, nu: datetime) -> dict:
-    _godkann(conn, pid, utgivare, "granskad")
-    conn.execute("UPDATE process SET status = 'publicerad', publicerad_av = %s, publicerad = %s WHERE id = %s",
-                 (utgivare, nu, pid))
-    conn.commit()
-    return las(conn, pid, redaktion=True)
-
-
-def _motivering(data: Any, vad: str) -> str:
-    m = (data.get("motivering") or "").strip() if isinstance(data, dict) else ""
-    if not m:
-        raise Ogiltig(f"Ange varför processen {vad}")
-    return m
-
-
-def avvisa(conn: psycopg.Connection, pid: int, data: Any, utgivare: str, nu: datetime) -> dict:
-    """En process som inte ska beskrivas, eller vars steg inte håller, avvisas med motivering."""
-    r = _rad(conn, pid)
-    if r["status"] not in ("utkast", "granskad"):
-        raise Konflikt(f"Bara ett utkast eller en granskad process kan avvisas, den här är {r['status']}")
-    conn.execute("UPDATE process SET status = 'avvisad', avvisad_av = %s, avvisad = %s, avvisning = %s WHERE id = %s",
-                 (utgivare, nu, _motivering(data, "avvisas"), pid))
-    conn.commit()
-    return las(conn, pid, redaktion=True)
-
-
-def aterkalla(conn: psycopg.Connection, pid: int, data: Any, utgivare: str, nu: datetime) -> dict:
-    """En utgivare återkallar en publicerad process, med motivering. Skillen kan sedan läsa in nya steg."""
-    r = _rad(conn, pid)
-    if r["status"] != "publicerad":
-        raise Konflikt(f"Bara en publicerad process kan återkallas, den här är {r['status']}")
-    conn.execute("UPDATE process SET status = 'aterkallad', aterkallad_av = %s, aterkallad = %s, aterkallelse = %s "
-                 "WHERE id = %s", (utgivare, nu, _motivering(data, "återkallas"), pid))
-    conn.commit()
-    return las(conn, pid, redaktion=True)
 
 
 # Läsning
@@ -336,6 +307,7 @@ def _ut(r: dict, steg: list[dict], redaktion: bool) -> dict:
             "granskad_av": r["granskad_av"], "granskad": _iso(r["granskad"]), "publicerad_av": r["publicerad_av"],
             "avvisad_av": r["avvisad_av"], "avvisning": r["avvisning"], "avvisad": _iso(r["avvisad"]),
             "aterkallad_av": r["aterkallad_av"], "aterkallelse": r["aterkallelse"], "aterkallad": _iso(r["aterkallad"]),
+            "versionsmarkor": r["versionsmarkor"],
         }
     return ut
 
@@ -372,7 +344,7 @@ def redaktionen(conn: psycopg.Connection) -> dict:
     """Redaktionens vy: hela listan i alla granskningsstatusar, med stegen. Publicerade processer med ändrade
     dokument står för sig."""
     rader = conn.execute(
-        "SELECT * FROM process ORDER BY array_position(%s::text[], status), ordning, id", (list(GRANSKNING),)
+        f"SELECT *, {FLODE.markor()} AS versionsmarkor FROM process ORDER BY array_position(%s::text[], status), ordning, id", (list(GRANSKNING),)
     ).fetchall()
     steg = _steg(conn, [r["id"] for r in rader])
     alla = [_ut(r, steg[r["id"]], True) for r in rader]

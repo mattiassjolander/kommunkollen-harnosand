@@ -4,6 +4,7 @@
 // gamla när den publiceras. En utgivare kan i stället återkalla en publicerad rättelse direkt, med motivering.
 import { ref } from 'vue'
 import {
+  Andrad,
   aterkallaRattelse,
   BEHANDLINGSTYPER,
   EjInloggad,
@@ -15,7 +16,7 @@ import { rattelsevarde } from '../format'
 import FeletIVal from './FeletIVal.vue'
 
 const props = defineProps<{ rattelse: Rattelse; lage: 'version' | 'aterkalla' }>()
-const emit = defineEmits<{ klar: []; avbryt: []; utloggad: [] }>()
+const emit = defineEmits<{ klar: []; avbryt: []; utloggad: []; andrad: [] }>()
 
 function somText(v: unknown): string {
   if (v === null || v === undefined) return ''
@@ -46,11 +47,13 @@ async function spara() {
     if (props.lage === 'version') {
       await nyVersionAvRattelse(props.rattelse.id, { nytt: varde(), motivering: motivering.value, felet_i: feletI.value })
     } else {
-      await aterkallaRattelse(props.rattelse.id, motivering.value)
+      await aterkallaRattelse(props.rattelse, motivering.value)
     }
     emit('klar')
   } catch (e) {
     if (e instanceof EjInloggad) return emit('utloggad')
+    // Listan hämtar den nya versionen. Formuläret och motiveringen finns kvar (#330).
+    if (e instanceof Andrad) emit('andrad')
     fel.value = e instanceof Error ? e.message : String(e)
   } finally {
     sparar.value = false

@@ -31,6 +31,10 @@ Allt som redaktionen registrerar går samma väg:
 
 **Ingen godkänner sin egen registrering.** En utgivare som har skrivit, läst in eller ändrat en uppgift kan inte granska eller publicera den. Det gäller också den som har båda rollerna. Sidan visar då "Din egen rättelse. En annan utgivare godkänner den." eller en liknande text. Regeln kommer ur principen att AI föreslår och en människa bekräftar: inget som plattformen eller en skill har tagit fram publiceras förrän en redaktör har bekräftat det och en utgivare har godkänt det.
 
+**Ett godkännande gäller den version du såg.** Har uppgiften ändrats sedan du öppnade den, av en redaktör eller av en ny inläsning, går den inte att granska, publicera, återkalla eller kassera. Sidan säger "Uppgiften har ändrats sedan du öppnade den. Läs igenom den igen." och visar den nya versionen. Knappen gäller därefter den. En batch med partitillhörigheter nekas i sin helhet om någon period har ändrats, och beskedet anger vilka personer det gäller.
+
+**Två redaktörer samtidigt.** Samma sak gäller när du sparar ett budgetutkast eller planförutsättningar som någon annan har ändrat. Det du har skrivit finns kvar i formuläret, och den sparade versionen visas ovanför. Spara igen för att ersätta den med dina uppgifter, eller utgå från den sparade.
+
 ### Ändra, återkalla och kassera
 
 - **Ny version.** En granskad eller publicerad uppgift ändras inte på plats. Redaktören skapar en ny version, som går igenom granskning och publicering och ersätter den gamla när den publiceras. Läsaren ser markeringen *Ändrad efter publicering* och kan öppna den förra versionen. Bara en ny version åt gången kan vänta på granskning.

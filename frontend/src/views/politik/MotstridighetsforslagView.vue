@@ -6,6 +6,7 @@
 import { computed, inject, reactive, ref, watch, type Ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
+  Andrad,
   EjInloggad,
   avvisaMotstridighet,
   granskaMotstridighet,
@@ -67,6 +68,7 @@ const avvisning = reactive<Record<number, string>>({})
 const sparar = ref<number | null>(null)
 const atgardsfel = reactive<Record<number, string>>({})
 
+// Har uppgiften ändrats sedan den hämtades visas den nya versionen, och knappen gäller därefter den (#330).
 async function utfor(m: Motstridighet, steg: () => Promise<unknown>) {
   sparar.value = m.id
   delete atgardsfel[m.id]
@@ -76,6 +78,7 @@ async function utfor(m: Motstridighet, steg: () => Promise<unknown>) {
     await ladda()
   } catch (e) {
     if (e instanceof EjInloggad) return utloggad()
+    if (e instanceof Andrad) await ladda()
     atgardsfel[m.id] = e instanceof Error ? e.message : String(e)
   } finally {
     sparar.value = null
@@ -110,7 +113,7 @@ async function utfor(m: Motstridighet, steg: () => Promise<unknown>) {
             Håller fortfarande
           </button>
         </div>
-        <p v-if="atgardsfel[m.id]" class="fel">{{ atgardsfel[m.id] }}</p>
+        <p v-if="atgardsfel[m.id]" class="fel" role="alert" data-testid="stegfel">{{ atgardsfel[m.id] }}</p>
       </Motstridighetskort>
     </section>
 
@@ -155,18 +158,18 @@ async function utfor(m: Motstridighet, steg: () => Promise<unknown>) {
             <span class="not">Du har läst in förslaget och kan inte själv godkänna det.</span>
           </template>
           <button v-else-if="m.granskning === 'utkast'" type="button" :disabled="sparar === m.id" data-testid="granska"
-                  @click="utfor(m, () => granskaMotstridighet(m.id))">
+                  @click="utfor(m, () => granskaMotstridighet(m))">
             Granskad
           </button>
           <button v-else type="button" :disabled="sparar === m.id" data-testid="publicera"
-                  @click="utfor(m, () => publiceraMotstridighet(m.id))">
+                  @click="utfor(m, () => publiceraMotstridighet(m))">
             Publicera
           </button>
           <button v-if="avvisning[m.id] === undefined" type="button" data-testid="avvisa" @click="avvisning[m.id] = ''">
             Avvisa
           </button>
         </div>
-        <form v-if="avvisning[m.id] !== undefined" class="atgarder" @submit.prevent="utfor(m, () => avvisaMotstridighet(m.id, avvisning[m.id]))">
+        <form v-if="avvisning[m.id] !== undefined" class="atgarder" @submit.prevent="utfor(m, () => avvisaMotstridighet(m, avvisning[m.id]))">
           <label class="bred">
             Motivering
             <input v-model="avvisning[m.id]" type="text" data-testid="motivering" />
@@ -174,7 +177,7 @@ async function utfor(m: Motstridighet, steg: () => Promise<unknown>) {
           <button type="submit" :disabled="sparar === m.id">Avvisa</button>
           <button type="button" @click="delete avvisning[m.id]">Avbryt</button>
         </form>
-        <p v-if="atgardsfel[m.id]" class="fel">{{ atgardsfel[m.id] }}</p>
+        <p v-if="atgardsfel[m.id]" class="fel" role="alert" data-testid="stegfel">{{ atgardsfel[m.id] }}</p>
       </Motstridighetskort>
     </section>
   </template>

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { API_PORT } from '../playwright.config'
+import { steg } from './steg'
 
 const api = `http://127.0.0.1:${API_PORT}`
 
@@ -168,7 +169,7 @@ test('en utgivare kasserar en granskad rättelse', async ({ page, request }) => 
   await request.post(`${api}/api/auth/test/redaktor`)
   const rattelse = await (await request.post(`${api}/api/rattelser`, { data })).json()
   await request.post(`${api}/api/auth/test/utgivare`)
-  expect((await request.post(`${api}/api/rattelser/${rattelse.id}/granskning`)).ok()).toBeTruthy()
+  await steg(request, 'rattelser', rattelse.id, 'granskning')
   // Samma rättelse kan inte registreras igen medan den första väntar.
   await request.post(`${api}/api/auth/test/redaktor`)
   const dubblett = await request.post(`${api}/api/rattelser`, { data })

@@ -5,6 +5,7 @@
 // fel fil (#207). Återkallade och kasserade visas som historik.
 import { computed, inject, onMounted, reactive, ref, type Ref } from 'vue'
 import {
+  Andrad,
   EjInloggad,
   aterkallaUppfoljning,
   granskaUppfoljning,
@@ -55,6 +56,7 @@ const orsaker = (u: Uppfoljningsutkast) => [
 ]
 const lank = (url: string | undefined, b: { sida: number | null } | null) => (url && b?.sida ? `${url}#page=${b.sida}` : undefined)
 
+// Har uppgiften ändrats sedan den hämtades visas den nya versionen, och knappen gäller därefter den (#330).
 async function steg(u: Uppfoljningsutkast, gor: () => Promise<Uppfoljningsutkast>, klart: string) {
   meddelande[u.id] = ''
   try {
@@ -64,6 +66,7 @@ async function steg(u: Uppfoljningsutkast, gor: () => Promise<Uppfoljningsutkast
     await ladda()
   } catch (e) {
     if (e instanceof EjInloggad) return utloggad()
+    if (e instanceof Andrad) await ladda()
     meddelande[u.id] = e instanceof Error ? e.message : String(e)
   }
 }
@@ -161,8 +164,8 @@ async function steg(u: Uppfoljningsutkast, gor: () => Promise<Uppfoljningsutkast
           </ul>
         </details>
         <div class="knappar">
-          <button v-if="arUtgivare && u.status === 'utkast'" type="button" :disabled="egen(u)" :title="egen(u) ? 'Du har läst in uppföljningen' : ''" data-testid="granska-uppfoljning" @click="steg(u, () => granskaUppfoljning(u.id), 'Granskat.')">Granska</button>
-          <button v-if="arUtgivare && u.status === 'granskad'" type="button" :disabled="egen(u)" data-testid="publicera-uppfoljning" @click="steg(u, () => publiceraUppfoljning(u.id), 'Publicerat.')">Publicera</button>
+          <button v-if="arUtgivare && u.status === 'utkast'" type="button" :disabled="egen(u)" :title="egen(u) ? 'Du har läst in uppföljningen' : ''" data-testid="granska-uppfoljning" @click="steg(u, () => granskaUppfoljning(u), 'Granskat.')">Granska</button>
+          <button v-if="arUtgivare && u.status === 'granskad'" type="button" :disabled="egen(u)" data-testid="publicera-uppfoljning" @click="steg(u, () => publiceraUppfoljning(u), 'Publicerat.')">Publicera</button>
           <button v-if="arUtgivare && kasseras !== u.id" type="button" data-testid="kassera" @click="kasseras = u.id">Kassera</button>
           <span v-if="meddelande[u.id]" class="meddelande" role="status">{{ meddelande[u.id] }}</span>
         </div>
@@ -170,7 +173,7 @@ async function steg(u: Uppfoljningsutkast, gor: () => Promise<Uppfoljningsutkast
           v-if="kasseras === u.id"
           uppgiften="uppföljningen"
           historik="Återkallad och kasserad budget och utfall"
-          @kassera="(m) => steg(u, () => kasseraUppfoljning(u.id, m), 'Kasserat.')"
+          @kassera="(m) => steg(u, () => kasseraUppfoljning(u, m), 'Kasserat.')"
           @avbryt="kasseras = null"
         />
       </li>
@@ -184,7 +187,7 @@ async function steg(u: Uppfoljningsutkast, gor: () => Promise<Uppfoljningsutkast
           <strong>Budget och utfall {{ u.budgetar }}</strong>
           <RouterLink :to="{ path: '/ekonomi/budget-och-utfall', query: { ar: u.budgetar } }">Visa</RouterLink>
         </div>
-        <form class="knappar" @submit.prevent="steg(u, () => aterkallaUppfoljning(u.id, motivering[u.id] ?? ''), 'Återkallat.')">
+        <form class="knappar" @submit.prevent="steg(u, () => aterkallaUppfoljning(u, motivering[u.id] ?? ''), 'Återkallat.')">
           <input v-model="motivering[u.id]" aria-label="Motivering" placeholder="Varför återkallas uppgifterna?" />
           <button type="submit">Återkalla</button>
           <span v-if="meddelande[u.id]" class="meddelande" role="status">{{ meddelande[u.id] }}</span>

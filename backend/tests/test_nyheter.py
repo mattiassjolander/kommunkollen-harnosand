@@ -12,7 +12,7 @@ from pathlib import Path
 
 import httpx
 import pytest
-from conftest import INSPELNINGAR, skapa_app
+from conftest import INSPELNINGAR, Klient, skapa_app
 from fastapi.testclient import TestClient
 from test_protokoll import kf, kor
 
@@ -39,8 +39,8 @@ class Flode(httpx.BaseTransport):
 
 
 def nyhetsapp(database_url: str, google, transport: httpx.BaseTransport | None = None) -> TestClient:
-    a = TestClient(skapa_app(database_url, google, kallor=[Kommunnyheter(anrop_per_sekund=None)],
-                             transport=transport, anonym_lasning=True))
+    a = Klient(skapa_app(database_url, google, kallor=[Kommunnyheter(anrop_per_sekund=None)],
+                         transport=transport, anonym_lasning=True))
     assert a.post("/api/auth/test/redaktor").status_code == 200
     return a
 
@@ -182,7 +182,7 @@ def test_nyheterna_ar_en_datakalla_och_lasbara_for_lasaren(database_url, google)
 
 @pytest.fixture
 def kfapi(database_url: str, google) -> TestClient:
-    a = TestClient(skapa_app(database_url, google, kallor=kf(), anonym_lasning=True))
+    a = Klient(skapa_app(database_url, google, kallor=kf(), anonym_lasning=True))
     kor(a)
     a.post("/api/auth/logga-ut")
     return a

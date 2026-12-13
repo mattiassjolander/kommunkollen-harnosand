@@ -50,7 +50,7 @@ En modul som behöver det som tolkningen säger, till exempel rättelseformulär
 - `GET /api/partitillhorighet/krockar`: per person obekräftade krockar (`krockar`) och publicerade rättelser mot en publicerad period (`rattelser`). `POST /api/partitillhorighet/krockar/bekraftelser` med `felet_i`, `motivering` och `krockar` (`sammantrade_id`, `namn`): rättelser som utkast, allt eller inget. Kräver rollen redaktör.
 - `GET /api/partitillhorighet/personer`: personerna med publicerade perioder, antal väntande och antal krockar, för filtren.
 - `PATCH` och `DELETE /api/partitillhorighet/{id}`: ändrar eller tar bort ett utkast.
-- `POST /api/partitillhorighet/{id}/granskning` och `/publicering`: kräver rollen utgivare, och inte den som registrerade perioden.
+- `POST /api/partitillhorighet/{id}/granskning` och `/publicering`: kräver rollen utgivare, och inte den som registrerade perioden. Alla steg i flödet kräver `versionsmarkor`, som följer med perioden i svaren, och en batch `versioner` (`{id: versionsmarkor}`). Har något ändrats svarar API:t 409 med `kod: "andrad"` (#330).
 - `POST /api/partitillhorighet/{id}/versioner`: en ny version av en granskad eller publicerad period, som utkast. `POST /api/partitillhorighet/{id}/aterkallelse` med `motivering`: en utgivare återkallar en publicerad period.
 - `GET /api/ledamoter/{id}`: en person. Ett sammanslaget namns id ger personen och `sammanslagen_med`.
 - `POST /api/ledamoter/{id}/sammanslagningar?med={id}`: slår ihop `med` (och dess namnvarianter) med `id`. Kräver rollen redaktör. 409 om det redan är samma person.

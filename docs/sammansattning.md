@@ -57,4 +57,4 @@ Bara sammanställd statistik publiceras. Kön och ålder visas inte på personsi
 - `GET /api/sammansattning/personer`: personerna i registret med kön, ålder, källa, kopplingar och väntande uppgifter. Kräver rollen redaktör eller utgivare.
 - `GET /api/sammansattning/uppgifter?status=` och `POST /api/sammansattning/uppgifter` med `ledamot_id`, `kon`, `fodelsear` och `kalla`: redaktionens uppgifter. Att skapa kräver rollen redaktör, och 409 om personen redan har uppgifter från Valmyndigheten.
 - `DELETE /api/sammansattning/uppgifter/{id}`: tar bort ett eget utkast.
-- `POST /api/sammansattning/uppgifter/{id}/granskning`, `/publicering` och `/aterkallelse`: kräver rollen utgivare, och inte den som registrerade uppgiften.
+- `POST /api/sammansattning/uppgifter/{id}/granskning`, `/publicering` och `/aterkallelse`: kräver rollen utgivare, och inte den som registrerade uppgiften. `versionsmarkor` ur uppgiften skickas med (#330).

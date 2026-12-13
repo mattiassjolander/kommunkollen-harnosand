@@ -93,14 +93,13 @@ def test_utan_ocr_ar_protokollet_ej_tolkat(monkeypatch):
 
 @kraver_ocr
 def test_sammantradet_markeras_som_last_med_ocr(database_url, google):
-    from conftest import skapa_app
-    from fastapi.testclient import TestClient
+    from conftest import Klient, skapa_app
     from test_protokoll import kf, kor
 
     from app import db
     from app.protokoll import tolka_om
 
-    api = TestClient(skapa_app(database_url, google, kallor=kf(), anonym_lasning=True))
+    api = Klient(skapa_app(database_url, google, kallor=kf(), anonym_lasning=True))
     kor(api)
     [s] = [s for s in api.get("/api/sammantraden?organ=KF").json() if s["datum"] == "2026-02-23"]
     assert api.get(f"/api/sammantraden/{s['id']}").json()["ocr"] is False
