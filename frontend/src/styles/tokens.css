@@ -29,6 +29,12 @@
   --hogtid-rosa: #fce8ec;
   --hogtid-gron: #e6f1e0;
   --hogtid-vit: #ffffff;
+  /* Bara tomteluvan, adventsljusstaken och paketen (#332): platsvarumärkets korall, guldgula och blå.
+     Korallens mörka linje håller luvan synlig mot navigeringen och logotypen. Används ingen annanstans. */
+  --hogtid-korall: #f56365;
+  --hogtid-korall-linje: #b8343c;
+  --hogtid-guld: #f2b219;
+  --hogtid-bla: #0070b3;
   --flagga-bla: #006aa7;
   --flagga-gul: #fecc02;
 

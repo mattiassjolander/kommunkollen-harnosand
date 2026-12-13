@@ -1,12 +1,19 @@
 <script setup lang="ts">
 import type { Tema } from '../hogtider'
+import Adventsljusstake from './Adventsljusstake.vue'
+import Julpaket from './Julpaket.vue'
 
-/* Den korta raden i sidhuvudet under en högtid (docs/design.md, Högtidsteman). */
+/*
+ * Den korta raden i sidhuvudet under en högtid (docs/design.md, Högtidsteman). På julafton står paketen före texten.
+ * När navigeringen är hopfälld syns inte symbolen vid ordmärket, så då står ljusstaken i raden.
+ */
 defineProps<{ tema: Tema }>()
 </script>
 
 <template>
-  <p class="rad" data-testid="hogtidsrad" :data-tema="tema.namn">
+  <p class="rad" :class="{ 'med-symboler': tema.ljus }" data-testid="hogtidsrad" :data-tema="tema.namn">
+    <Julpaket v-if="tema.paket" class="paket" />
+    <Adventsljusstake v-if="tema.ljus" class="ljusstake" :ljus="tema.ljus" />
     <span
       v-if="tema.tooltip"
       class="med-kalla"
@@ -34,6 +41,25 @@ defineProps<{ tema: Tema }>()
 }
 a {
   color: var(--sidhuvud-ink);
+}
+.med-symboler {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+.paket {
+  width: 41px;
+  height: 22px;
+}
+.ljusstake {
+  display: none;
+}
+@media (max-width: 900px) {
+  .ljusstake {
+    display: block;
+    width: 34px;
+    height: 27px;
+  }
 }
 .med-kalla {
   position: relative;

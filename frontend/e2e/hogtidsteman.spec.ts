@@ -1,4 +1,6 @@
+import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
+import { WCAG } from './wcag'
 
 // Högtidsteman i gränssnittet (issue #70). Datumet styrs med Playwrights klocka.
 
@@ -62,7 +64,7 @@ for (const lage of ['light', 'dark'] as const) {
     await expect(page.getByTestId('hogtidssymbol')).toHaveCount(0)
     const fore = await skyddadeFarger(page)
 
-    await oppnaDen(page, '2026-12-24T08:00:00+01:00')
+    await oppnaDen(page, '2026-12-25T08:00:00+01:00')
     const rad = page.getByTestId('hogtidsrad')
     await expect(rad).toHaveText('God jul')
     await expect(rad).toHaveAttribute('data-tema', 'jul')
@@ -201,5 +203,179 @@ test('symbolerna i mörkt läge håller kontrasten mot navigeringen', async ({ p
       ]
     })
     expect(kontrast(linje, nav), namn).toBeGreaterThanOrEqual(3)
+  }
+})
+
+// Advent och jul (#332): tomteluvan på H i logotypen, ljusstaken vid Kommunkollen och paketen på julafton.
+test.describe('advent och jul', () => {
+  const MOBIL = { width: 375, height: 812 }
+  const luva = (page: Page) => page.getByTestId('tomteluva')
+  const stake = (page: Page) => page.getByTestId('hogtidssymbol').getByTestId('adventsljusstake')
+  const radstake = (page: Page) => page.getByTestId('hogtidsrad').getByTestId('adventsljusstake')
+
+  async function forhandsvisa(page: Page, datum: string, sokvag = '/ekonomi') {
+    await page.goto(`${sokvag}?tema=advent&datum=${datum}`)
+    await expect(page.getByTestId('statusindikator')).toBeVisible()
+  }
+
+  test('2026 dag för dag: luvan, antalet ljus, raden och paketen', async ({ page }) => {
+    // datum, luva, tända ljus, rad, paket
+    const dagar: [string, boolean, number, string | null, boolean][] = [
+      ['2026-11-28', false, 0, null, false],
+      ['2026-11-29', false, 1, 'Första advent', false],
+      ['2026-11-30', false, 1, null, false],
+      ['2026-12-01', true, 1, null, false],
+      ['2026-12-12', true, 2, null, false],
+      ['2026-12-13', true, 3, 'Glad lucia och tredje advent', false],
+      ['2026-12-20', true, 4, 'Fjärde advent', false],
+      ['2026-12-24', true, 4, 'God jul', true],
+      ['2028-12-01', true, 0, null, false],
+      ['2028-12-24', true, 4, 'God jul', true],
+    ]
+    for (const [datum, medLuva, ljus, text, paket] of dagar) {
+      // Samma med dagens datum som med förhandsvisningen.
+      for (const visa of [() => oppnaDen(page, `${datum}T12:00:00+01:00`), () => forhandsvisa(page, datum)]) {
+        await visa()
+        await expect(luva(page), datum).toHaveCount(medLuva ? 1 : 0)
+        await expect(page.getByTestId('hogtidssymbol'), datum).toHaveCount(ljus ? 1 : 0)
+        if (ljus) await expect(stake(page), datum).toHaveAttribute('data-ljus', String(ljus))
+        await expect(page.getByTestId('hogtidsrad'), datum).toHaveCount(text ? 1 : 0)
+        if (text) await expect(page.getByTestId('hogtidsrad'), datum).toHaveText(text)
+        await expect(page.getByTestId('julpaket'), datum).toHaveCount(paket ? 1 : 0)
+      }
+    }
+  })
+
+  test('25 december har stjärnan och raden som förut, utan luva, ljusstake och paket', async ({ page }) => {
+    await oppnaDen(page, '2026-12-25T12:00:00+01:00')
+    await expect(page.getByTestId('hogtidsrad')).toHaveText('God jul')
+    await expect(page.getByTestId('hogtidssymbol')).toHaveAttribute('data-symbol', 'stjarnan')
+    for (const id of ['tomteluva', 'adventsljusstake', 'julpaket']) await expect(page.getByTestId(id)).toHaveCount(0)
+  })
+
+  for (const bredd of [1000, 1280, 375]) {
+    test(`luvan och ljusstaken ryms och flyttar ingenting, ${bredd} px`, async ({ page }) => {
+      await page.setViewportSize({ width: bredd, height: 812 })
+      const oppnaMeny = async () => {
+        if (bredd > 900) return
+        await page.getByTestId('menyknapp').click()
+        await expect(page.locator('#navigering')).toBeVisible()
+      }
+      // Överkanten och vänsterkanten på logotypen, Kommunkollen och menyn, när typsnittet är laddat.
+      const platser = () =>
+        page.evaluate(async () => {
+          await document.fonts.ready
+          return ['[data-testid="platslogotyp"]', '.namn', '.lista'].map((v) => {
+            const r = document.querySelector(v)!.getBoundingClientRect()
+            return [r.x, r.y]
+          })
+        })
+      await page.goto('/ekonomi?tema=inget')
+      await expect(page.getByTestId('statusindikator')).toBeVisible()
+      await oppnaMeny()
+      const utan = await platser()
+      await forhandsvisa(page, '2026-12-20')
+      await oppnaMeny()
+      expect(await platser()).toEqual(utan)
+
+      const nav = (await page.locator('#navigering').boundingBox())!
+      const logotyp = (await page.getByTestId('platslogotyp').boundingBox())!
+      const namn = (await page.locator('.namn').boundingBox())!
+      const s = (await stake(page).boundingBox())!
+      const l = (await luva(page).boundingBox())!
+      expect(logotyp.width).toBe(bredd > 900 ? 160 : 120)
+      // Ljusstaken är 40 × 32 px, till höger om Kommunkollen och innanför navigeringens marginal.
+      expect([Math.round(s.width), Math.round(s.height)]).toEqual([40, 32])
+      expect(s.x).toBeGreaterThanOrEqual(namn.x + namn.width)
+      expect(s.x + s.width).toBeLessThanOrEqual(nav.x + nav.width - 16)
+      expect(s.y).toBeGreaterThanOrEqual(logotyp.y + logotyp.height)
+      // Luvan följer logotypens storlek och når strax utanför dess övre vänstra hörn.
+      expect(await luva(page).evaluate((el) => parseFloat(getComputedStyle(el).width))).toBeCloseTo(logotyp.width * 0.15, 1)
+      expect(l.x).toBeLessThan(logotyp.x)
+      expect(l.y).toBeLessThan(logotyp.y)
+      expect(l.x).toBeGreaterThan(nav.x)
+      expect(l.y).toBeGreaterThan(nav.y)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(bredd)
+      expect(await page.evaluate(() => document.getAnimations().length)).toBe(0)
+    })
+  }
+
+  test('mobil: ljusstaken står i raden, och dagar utan rad visas inget i sidhuvudet', async ({ page }) => {
+    await page.setViewportSize(MOBIL)
+    for (const datum of ['2026-11-29', '2026-12-13', '2026-12-24', '2027-12-13']) {
+      await forhandsvisa(page, datum)
+      await expect(radstake(page), datum).toBeVisible()
+      // Raden är en enda textrad och sidan skrollar inte i sidled.
+      const rad = page.getByTestId('hogtidsrad-text')
+      expect((await rad.boundingBox())!.height, datum).toBeLessThan(30)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
+    }
+    await forhandsvisa(page, '2026-12-12')
+    await expect(page.getByTestId('hogtidsrad')).toHaveCount(0)
+    await expect(page.getByTestId('sidhuvud').getByTestId('adventsljusstake')).toHaveCount(0)
+
+    // På bred skärm syns ljusstaken vid ordmärket, så raden har bara texten.
+    await page.setViewportSize({ width: 1280, height: 812 })
+    await forhandsvisa(page, '2026-12-13')
+    await expect(radstake(page)).toBeHidden()
+    await expect(stake(page)).toBeVisible()
+  })
+
+  test('ljusens höjd skiljer sig synligt i navigeringen och i raden', async ({ page }) => {
+    const hojder = (rot: string) =>
+      page
+        .locator(`[data-testid="${rot}"] rect.ljus`)
+        .evaluateAll((r) => r.map((e) => e.getBoundingClientRect().height))
+    for (const [bredd, rot] of [
+      [1280, 'hogtidssymbol'],
+      [375, 'hogtidsrad'],
+    ] as const) {
+      await page.setViewportSize({ width: bredd, height: 812 })
+      await forhandsvisa(page, '2026-11-29')
+      expect(new Set((await hojder(rot)).map((h) => h.toFixed(1))).size).toBe(1)
+      await forhandsvisa(page, '2026-12-20')
+      const h = await hojder(rot)
+      expect(h).toHaveLength(4)
+      for (let i = 1; i < 4; i++) expect(h[i] - h[i - 1], `${rot} ljus ${i + 1}`).toBeGreaterThanOrEqual(2)
+    }
+  })
+
+  test('"Visa inte teman" och ?tema=inget döljer luvan, ljusstaken, paketen och raden', async ({ page }) => {
+    const ids = ['tomteluva', 'adventsljusstake', 'julpaket', 'hogtidsrad', 'hogtidssymbol']
+    await oppnaDen(page, '2026-12-24T10:00:00+01:00')
+    await expect(page.getByTestId('julpaket')).toBeVisible()
+    await page.getByTestId('visa-teman').click()
+    for (const id of ids) await expect(page.getByTestId(id)).toHaveCount(0)
+    await page.getByTestId('visa-teman').click()
+    await expect(luva(page)).toBeVisible()
+    await page.goto('/?tema=inget')
+    await expect(page.getByTestId('statusindikator')).toBeVisible()
+    for (const id of ids) await expect(page.getByTestId(id)).toHaveCount(0)
+  })
+
+  for (const lage of ['light', 'dark'] as const) {
+    test(`axe utan fel och symbolerna dolda för skärmläsare, ${lage === 'light' ? 'ljust' : 'mörkt'} läge`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme: lage, reducedMotion: 'reduce' })
+      for (const datum of ['2026-12-12', '2026-12-13', '2026-12-24']) {
+        for (const bredd of [1280, 375]) {
+          await page.setViewportSize({ width: bredd, height: 812 })
+          await forhandsvisa(page, datum)
+          if (bredd === 375) {
+            await page.screenshot({ path: `test-results/advent-${datum}-${lage}-${bredd}-stangd.png` })
+            await page.getByTestId('menyknapp').click()
+            await expect(luva(page)).toBeVisible()
+          }
+          for (const id of ['tomteluva', 'adventsljusstake', 'julpaket']) {
+            for (const el of await page.getByTestId(id).all()) await expect(el).toHaveAttribute('aria-hidden', 'true')
+          }
+          await expect(page.getByTestId('platslogotyp')).toMatchAriaSnapshot('- img "Härnösand Höga Kusten"')
+          const { violations } = await new AxeBuilder({ page }).withTags(WCAG).analyze()
+          expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([])
+          await page.screenshot({ path: `test-results/advent-${datum}-${lage}-${bredd}.png` })
+        }
+      }
+    })
   }
 })
