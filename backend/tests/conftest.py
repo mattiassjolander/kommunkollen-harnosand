@@ -214,7 +214,7 @@ def skapa_app(database_url: str, google: FalskGoogle, kallor=None, inspelningar:
 # Adressen till ett steg i publiceringsflödet, eller till ett utkast som redaktören sparar, och var typens uppgifter läses.
 _STEG = re.compile(
     r"/api/(?P<vag>rattelser|partitillhorighet|budgetforslag|planforutsattningar|uppfoljning|sammansattning/uppgifter|"
-    r"artikellankar|motstridigheter|processer)/(?P<batch>batcher/)?(?P<id>\d+)"
+    r"artikellankar|motstridigheter|processer|revision/analyser)/(?P<batch>batcher/)?(?P<id>\d+)"
     r"(?P<steg>/(?:granskning|publicering|aterkallelse|kassering|avvisning))?")
 _LISTOR = {"motstridigheter": [f"/api/motstridigheter/forslag?granskning={g}" for g in
                                ("utkast", "granskad", "publicerad", "avvisad", "aterkallad")],
@@ -243,7 +243,7 @@ class Klient(TestClient):
             if svar.status_code != 200:
                 return {}  # oinloggad eller utan roll: steget nekas av det skälet
             svar = svar.json()
-            uppgifter += svar if isinstance(svar, list) else svar.get("forslag") or svar.get("processer") or []
+            uppgifter += svar if isinstance(svar, list) else svar.get("forslag") or svar.get("processer") or svar.get("analyser") or []
         if m["batch"]:
             versioner = {str(u["id"]): u["versionsmarkor"] for u in uppgifter if u["batch"] == int(m["id"])}
             return {"versioner": versioner}

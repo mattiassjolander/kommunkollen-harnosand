@@ -311,12 +311,15 @@ Yrkandena (#284) visas på paragrafsidan under rubriken Yrkanden, ett block per 
 
 ### Revision
 
-Sidan Revision (`/politik/revision`, #337) listar revisionens granskningar med kolumnerna Granskning, Typ, Publicerad och Svar i protokollen, och filter på år, organ och typ som speglas i URL:en. Det senaste året visas först.
+Sidan Revision (`/politik/revision`, #337) listar revisionens granskningar med kolumnerna Granskning, Typ, Publicerad och Svar i protokollen, och filter på år, organ, typ och uppföljning som speglas i URL:en. Det senaste året visas först. Finns det publicerade analyser i urvalet står också kolumnen Uppföljning och antalet rekommendationer, utan rangordning av nämnderna.
 
 - **Ett svar** är organets förkortning med organfärgen som kantlinje (`Organetikett.vue`), datum och paragraf med länk till behandlingen. Bara kopplingar som en redaktör har bekräftat visas.
 - **Saknat svar** är en neutral etikett med streckad kantlinje i `--line-strong` (`Saknatsvar.vue`): "Inget svar hittat i protokollen". Har redaktionen ett möjligt svar att ta ställning till står "Ett möjligt svar granskas av redaktionen", och för ett organ vars protokoll inte läses "Kommunkollen läser inte organets protokoll". Raden "Ett svar kan finnas utan att det syns i ett protokoll som Kommunkollen har läst" står alltid under.
-- **Inga statusfärger.** Varken ett saknat svar eller ett svar efter sista svarsdag färgas rött, gult eller grönt, och plattformen värderar det inte i text.
-- **Granskningens sida** har korten *Om granskningen* och *Nämndernas svar*, med en rad per granskat organ. Beslutet återges ordagrant.
+- **Inga statusfärger.** Varken ett saknat svar, ett svar efter sista svarsdag eller en uppföljningsstatus färgas rött, gult eller grönt, och plattformen värderar det inte i text.
+- **Granskningens sida** har korten *Om granskningen*, *Revisionens bedömning*, *Nämndernas svar* och *N rekommendationer*. Nämndernas svar har en rad per granskat organ, och beslutet återges ordagrant.
+- **Citat ur rapporten** (`Revisionsbedomning.vue`, `Rekommendationer.vue`) står med citattecken och en kantlinje i `--line-strong`, följda av "Ordagrant ur rapporten, s. N" med länk till sidan. Plattformens egen sammanfattning står för sig med streckad kantlinje och etiketten *Analys*.
+- **Rekommendationerna** grupperas under rapportens ord om vem de är riktade till. Citatet står till vänster, och till höger en rad per organ med organetiketten och uppföljningsstatusen. Svar och åtgärder fälls ut under organet, med citat, datum och källa.
+- **Uppföljningsstatus** (`Uppfoljningsstatus.vue`) är en etikett med fyllning i `--accent-wash` och kantlinje i `--accent`, lika för alla statusar. *Ingen uppgift* har streckad kantlinje i `--line-strong` och ingen fyllning.
 - **På en smal skärm** blir varje rad ett block. Tabellhuvudet döljs men finns kvar för skärmläsare.
 
 ### Tabeller i beslut och förslag till beslut

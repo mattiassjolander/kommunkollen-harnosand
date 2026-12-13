@@ -40,6 +40,7 @@ FLYTTAS, RAKNAS_OM, SARSKILT = "flyttas", "räknas om", "hanteras särskilt"
 REGLER: dict[tuple[str, str], str] = {
     ("sammantradesdokument", "sammantrade_id"): FLYTTAS,
     ("artikellank", "sammantrade_id"): FLYTTAS,
+    ("revisionsuppgift", "sammantrade_id"): FLYTTAS,
     ("sammantrade", "plan_beslut_sammantrade_id"): FLYTTAS,
     ("planversion", "beslut_sammantrade_id"): FLYTTAS,
     ("sammantradesomdirigering", "till_id"): FLYTTAS,

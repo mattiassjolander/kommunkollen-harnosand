@@ -6,6 +6,7 @@ import { datum, tabelldatum } from '../../format'
 import BegreppText from '../../components/BegreppText.vue'
 import Organetikett from '../../components/Organetikett.vue'
 import Saknatsvar from '../../components/Saknatsvar.vue'
+import Uppfoljningsstatus from '../../components/Uppfoljningsstatus.vue'
 
 // Revision (#337): revisionens granskningar och nämndernas svar i protokollen. Svaren är kopplingar som en redaktör har
 // bekräftat. En granskning utan rapport visas när den har ett bekräftat svar.
@@ -45,6 +46,7 @@ const valtAr = computed<string>({
 })
 const valtOrgan = computed<string>({ get: () => fraga('organ'), set: (v) => satt('organ', v) })
 const valdTyp = computed<string>({ get: () => fraga('typ'), set: (v) => satt('typ', v) })
+const valdStatus = computed<string>({ get: () => fraga('uppfoljning'), set: (v) => satt('uppfoljning', v) })
 
 const sorterade = (par: (readonly [string, string])[]) =>
   [...new Map(par)].sort((a, b) => a[1].localeCompare(b[1], 'sv'))
@@ -53,18 +55,35 @@ const typval = computed(() =>
   sorterade(alla.value.flatMap((g) => (g.typ ? [[g.typ, g.typnamn ?? g.typ] as const] : []))),
 )
 
+/** Statusarna som finns, i den ordning de följer varandra. */
+const STATUSORDNING = ['beslutad', 'paborjad', 'genomford', 'ej_genomford', 'ingen_uppgift']
+const statusval = computed(() =>
+  [...new Map(alla.value.flatMap((g) => g.uppfoljning?.statusar ?? []).map((s) => [s.id, s.namn] as const))].sort(
+    (a, b) => STATUSORDNING.indexOf(a[0]) - STATUSORDNING.indexOf(b[0]),
+  ),
+)
+
 const urval = computed(() =>
   alla.value.filter(
     (g) =>
       (valtAr.value === 'alla' || String(g.ar) === valtAr.value) &&
       (!valtOrgan.value || g.organ.some((o) => o.id === valtOrgan.value)) &&
-      (!valdTyp.value || g.typ === valdTyp.value),
+      (!valdTyp.value || g.typ === valdTyp.value) &&
+      (!valdStatus.value || !!g.uppfoljning?.statusar.some((s) => s.id === valdStatus.value)),
   ),
 )
 const rubrik = computed(() => {
   const n = urval.value.length
   const ar = valtAr.value === 'alla' ? '' : ` ${valtAr.value}`
   return n === 1 ? `1 granskning${ar}` : `${n} granskningar${ar}`
+})
+const antalRek = (n: number) => (n === 1 ? '1 rekommendation' : `${n} rekommendationer`)
+/** Antalet rekommendationer, och ur hur många granskningar de är sammanställda. */
+const rekommendationer = computed(() => {
+  const med = urval.value.filter((g) => g.uppfoljning)
+  const n = med.reduce((s, g) => s + g.uppfoljning!.rekommendationer, 0)
+  if (!med.length) return null
+  return med.length === urval.value.length ? antalRek(n) : `${antalRek(n)}, sammanställda ur ${med.length} av dem`
 })
 </script>
 
@@ -102,10 +121,18 @@ const rubrik = computed(() => {
           <option v-for="[id, namn] in typval" :key="id" :value="id">{{ namn }}</option>
         </select>
       </label>
+      <label v-if="statusval.length">
+        Uppföljning
+        <select v-model="valdStatus" data-testid="uppfoljningsfilter">
+          <option value="">Alla</option>
+          <option v-for="[id, namn] in statusval" :key="id" :value="id">{{ namn }}</option>
+        </select>
+      </label>
     </div>
 
     <section class="kort" aria-labelledby="granskningar-rubrik">
       <h2 id="granskningar-rubrik" aria-live="polite">{{ rubrik }}</h2>
+      <p v-if="rekommendationer" class="antal" data-testid="antal-rekommendationer">{{ rekommendationer }}</p>
       <p v-if="!urval.length" class="ingress">Ingen granskning matchar urvalet.</p>
       <table v-else class="tabell" data-testid="granskningar">
         <thead>
@@ -114,6 +141,7 @@ const rubrik = computed(() => {
             <th scope="col">Typ</th>
             <th scope="col">Publicerad</th>
             <th scope="col">Svar i protokollen</th>
+            <th v-if="rekommendationer" scope="col">Uppföljning</th>
           </tr>
         </thead>
         <tbody>
@@ -141,6 +169,13 @@ const rubrik = computed(() => {
               </ul>
               <span v-else-if="g.typ === 'revisionsberattelse'" class="saknas">Ställd till kommunfullmäktige</span>
               <Saknatsvar v-else :organ="g.organ" />
+            </td>
+            <td v-if="rekommendationer">
+              <div v-if="g.uppfoljning" class="uppfoljning" data-testid="uppfoljningen">
+                <span>{{ antalRek(g.uppfoljning.rekommendationer) }}</span>
+                <Uppfoljningsstatus v-for="s in g.uppfoljning.statusar" :key="s.id" :status="s.id" :namn="s.namn" />
+              </div>
+              <span v-else class="saknas">Inte sammanställd</span>
             </td>
           </tr>
         </tbody>
@@ -246,6 +281,17 @@ const rubrik = computed(() => {
   display: inline-flex;
   align-items: center;
   min-height: 24px;
+}
+.antal {
+  margin: -8px 0 12px;
+  font-size: 13px;
+  color: var(--ink-secondary);
+}
+.uppfoljning {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
 }
 .kallrad {
   margin: 12px 0 0;

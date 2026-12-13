@@ -6,10 +6,13 @@ import { datum, filstorlek } from '../../format'
 import { dokumenttitel } from '../../navigering'
 import AttSatser from '../../components/AttSatser.vue'
 import Organetikett from '../../components/Organetikett.vue'
+import Rekommendationer from '../../components/Rekommendationer.vue'
+import Revisionsbedomning from '../../components/Revisionsbedomning.vue'
 import Saknatsvar from '../../components/Saknatsvar.vue'
 
 // Sidan för en av revisionens granskningar (#337): uppgifterna ur rapporten och nämndernas svar, en rad per granskat
-// organ. Svaren är kopplingar som en redaktör har bekräftat, och besluten återges som de står i protokollen.
+// organ. Svaren är kopplingar som en redaktör har bekräftat, och besluten återges som de står i protokollen. Revisionens
+// bedömning och rekommendationerna kommer ur den publicerade analysen, och visas bara när den finns.
 
 const route = useRoute()
 const utloggad = inject<() => void>('utloggad', () => {})
@@ -55,6 +58,10 @@ const organlista = computed(() =>
 const utanProtokoll = computed(() =>
   uppraknat((g.value?.organ ?? []).filter((o) => !o.protokoll).map((o) => `${o.namn.toLocaleLowerCase('sv')}s`)),
 )
+
+/** Typerna som analyseras i den första versionen (beslut 2 i #337). */
+const analyseras = computed(() => g.value?.typ === 'fordjupad' || g.value?.typ === 'uppfoljande')
+const antalRekommendationer = computed(() => g.value?.analys?.rekommendationer.length ?? 0)
 
 const senaste = (d: Revisionsdokument) => d.versioner[0]
 const tidigare = (d: Revisionsdokument) => d.versioner.slice(1)
@@ -128,6 +135,27 @@ function pdftext(d: Revisionsdokument): string {
       </p>
     </section>
 
+    <section
+      v-if="g.analys || g.foljs_upp_av.length || (analyseras && g.har_rapport)"
+      class="kort"
+      aria-labelledby="bedomning-rubrik"
+      data-testid="revisionens-bedomning"
+    >
+      <h2 id="bedomning-rubrik">Revisionens bedömning</h2>
+      <Revisionsbedomning v-if="g.analys" :a="g.analys" />
+      <p v-else class="not forsta" data-testid="ingen-analys">
+        Bedömningen och rekommendationerna är inte sammanställda här än. De finns i rapporten.
+      </p>
+      <div v-for="u in g.foljs_upp_av" :key="u.id" class="uppfoljd" data-testid="foljs-upp-av">
+        <h3>Revisionens uppföljning {{ u.ar }}</h3>
+        <blockquote>”{{ u.bedomning.text }}”</blockquote>
+        <p class="kallrad">
+          Ordagrant ur <RouterLink :to="`/politik/revision/${u.id}`">{{ u.titel }}</RouterLink>,
+          <a :href="u.bedomning.lank" target="_blank" rel="noopener">s. {{ u.bedomning.sida }}</a>
+        </p>
+      </div>
+    </section>
+
     <section class="kort" aria-labelledby="svar-rubrik" data-testid="namndernas-svar">
       <h2 id="svar-rubrik">Nämndernas svar</h2>
       <p v-if="g.typ === 'revisionsberattelse' && !g.svar.length" class="not forsta">
@@ -175,6 +203,15 @@ function pdftext(d: Revisionsdokument): string {
       </template>
     </section>
 
+    <section v-if="g.analys" class="kort" aria-labelledby="rekommendationer-rubrik" data-testid="rekommendationer">
+      <h2 id="rekommendationer-rubrik">{{ antalRekommendationer === 1 ? '1 rekommendation' : `${antalRekommendationer} rekommendationer` }}</h2>
+      <p class="not forsta mellan">
+        Varje rekommendation följs upp per organ. Statusen kommer ur organens svar, protokoll och revisionens
+        uppföljningar. Ingen uppgift betyder att Kommunkollen inte har någon källa om en åtgärd, inte att inget har gjorts.
+      </p>
+      <Rekommendationer :a="g.analys" />
+    </section>
+
     <p class="kallrad sist" data-testid="kallrad">
       Källa: <a :href="g.kalla.url" target="_blank" rel="noopener">harnosand.se, {{ g.kalla.titel }}</a>
       <template v-if="g.rapport && !g.rapport.borttagen">
@@ -182,6 +219,7 @@ function pdftext(d: Revisionsdokument): string {
       </template>
       <template v-if="g.kalla.kontrollerad"> · Kontrollerad {{ datum(g.kalla.kontrollerad) }}</template>.
       {{ g.har_rapport ? "Uppgifterna är lästa ur rapporten efter fasta regler, och svaren är hämtade ur protokollen." : "Svaren är hämtade ur protokollen." }}
+      <template v-if="g.analys">Bedömningen, rekommendationerna och uppföljningen är framtagna med AI och granskade av redaktionen.</template>
     </p>
   </template>
 </template>
@@ -256,6 +294,27 @@ function pdftext(d: Revisionsdokument): string {
 }
 .not.forsta {
   margin: 0;
+}
+.not.mellan {
+  margin-bottom: 16px;
+}
+.uppfoljd {
+  margin-top: 16px;
+}
+.uppfoljd h3 {
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+.uppfoljd blockquote {
+  margin: 0;
+  padding-left: 12px;
+  border-left: 2px solid var(--line-strong);
+  max-width: 70ch;
+}
+.uppfoljd .kallrad {
+  margin-top: 4px;
 }
 .tabell {
   border-collapse: collapse;

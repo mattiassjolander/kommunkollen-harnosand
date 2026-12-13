@@ -20,7 +20,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import arenden, artikellankar, aterkommande, detaljplaner, hjalp, inloggningslogg, konton, lagvarningar, lasarval, protokollgranskning, krockar, motstridigheter, namnvarianter, nyheter, nytt, partiforslag, processer, partitillhorighet, auth, avvikelser, protokollavvikelser, budgetforslag, db, planforutsattningar, rankningar, rattelser, ekonomi, floden, ledamoter, motionarer, motioner, kalender, kommande, markningar, protokoll, publicering, resultatbro, sammansattning, sammantradesplan, serier, skatteunderlag, sokindex, sokvektorer, statistik, status, styrande_dokument, topplistor, undersokningar, uppfoljning
-from . import kallelseunderlag, revision, sammanslagning, voteringsoversikt
+from . import kallelseunderlag, revision, revisionsanalys, sammanslagning, voteringsoversikt
 from .behandlingstyper import TYPER
 from .auth import Anvandare, Inloggning, krav_roll
 from .insamling import InsamlingPagar, kor_insamling
@@ -905,6 +905,7 @@ def create_app(
     _publiceringssteg("artikellankar", artikellankar.FLODE)
     _publiceringssteg("motstridigheter", motstridigheter.FLODE)
     _publiceringssteg("processer", processer.FLODE)
+    _publiceringssteg("revision/analyser", revisionsanalys.FLODE)
 
     # Redaktionella rättelser (#33): redaktören skriver, en annan person med rollen utgivare granskar och publicerar.
 
@@ -1372,6 +1373,27 @@ def create_app(
                 raise HTTPException(422, str(e)) from e
             conn.commit()
             return resultat
+
+    # Analyserna (steg 2) läses in av skillen harnosandskollen-revision och går genom publiceringsflödet.
+    @app.get("/api/revision/analyser", dependencies=[Depends(krav_roll("redaktor", "utgivare"))])
+    def revisionsanalyser() -> dict:
+        return _utfor(revisionsanalys.redaktionen)
+
+    @app.post("/api/revision/analyser/inlasning")
+    def las_in_revisionsanalyser(data: dict, anv: Anvandare = Depends(krav_roll("redaktor"))) -> dict:
+        """Läser in skillens analyser som utkast, med samma kontroller som `python -m app.revisionsanalys`."""
+        def steg(conn) -> dict:
+            with revisionsanalys.Handlingar(transport) as handlingar:
+                res = revisionsanalys.las_in(conn, data, anv.epost, datetime.now(timezone.utc), handlingar.sidor)
+            conn.commit()
+            return res
+
+        return _utfor(steg)
+
+    @app.post("/api/revision/analyser/{analys_id}/stallning")
+    def ta_stallning_till_revisionsanalys(analys_id: int, anv: Anvandare = Depends(krav_roll("redaktor"))) -> dict:
+        """Analysen håller fast att ett dokument som den citerar har ändrats."""
+        return _utfor(revisionsanalys.ta_stallning, analys_id, anv.epost)
 
     @app.get("/api/revision/{granskning_id}", dependencies=[Depends(krav_roll("lasare"))])
     def revisionsgranskning(granskning_id: int) -> dict:

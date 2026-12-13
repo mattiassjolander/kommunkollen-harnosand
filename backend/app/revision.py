@@ -1,4 +1,4 @@
-"""Revision (#337, steg 1): revisionens granskningar, rapporterna, nämndernas svar och kopplingsförslagen.
+"""Revision (#337): revisionens granskningar, rapporterna, nämndernas svar och kopplingsförslagen.
 
 Begreppen finns i GLOSSARY.md, avsnitt Revision. Hur kommunens sida läses står i `app.sources.revision`, hur uppgifterna
 läses ur en rapport i `app.revisionstolkning` och reglerna för förslagen i `app.revisionsforslag`.
@@ -16,6 +16,9 @@ insamlingen ger ett fel som syns på sidan Datakällor.
 bekräftar eller avvisar dem i Redaktion › Kopplingar (ADR-0002). Läsaren ser bara bekräftade kopplingar. En granskning
 utan rapport visas först när den har en bekräftad koppling. Hittas rapporten senare föreslås kopplingen också för den,
 och när den bekräftas avvisas den gamla, så att svaret bara står på ett ställe.
+
+**Analysen** (bedömningen, rekommendationerna och uppföljningen) ligger i `app.revisionsanalys`. Får en rapport eller
+ett svar en ny version märks analyserna som citerar det.
 """
 
 from __future__ import annotations
@@ -27,11 +30,11 @@ from datetime import date, datetime, timedelta, timezone
 
 import psycopg
 
-from . import behandlingar as behandlingar_, protokolltolkning, revisionsforslag, revisionstolkning
+from . import behandlingar as behandlingar_, protokolltolkning, revisionsanalys, revisionsforslag, revisionstolkning
 from .gallande_uppgifter import satt_rubriker
 from .revisionsforslag import Granskning
-from .revisionstolkning import ORGANNAMN, TYPNAMN
-from .sources.harnosand import ORGAN
+from .revisionsanalys import organet
+from .revisionstolkning import TYPNAMN
 from .sources.revision import SIDA, Revisionslank, Revisionslista
 
 DATAKALLA = "harnosand-revision"
@@ -71,6 +74,8 @@ def _ny_version(conn: psycopg.Connection, dokument_id: int, lank: Revisionslank,
         """,
         (dokument_id, 1 if senaste is None else senaste["version"] + 1, lank.url, lank.publicerad, sha, len(innehall),
          innehall, hamtad, korning_id, sidor, ocr, textfel))
+    if senaste is not None:
+        revisionsanalys.markera_andrat(conn, dokument_id, hamtad.date())
     return True
 
 
@@ -251,11 +256,6 @@ def foresla_kopplingar(conn: psycopg.Connection) -> dict[str, int]:
     return antal
 
 
-def _organ(organ_id: str) -> dict:
-    """Organet i API:t. `protokoll` säger om plattformen läser organets protokoll (beslut 1 i #337)."""
-    return {"id": organ_id, "namn": ORGANNAMN.get(organ_id, organ_id), "protokoll": organ_id in ORGAN}
-
-
 def _kopplingar(conn: psycopg.Connection, villkor: str, parametrar: dict) -> list[dict]:
     rader = conn.execute(
         f"""
@@ -279,7 +279,7 @@ def _kopplingar(conn: psycopg.Connection, villkor: str, parametrar: dict) -> lis
         "redaktor": r["redaktor"], "beslutad": r["beslutad"],
         "granskning": {"id": r["granskning_id"], "titel": r["titel"], "typ": r["typ"], "typnamn": TYPNAMN.get(r["typ"]),
                        "ar": r["ar"], "har_rapport": r["kalla"] == "rapport"},
-        "behandling": {"sammantrade": {"id": r["sammantrade_id"], "datum": r["datum"], "organ": _organ(r["organ"])},
+        "behandling": {"sammantrade": {"id": r["sammantrade_id"], "datum": r["datum"], "organ": organet(r["organ"])},
                        "paragraf": r["paragraf"], "rubrik": r["rubrik"]},
         "historik": historik[r["id"]],
     } for r in rader]
@@ -358,6 +358,7 @@ def _las(conn: psycopg.Connection, granskning_id: int | None = None) -> list[dic
     granskas = {(r["granskning_id"], r["organ"]) for r in conn.execute(
         "SELECT DISTINCT k.granskning_id, s.organ FROM revision_koppling k JOIN sammantrade s ON s.id = k.sammantrade_id "
         "WHERE k.status = 'forslag'")}
+    uppfoljning = revisionsanalys.uppfoljning(conn)
     ut = []
     for r in rader:
         # Organen som granskats, och de som har svarat utan att rapporten nämner dem.
@@ -365,11 +366,13 @@ def _las(conn: psycopg.Connection, granskning_id: int | None = None) -> list[dic
         ut.append({
             "id": r["id"], "titel": r["titel"], "ar": r["ar"], "typ": r["typ"], "typnamn": TYPNAMN.get(r["typ"]),
             "publicerad": r["publicerad"], "har_rapport": r["kalla"] == "rapport",
-            "organ": [{**_organ(o), "granskas": (r["id"], o) in granskas} for o in organ],
+            "organ": [{**organet(o), "granskas": (r["id"], o) in granskas} for o in organ],
             # Svaren i tidsordning. Ett organ kan ha svarat flera gånger.
             "svar": sorted(svar[r["id"]], key=lambda b: (str(b["sammantrade"]["datum"]), b["paragraf"])),
             "rapportdatum": r["rapportdatum"], "sista_svarsdag": r["sista_svarsdag"], "utford_av": r["utford_av"],
             "har_foljebrev": r["har_foljebrev"], "avvikelser": list(r["avvikelser"]),
+            # Ur den publicerade analysen. Utan analys är antalet okänt, inte noll.
+            "uppfoljning": uppfoljning.get(r["id"]),
         })
     # Den senast publicerade först. En granskning utan rapport står vid sitt första svar.
     ut.sort(key=lambda g: (g["ar"], str(g["publicerad"] or (g["svar"][0]["sammantrade"]["datum"] if g["svar"] else "")),
@@ -395,7 +398,7 @@ def las(conn: psycopg.Connection, granskning_id: int) -> dict | None:
         """, (granskning_id,)):
         d = dokument.setdefault(r["id"], {
             "id": r["id"], "slag": r["slag"], "titel": r["titel"], "kommunens_url": r["url"],
-            "organ": _organ(r["organ"]) if r["organ"] else None, "publicerad": r["publicerad"],
+            "organ": organet(r["organ"]) if r["organ"] else None, "publicerad": r["publicerad"],
             "borttagen": r["borttagen"], "versioner": []})
         d["versioner"].append({
             "version": r["version"], "kopia": f"/api/revision/dokument/{r['id']}/versioner/{r['version']}",
@@ -408,7 +411,9 @@ def las(conn: psycopg.Connection, granskning_id: int) -> dict | None:
     for s in rader[0]["svar"]:
         s |= protokolltolkning.beslutets_delar(beslut.get((s["sammantrade"]["id"], s["paragraf"])))
     return {**rader[0], "rapport": next((d for d in alla if d["slag"] == "rapport"), None),
-            "publicerade_svar": [d for d in alla if d["slag"] == "svar"], "kalla": _kalla(conn)}
+            "publicerade_svar": [d for d in alla if d["slag"] == "svar"], "kalla": _kalla(conn),
+            "analys": revisionsanalys.publicerad(conn, granskning_id),
+            "foljs_upp_av": revisionsanalys.foljs_upp_av(conn, granskning_id)}
 
 
 def fil(conn: psycopg.Connection, dokument_id: int, version: int) -> dict | None:
