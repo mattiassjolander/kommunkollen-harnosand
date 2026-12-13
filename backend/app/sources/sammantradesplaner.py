@@ -1,7 +1,8 @@
 """Härnösands kommun (harnosand.se): sammanträdesplanerna på de fem organens sidor.
 
-Varje organs sida har en tabell per år med kolumnerna Månad, Datum och Tid. Ändringar skrivs
-in som fritext i tabellen, t.ex. "Inställt", "Inställd", "OBS tiden: 11.00" och "(8/9 ställs in)".
+Varje organs sida har en tabell per år med kolumnerna Månad, Datum och Tid. Månadskolumnens rubrik
+kan vara tom. Ändringar skrivs in som fritext i tabellen, t.ex. "Inställt", "Inställd",
+"OBS tiden: 11.00" och "(8/9 ställs in)".
 Text som inte känns igen sparas som en anmärkning på raden och ger *delvis fel*.
 Lagringen görs i `app.sammantradesplan`.
 """
@@ -171,13 +172,24 @@ def tolka_tabell(organ: str, ar: int, tabell: str) -> tuple[list[Planrad], list[
     return rader, fel
 
 
+def _ar_plantabell(rubrik: list[str], tabell: str) -> bool:
+    """Månad | Datum | Tid. Kommunen lämnar ibland månadskolumnens rubrik tom, och då ska kolumnen
+    innehålla månader."""
+    if rubrik[1:3] != ["datum", "tid"]:
+        return False
+    if rubrik[0] == "månad":
+        return True
+    forsta = [_text(c[0]).lower() for tr in _RAD.findall(tabell)[1:] if (c := _CELL.findall(tr))]
+    return rubrik[0] == "" and any(f in MANADER for f in forsta)
+
+
 def tolka_sida(organ: str, url: str, sida: str) -> Sammantradesplan:
     """Alla tabeller med sammanträdesdagar på organets sida, med året ur rubriken."""
     plan = Sammantradesplan(organ=organ, url=url, ar=[])
     for m in _TABELL.finditer(sida):
         tabell = m[0]
         rubrik = [_text(c).lower() for c in _CELL.findall(_RAD.findall(tabell)[0])] if _RAD.search(tabell) else []
-        if rubrik[:3] != ["månad", "datum", "tid"]:
+        if not _ar_plantabell(rubrik, tabell):
             continue
         ar = _ar(tabell, sida[: m.start()])
         if ar is None:
