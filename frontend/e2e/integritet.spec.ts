@@ -45,6 +45,9 @@ test('Integritetspolicyn har avsnitten i ordning och visar platshållarna tydlig
   await expect(page.getByTestId('senast-aktiv')).toContainText('högst en gång per 5 minuter')
   await expect(page.getByTestId('senast-aktiv')).toContainText('3 månader')
   await expect(page.getByTestId('konton')).toContainText('med namn och utan e-postadress')
+  // Den som har arbetat med en uppgift sparas med e-postadress, som redaktionen ser men inte läsarna.
+  await expect(page.getByTestId('redaktionen')).toContainText('Bara redaktörer och utgivare ser den, inte läsarna')
+  await expect(page.getByTestId('konton')).toContainText('e-postadressen vid de uppgifter som personen har arbetat med')
   // Läsarkontona (#306): vad som sparas, att läsaren tar bort kontot själv, lagringstiden och den rättsliga grunden.
   const lasarkonton = page.getByTestId('lasarkonton')
   await expect(lasarkonton).toContainText('när kontot skapades och när du senast loggade in')
