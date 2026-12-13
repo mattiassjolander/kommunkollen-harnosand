@@ -231,11 +231,21 @@ ssh kommunkollen "cd /opt/kommunkollen && docker compose exec db psql -U kommunk
 
 Med `--prov` görs omtolkningen i en transaktion som rullas tillbaka, och inget sparas. Kommandot skriver ut vad
 som skulle ändras i ledamotsregistret (#165): nya namn, namn som tas bort, namnvarianter som slås ihop automatiskt
-och nya förslag till redaktionen, och sammanfattningen av varje sammanslagning av sammanträden. Databasen migreras inte, så kör det efter att den nya versionen startats.
+och nya förslag till redaktionen, sammanfattningen av varje sammanslagning av sammanträden och vilka granskningar av
+protokoll som skulle upphöra (#176). Databasen migreras inte, så kör det efter att den nya versionen startats.
 Omtolkningen håller transaktionen öppen i några minuter.
 
 ```bash
 ssh kommunkollen "cd /opt/kommunkollen && docker compose exec backend /app/.venv/bin/python -m app.tolka_om --prov"
+```
+
+Vid omtolkningen 2026-12-12 upphörde alla granskningar av protokoll, eftersom kolumnen för olästa tabeller (#321)
+räknades med i deras fingeravtryck. Det här kommandot låter granskningarna gälla igen där tolkningen är densamma som
+när protokollet granskades, och listar dem där den har ändrats. Kör det en gång, före nästa omtolkning. Utan `--utfor`
+visas bara vad som skulle göras:
+
+```bash
+ssh kommunkollen "cd /opt/kommunkollen && docker compose exec backend /app/.venv/bin/python -m app.aterstall_granskningar"
 ```
 
 Lagvarningarna (#243) räknas om efter varje insamling och omtolkning. För att se vad kontrollerna hittar utan att
