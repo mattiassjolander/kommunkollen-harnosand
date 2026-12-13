@@ -11,7 +11,7 @@ from __future__ import annotations
 from datetime import date
 
 import pytest
-from conftest import skapa_app
+from conftest import Klient, skapa_app
 from fastapi.testclient import TestClient
 from test_protokoll import kf
 from test_rattelser import logga_in, publicerad
@@ -25,7 +25,7 @@ MANDAT_2022 = {"S": 17, "V": 3, "MP": 3, "C": 4, "L": 1, "M": 7, "KD": 2, "SD": 
 
 @pytest.fixture
 def api(database_url: str, google) -> TestClient:
-    a = TestClient(skapa_app(database_url, google, kallor=[*kf(), Valmyndigheten(anrop_per_sekund=None)],
+    a = Klient(skapa_app(database_url, google, kallor=[*kf(), Valmyndigheten(anrop_per_sekund=None)],
                              anonym_lasning=True))
     logga_in(a, "redaktor")
     svar = a.post("/api/insamlingar")
@@ -140,7 +140,7 @@ def test_motioner_per_parti_med_okant_parti_sist(api):
 
 
 def test_per_mandat_saknas_utan_valdata(database_url, google):
-    a = TestClient(skapa_app(database_url, google, kallor=kf(), anonym_lasning=True))
+    a = Klient(skapa_app(database_url, google, kallor=kf(), anonym_lasning=True))
     logga_in(a, "redaktor")
     assert a.post("/api/insamlingar").json()["status"] == "lyckad"
     t = listor(a)

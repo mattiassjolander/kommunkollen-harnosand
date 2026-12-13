@@ -47,6 +47,28 @@ export interface Serie {
 /** Kastas när API:t svarar 401. Appen visar då inloggningssidan. */
 export class EjInloggad extends Error {}
 
+/** Kastas när uppgiften har ändrats sedan den hämtades (#330). Vyn visar beskedet och hämtar den nya versionen. */
+export class Andrad extends Error {}
+
+/** Felet i ett svar som inte gick bra, med API:ts förklaring. */
+async function svarsfel(svar: Response): Promise<Error> {
+  const fel = await svar.json().catch(() => null)
+  const text = fel?.detail ?? `API-fel ${svar.status}`
+  return fel?.kod === 'andrad' ? new Andrad(text) : new Error(text)
+}
+
+/**
+ * En uppgift med publiceringsflöde (#330). Markören anger vilken version som visas, och skickas med när uppgiften
+ * godkänns, återkallas, kasseras eller sparas. Har uppgiften ändrats sedan dess nekar API:t.
+ */
+export interface Versionerad {
+  id: number
+  versionsmarkor: string
+}
+/** Uppgiften så som den visas. Några typer har markören bara i redaktionens listor; saknas den nekar API:t. */
+type Visad = Pick<Versionerad, 'id'> & Partial<Versionerad>
+const sedd = (u: Visad, motivering?: string) => ({ versionsmarkor: u.versionsmarkor, motivering })
+
 export interface Jag {
   epost: string
   namn: string
@@ -1769,7 +1791,7 @@ export interface NyRattelse {
   felet_i: FeletI
 }
 
-export interface Rattelse extends Omit<NyRattelse, 'paragraf' | 'votering' | 'namn' | 'felet_i'> {
+export interface Rattelse extends Versionerad, Omit<NyRattelse, 'paragraf' | 'votering' | 'namn' | 'felet_i'> {
   id: number
   sammantrade: { id: number; datum: string | null; organ: Organ }
   paragraf: number | null
@@ -1802,7 +1824,7 @@ async function skrivRattelse(url: string, metod: string, data?: unknown): Promis
     body: data === undefined ? undefined : JSON.stringify(data),
   })
   if (svar.status === 401) throw new EjInloggad()
-  if (!svar.ok) throw new Error((await svar.json().catch(() => null))?.detail ?? `API-fel ${svar.status}`)
+  if (!svar.ok) throw await svarsfel(svar)
   return svar.status === 204 ? null : svar.json()
 }
 
@@ -1814,20 +1836,20 @@ export async function hamtaRattelser(status?: Rattelsestatus): Promise<Rattelse[
   return svar.json()
 }
 export const skapaRattelse = (r: NyRattelse) => skrivRattelse('/api/rattelser', 'POST', r) as Promise<Rattelse>
-export const granskaRattelse = (id: number) =>
-  skrivRattelse(`/api/rattelser/${id}/granskning`, 'POST') as Promise<Rattelse>
-export const publiceraRattelse = (id: number) =>
-  skrivRattelse(`/api/rattelser/${id}/publicering`, 'POST') as Promise<Rattelse>
+export const granskaRattelse = (u: Visad) =>
+  skrivRattelse(`/api/rattelser/${u.id}/granskning`, 'POST', sedd(u)) as Promise<Rattelse>
+export const publiceraRattelse = (u: Visad) =>
+  skrivRattelse(`/api/rattelser/${u.id}/publicering`, 'POST', sedd(u)) as Promise<Rattelse>
 export const taBortRattelse = (id: number) => skrivRattelse(`/api/rattelser/${id}`, 'DELETE')
 /** En ny version av en granskad eller publicerad rättelse, som utkast (#74). */
 export const nyVersionAvRattelse = (id: number, data: { nytt?: unknown; motivering: string; felet_i: FeletI | null }) =>
   skrivRattelse(`/api/rattelser/${id}/versioner`, 'POST', data) as Promise<Rattelse>
 /** En utgivare återkallar en publicerad rättelse direkt. Tolkningen gäller igen. */
-export const aterkallaRattelse = (id: number, motivering: string) =>
-  skrivRattelse(`/api/rattelser/${id}/aterkallelse`, 'POST', { motivering }) as Promise<Rattelse>
+export const aterkallaRattelse = (u: Visad, motivering: string) =>
+  skrivRattelse(`/api/rattelser/${u.id}/aterkallelse`, 'POST', sedd(u, motivering)) as Promise<Rattelse>
 /** En utgivare kasserar ett utkast eller en granskad rättelse som inte ska publiceras, till exempel en dubblett (#204). */
-export const kasseraRattelse = (id: number, motivering: string) =>
-  skrivRattelse(`/api/rattelser/${id}/kassering`, 'POST', { motivering }) as Promise<Rattelse>
+export const kasseraRattelse = (u: Visad, motivering: string) =>
+  skrivRattelse(`/api/rattelser/${u.id}/kassering`, 'POST', sedd(u, motivering)) as Promise<Rattelse>
 
 // Granskade protokoll (#176): en redaktör eller utgivare granskar hela protokollet.
 
@@ -2076,7 +2098,7 @@ export interface Budgetforslag {
     ramar: (Differens & { organ: string })[]
   } | null
 }
-export interface Budgetutkast extends Budgetforslag, Aterkallelse {
+export interface Budgetutkast extends Budgetforslag, Aterkallelse, Versionerad {
   redaktorer: string[]
   granskad_av: string | null
   granskad: string | null
@@ -2120,7 +2142,7 @@ export interface Planforutsattningar {
   publicerad: string | null
   andring: Andring | null
 }
-export interface Planutkast extends Planforutsattningar, Aterkallelse {
+export interface Planutkast extends Planforutsattningar, Aterkallelse, Versionerad {
   redaktorer: string[]
   granskad_av: string | null
   granskad: string | null
@@ -2263,12 +2285,13 @@ export async function hamtaBudgetutkast(status?: Budgetstatus): Promise<Budgetut
 }
 export const andraBudgetforslag = (
   id: number,
+  versionsmarkor: string,
   data: Partial<Pick<Budgetforslag, 'partier' | 'titel' | 'antagen' | 'anmarkning'>> & { uppgifter?: Budgetuppgifterin },
-) => skrivRattelse(`/api/budgetforslag/${id}`, 'PATCH', data) as unknown as Promise<Budgetutkast>
-export const granskaBudgetforslag = (id: number) =>
-  skrivRattelse(`/api/budgetforslag/${id}/granskning`, 'POST') as unknown as Promise<Budgetutkast>
-export const publiceraBudgetforslag = (id: number) =>
-  skrivRattelse(`/api/budgetforslag/${id}/publicering`, 'POST') as unknown as Promise<Budgetutkast>
+) => skrivRattelse(`/api/budgetforslag/${id}`, 'PATCH', { ...data, versionsmarkor }) as unknown as Promise<Budgetutkast>
+export const granskaBudgetforslag = (u: Visad) =>
+  skrivRattelse(`/api/budgetforslag/${u.id}/granskning`, 'POST', sedd(u)) as unknown as Promise<Budgetutkast>
+export const publiceraBudgetforslag = (u: Visad) =>
+  skrivRattelse(`/api/budgetforslag/${u.id}/publicering`, 'POST', sedd(u)) as unknown as Promise<Budgetutkast>
 /** En ny version av ett publicerat eller återkallat förslag, som utkast med samma uppgifter (#76). */
 export const nyVersionAvBudgetforslag = (id: number, motivering: string) =>
   skrivRattelse(`/api/budgetforslag/${id}/versioner`, 'POST', { motivering }) as unknown as Promise<Budgetutkast>
@@ -2276,11 +2299,11 @@ export const nyVersionAvBudgetforslag = (id: number, motivering: string) =>
 export const hamtaTidigareForslag = (id: number) =>
   hamtaEllerSaknas<Budgetforslag & { status: Budgetstatus }>(`/api/budget/tidigare/forslag/${id}`)
 /** En utgivare återkallar ett publicerat förslag direkt, med motivering (#76). */
-export const aterkallaBudgetforslag = (id: number, motivering: string) =>
-  skrivRattelse(`/api/budgetforslag/${id}/aterkallelse`, 'POST', { motivering }) as unknown as Promise<Budgetutkast>
+export const aterkallaBudgetforslag = (u: Visad, motivering: string) =>
+  skrivRattelse(`/api/budgetforslag/${u.id}/aterkallelse`, 'POST', sedd(u, motivering)) as unknown as Promise<Budgetutkast>
 /** En utgivare kasserar ett utkast eller ett granskat förslag som inte ska publiceras, till exempel fel fil (#206). */
-export const kasseraBudgetforslag = (id: number, motivering: string) =>
-  skrivRattelse(`/api/budgetforslag/${id}/kassering`, 'POST', { motivering }) as unknown as Promise<Budgetutkast>
+export const kasseraBudgetforslag = (u: Visad, motivering: string) =>
+  skrivRattelse(`/api/budgetforslag/${u.id}/kassering`, 'POST', sedd(u, motivering)) as unknown as Promise<Budgetutkast>
 export async function hamtaPlanutkast(status?: Budgetstatus): Promise<Planutkast[]> {
   const svar = await fetch(`/api/planforutsattningar${status ? `?status=${status}` : ''}`)
   if (svar.status === 401) throw new EjInloggad()
@@ -2288,27 +2311,27 @@ export async function hamtaPlanutkast(status?: Budgetstatus): Promise<Planutkast
   if (!svar.ok) throw new Error(`API-fel ${svar.status}`)
   return svar.json()
 }
-export const granskaPlanforutsattningar = (id: number) =>
-  skrivRattelse(`/api/planforutsattningar/${id}/granskning`, 'POST') as unknown as Promise<Planutkast>
-export const publiceraPlanforutsattningar = (id: number) =>
-  skrivRattelse(`/api/planforutsattningar/${id}/publicering`, 'POST') as unknown as Promise<Planutkast>
+export const granskaPlanforutsattningar = (u: Visad) =>
+  skrivRattelse(`/api/planforutsattningar/${u.id}/granskning`, 'POST', sedd(u)) as unknown as Promise<Planutkast>
+export const publiceraPlanforutsattningar = (u: Visad) =>
+  skrivRattelse(`/api/planforutsattningar/${u.id}/publicering`, 'POST', sedd(u)) as unknown as Promise<Planutkast>
 /** Uppgifterna i planförutsättningarna, som de skickas när ett utkast rättas i gränssnittet (#76). */
 export interface Planuppgifterin {
   skattesats: { procent: number; kalla: string }
   tabeller: Record<Plantabell, { post: string; mnkr: number; kalla: string }[]>
 }
-export const andraPlanforutsattningar = (id: number, uppgifter: Planuppgifterin) =>
-  skrivRattelse(`/api/planforutsattningar/${id}`, 'PATCH', { uppgifter }) as unknown as Promise<Planutkast>
+export const andraPlanforutsattningar = (id: number, versionsmarkor: string, uppgifter: Planuppgifterin) =>
+  skrivRattelse(`/api/planforutsattningar/${id}`, 'PATCH', { uppgifter, versionsmarkor }) as unknown as Promise<Planutkast>
 export const nyVersionAvPlanforutsattningar = (id: number, motivering: string) =>
   skrivRattelse(`/api/planforutsattningar/${id}/versioner`, 'POST', { motivering }) as unknown as Promise<Planutkast>
 export const hamtaTidigarePlan = (id: number) =>
   hamtaEllerSaknas<Planforutsattningar>(`/api/budget/tidigare/planforutsattningar/${id}`)
 /** En utgivare återkallar publicerade planförutsättningar direkt, med motivering (#76). */
-export const aterkallaPlanforutsattningar = (id: number, motivering: string) =>
-  skrivRattelse(`/api/planforutsattningar/${id}/aterkallelse`, 'POST', { motivering }) as unknown as Promise<Planutkast>
+export const aterkallaPlanforutsattningar = (u: Visad, motivering: string) =>
+  skrivRattelse(`/api/planforutsattningar/${u.id}/aterkallelse`, 'POST', sedd(u, motivering)) as unknown as Promise<Planutkast>
 /** En utgivare kasserar ett utkast eller granskade planförutsättningar som inte ska publiceras (#208). */
-export const kasseraPlanforutsattningar = (id: number, motivering: string) =>
-  skrivRattelse(`/api/planforutsattningar/${id}/kassering`, 'POST', { motivering }) as unknown as Promise<Planutkast>
+export const kasseraPlanforutsattningar = (u: Visad, motivering: string) =>
+  skrivRattelse(`/api/planforutsattningar/${u.id}/kassering`, 'POST', sedd(u, motivering)) as unknown as Promise<Planutkast>
 
 // Sammanträdesplaner (#68): organens planer så som webbsidan visar dem, och skillnaderna mot besluten i
 // protokollen. Bara för redaktionen.
@@ -2467,7 +2490,7 @@ export const hamtaArendeunderlag = (id: number | string) => hamtaEllerSaknas<Are
 // Fastställd partitillhörighet per period (#100, ADR-0006)
 
 export type Periodstatus = 'utkast' | 'granskad' | 'publicerad' | 'ersatt' | 'aterkallad'
-export interface Partitillhorighet {
+export interface Partitillhorighet extends Versionerad {
   id: number
   /** Personen, under huvudnamnet. */
   ledamot: { id: number; namn: string }
@@ -2511,18 +2534,19 @@ export async function hamtaPartitillhorigheter(): Promise<Partitillhorighet[]> {
 }
 export const skapaPartitillhorighet = (p: NyPartitillhorighet) => skrivPeriod('/api/partitillhorighet', 'POST', p)
 export const taBortPartitillhorighet = (id: number) => skrivRattelse(`/api/partitillhorighet/${id}`, 'DELETE')
-export const granskaPartitillhorighet = (id: number) => skrivPeriod(`/api/partitillhorighet/${id}/granskning`, 'POST')
-export const publiceraPartitillhorighet = (id: number) =>
-  skrivPeriod(`/api/partitillhorighet/${id}/publicering`, 'POST')
+export const granskaPartitillhorighet = (u: Visad) =>
+  skrivPeriod(`/api/partitillhorighet/${u.id}/granskning`, 'POST', sedd(u))
+export const publiceraPartitillhorighet = (u: Visad) =>
+  skrivPeriod(`/api/partitillhorighet/${u.id}/publicering`, 'POST', sedd(u))
 /** En ny version av en granskad eller publicerad period, som utkast. Den ersätter den gamla när den publiceras. */
 export const nyVersionAvPartitillhorighet = (id: number, data: Partial<Omit<NyPartitillhorighet, 'ledamot_id'>>) =>
   skrivPeriod(`/api/partitillhorighet/${id}/versioner`, 'POST', data)
 /** En utgivare återkallar en publicerad period direkt. Protokollen gäller igen. */
-export const aterkallaPartitillhorighet = (id: number, motivering: string) =>
-  skrivPeriod(`/api/partitillhorighet/${id}/aterkallelse`, 'POST', { motivering })
+export const aterkallaPartitillhorighet = (u: Visad, motivering: string) =>
+  skrivPeriod(`/api/partitillhorighet/${u.id}/aterkallelse`, 'POST', sedd(u, motivering))
 // Ett utkast eller en granskad period som inte ska publiceras, till exempel en dubblett (#202).
-export const kasseraPartitillhorighet = (id: number, motivering: string) =>
-  skrivPeriod(`/api/partitillhorighet/${id}/kassering`, 'POST', { motivering })
+export const kasseraPartitillhorighet = (u: Visad, motivering: string) =>
+  skrivPeriod(`/api/partitillhorighet/${u.id}/kassering`, 'POST', sedd(u, motivering))
 
 /** En föreslagen period ur närvarolistorna, med belägg (#100, del 2). */
 export interface Periodforslag {
@@ -2553,10 +2577,14 @@ export const skapaPeriodbatch = (data: {
   motivering: string
   perioder: (NyPartitillhorighet | Omit<NyPartitillhorighet, 'motivering'>)[]
 }) => skrivRattelse('/api/partitillhorighet/batcher', 'POST', data) as unknown as Promise<Partitillhorighet[]>
-export const granskaPeriodbatch = (batch: number) =>
-  skrivRattelse(`/api/partitillhorighet/batcher/${batch}/granskning`, 'POST') as unknown as Promise<Partitillhorighet[]>
-export const publiceraPeriodbatch = (batch: number) =>
-  skrivRattelse(`/api/partitillhorighet/batcher/${batch}/publicering`, 'POST') as unknown as Promise<Partitillhorighet[]>
+/** Batchens perioder som utgivaren ser dem. Har någon ändrats nekas hela batchen (#330). */
+const versioner = (perioder: Versionerad[]) => ({
+  versioner: Object.fromEntries(perioder.map((p) => [p.id, p.versionsmarkor])),
+})
+export const granskaPeriodbatch = (batch: number, perioder: Versionerad[]) =>
+  skrivRattelse(`/api/partitillhorighet/batcher/${batch}/granskning`, 'POST', versioner(perioder)) as unknown as Promise<Partitillhorighet[]>
+export const publiceraPeriodbatch = (batch: number, perioder: Versionerad[]) =>
+  skrivRattelse(`/api/partitillhorighet/batcher/${batch}/publicering`, 'POST', versioner(perioder)) as unknown as Promise<Partitillhorighet[]>
 
 /** En krock: närvarolistan anger ett annat parti än personens fastställda partitillhörighet (#100, del 3). */
 export interface Krock {
@@ -2731,7 +2759,7 @@ export interface Uppfoljning {
   andring: { motivering: string; tidigare: number; publicerad: string | null } | null
   aterkallad?: boolean
 }
-export interface Uppfoljningsutkast extends Omit<Uppfoljning, 'aterkallad'> {
+export interface Uppfoljningsutkast extends Versionerad, Omit<Uppfoljning, 'aterkallad'> {
   redaktorer: string[]
   granskad_av: string | null
   publicerad_av: string | null
@@ -2753,15 +2781,15 @@ export async function hamtaUppfoljningsutkast(status?: Budgetstatus): Promise<Up
   if (!svar.ok) throw new Error(`API-fel ${svar.status}`)
   return svar.json()
 }
-export const granskaUppfoljning = (id: number) =>
-  skrivRattelse(`/api/uppfoljning/${id}/granskning`, 'POST') as unknown as Promise<Uppfoljningsutkast>
-export const publiceraUppfoljning = (id: number) =>
-  skrivRattelse(`/api/uppfoljning/${id}/publicering`, 'POST') as unknown as Promise<Uppfoljningsutkast>
-export const aterkallaUppfoljning = (id: number, motivering: string) =>
-  skrivRattelse(`/api/uppfoljning/${id}/aterkallelse`, 'POST', { motivering }) as unknown as Promise<Uppfoljningsutkast>
+export const granskaUppfoljning = (u: Visad) =>
+  skrivRattelse(`/api/uppfoljning/${u.id}/granskning`, 'POST', sedd(u)) as unknown as Promise<Uppfoljningsutkast>
+export const publiceraUppfoljning = (u: Visad) =>
+  skrivRattelse(`/api/uppfoljning/${u.id}/publicering`, 'POST', sedd(u)) as unknown as Promise<Uppfoljningsutkast>
+export const aterkallaUppfoljning = (u: Visad, motivering: string) =>
+  skrivRattelse(`/api/uppfoljning/${u.id}/aterkallelse`, 'POST', sedd(u, motivering)) as unknown as Promise<Uppfoljningsutkast>
 /** En utgivare kasserar ett utkast eller en granskad uppföljning som inte ska publiceras, till exempel fel fil (#207). */
-export const kasseraUppfoljning = (id: number, motivering: string) =>
-  skrivRattelse(`/api/uppfoljning/${id}/kassering`, 'POST', { motivering }) as unknown as Promise<Uppfoljningsutkast>
+export const kasseraUppfoljning = (u: Visad, motivering: string) =>
+  skrivRattelse(`/api/uppfoljning/${u.id}/kassering`, 'POST', sedd(u, motivering)) as unknown as Promise<Uppfoljningsutkast>
 
 // Sammansättning: kön och ålder bland kandidater, valda och tjänstgörande (#65)
 
@@ -2846,7 +2874,7 @@ export interface Valkoppling {
 
 export type Personuppgiftsstatus = 'utkast' | 'granskad' | 'publicerad' | 'aterkallad'
 
-export interface Personuppgift {
+export interface Personuppgift extends Versionerad {
   id: number
   ledamot: { id: number; namn: string }
   kon: 'K' | 'M' | null
@@ -2879,7 +2907,7 @@ async function skrivSammansattning<T>(url: string, metod = 'POST', data?: unknow
     body: data === undefined ? undefined : JSON.stringify(data),
   })
   if (svar.status === 401) throw new EjInloggad()
-  if (!svar.ok) throw new Error((await svar.json().catch(() => null))?.detail ?? `API-fel ${svar.status}`)
+  if (!svar.ok) throw await svarsfel(svar)
   return svar.status === 204 ? (null as T) : svar.json()
 }
 
@@ -2895,13 +2923,13 @@ export const skapaPersonuppgift = (u: { ledamot_id: number; kon: string | null; 
   skrivSammansattning<Personuppgift>('/api/sammansattning/uppgifter', 'POST', u)
 export const taBortPersonuppgift = (id: number) =>
   skrivSammansattning<null>(`/api/sammansattning/uppgifter/${id}`, 'DELETE')
-export const granskaPersonuppgift = (id: number) =>
-  skrivSammansattning<Personuppgift>(`/api/sammansattning/uppgifter/${id}/granskning`)
-export const publiceraPersonuppgift = (id: number) =>
-  skrivSammansattning<Personuppgift>(`/api/sammansattning/uppgifter/${id}/publicering`)
+export const granskaPersonuppgift = (u: Visad) =>
+  skrivSammansattning<Personuppgift>(`/api/sammansattning/uppgifter/${u.id}/granskning`, 'POST', sedd(u))
+export const publiceraPersonuppgift = (u: Visad) =>
+  skrivSammansattning<Personuppgift>(`/api/sammansattning/uppgifter/${u.id}/publicering`, 'POST', sedd(u))
 /** En utgivare kasserar ett utkast eller en granskad uppgift som inte ska publiceras (#205). */
-export const kasseraPersonuppgift = (id: number, motivering: string) =>
-  skrivSammansattning<Personuppgift>(`/api/sammansattning/uppgifter/${id}/kassering`, 'POST', { motivering })
+export const kasseraPersonuppgift = (u: Visad, motivering: string) =>
+  skrivSammansattning<Personuppgift>(`/api/sammansattning/uppgifter/${u.id}/kassering`, 'POST', sedd(u, motivering))
 
 // Rankningar (#66): externa aktörers jämförelser av kommunerna, t.ex. företagsklimat och miljöbästa kommun.
 
@@ -3286,6 +3314,8 @@ export interface Stalle {
 }
 
 export interface Motstridighet {
+  /** Finns i listorna som en utgivare arbetar med (#330). */
+  versionsmarkor?: string
   id: number
   typ: Motstridighetstyp
   typnamn: string
@@ -3338,13 +3368,14 @@ export const hamtaMotstridigheter = (filter: { typ?: string; status?: string } =
   hamta<Motstridigheter>(`/api/motstridigheter${parametrar(filter)}`)
 export const hamtaMotstridighetsforslag = (filter: { granskning?: string; typ?: string; dokument?: string } = {}) =>
   hamta<Motstridighetsforslag>(`/api/motstridigheter/forslag${parametrar(filter)}`)
-export const granskaMotstridighet = (id: number) => skrivSammansattning<Motstridighet>(`/api/motstridigheter/${id}/granskning`)
-export const publiceraMotstridighet = (id: number) =>
-  skrivSammansattning<Motstridighet>(`/api/motstridigheter/${id}/publicering`)
-export const avvisaMotstridighet = (id: number, motivering: string) =>
-  skrivSammansattning<Motstridighet>(`/api/motstridigheter/${id}/avvisning`, 'POST', { motivering })
-export const aterkallaMotstridighet = (id: number, motivering: string) =>
-  skrivSammansattning<Motstridighet>(`/api/motstridigheter/${id}/aterkallelse`, 'POST', { motivering })
+export const granskaMotstridighet = (u: Visad) =>
+  skrivSammansattning<Motstridighet>(`/api/motstridigheter/${u.id}/granskning`, 'POST', sedd(u))
+export const publiceraMotstridighet = (u: Visad) =>
+  skrivSammansattning<Motstridighet>(`/api/motstridigheter/${u.id}/publicering`, 'POST', sedd(u))
+export const avvisaMotstridighet = (u: Visad, motivering: string) =>
+  skrivSammansattning<Motstridighet>(`/api/motstridigheter/${u.id}/avvisning`, 'POST', sedd(u, motivering))
+export const aterkallaMotstridighet = (u: Visad, motivering: string) =>
+  skrivSammansattning<Motstridighet>(`/api/motstridigheter/${u.id}/aterkallelse`, 'POST', sedd(u, motivering))
 export const sattMotstridighetsstatus = (id: number, status: Motstridighetsstatus, datum: string, anteckning: string) =>
   skrivSammansattning<Motstridighet>(`/api/motstridigheter/${id}/status`, 'POST', {
     status,
@@ -3381,6 +3412,8 @@ export interface Processteg {
 }
 
 export interface Process {
+  /** Finns i listorna som en utgivare arbetar med (#330). */
+  versionsmarkor?: string
   id: number
   namn: string
   beskrivning: string | null
@@ -3407,12 +3440,14 @@ export const hamtaProcesserForRedaktionen = () =>
   hamta<{ processer: Process[]; andrade: Process[] }>('/api/processer/redaktion')
 export const laggTillProcess = (namn: string, beskrivning: string) =>
   skrivSammansattning<Process>('/api/processer', 'POST', { namn, beskrivning })
-export const granskaProcess = (id: number) => skrivSammansattning<Process>(`/api/processer/${id}/granskning`)
-export const publiceraProcess = (id: number) => skrivSammansattning<Process>(`/api/processer/${id}/publicering`)
-export const avvisaProcess = (id: number, motivering: string) =>
-  skrivSammansattning<Process>(`/api/processer/${id}/avvisning`, 'POST', { motivering })
-export const aterkallaProcess = (id: number, motivering: string) =>
-  skrivSammansattning<Process>(`/api/processer/${id}/aterkallelse`, 'POST', { motivering })
+export const granskaProcess = (u: Visad) =>
+  skrivSammansattning<Process>(`/api/processer/${u.id}/granskning`, 'POST', sedd(u))
+export const publiceraProcess = (u: Visad) =>
+  skrivSammansattning<Process>(`/api/processer/${u.id}/publicering`, 'POST', sedd(u))
+export const avvisaProcess = (u: Visad, motivering: string) =>
+  skrivSammansattning<Process>(`/api/processer/${u.id}/avvisning`, 'POST', sedd(u, motivering))
+export const aterkallaProcess = (u: Visad, motivering: string) =>
+  skrivSammansattning<Process>(`/api/processer/${u.id}/aterkallelse`, 'POST', sedd(u, motivering))
 export const taStallningTillProcessteg = (id: number, steg: number) =>
   skrivSammansattning<Process>(`/api/processer/${id}/steg/${steg}/stallning`)
 
@@ -3558,7 +3593,7 @@ export interface Sammantradesartikel extends Artikellank {
 export const TIDNINGSARTIKLAR = 'tidningsartiklar'
 
 /** Redaktionens vy av en länk, med granskningsflödet. */
-export interface Artikellanksrad extends Artikellank {
+export interface Artikellanksrad extends Artikellank, Versionerad {
   status: Artikellankstatus
   redaktor: string
   skapad: string
@@ -3578,7 +3613,7 @@ async function skrivArtikellank(url: string, metod: string, data?: unknown): Pro
     body: data === undefined ? undefined : JSON.stringify(data),
   })
   if (svar.status === 401) throw new EjInloggad()
-  if (!svar.ok) throw new Error((await svar.json().catch(() => null))?.detail ?? `API-fel ${svar.status}`)
+  if (!svar.ok) throw await svarsfel(svar)
   return svar.status === 204 ? null : svar.json()
 }
 
@@ -3591,15 +3626,15 @@ export async function hamtaArtikellankar(): Promise<Artikellanksrad[]> {
 }
 export const skapaArtikellank = (l: NyArtikellank) =>
   skrivArtikellank('/api/artikellankar', 'POST', l) as Promise<Artikellanksrad>
-export const granskaArtikellank = (id: number) =>
-  skrivArtikellank(`/api/artikellankar/${id}/granskning`, 'POST') as Promise<Artikellanksrad>
-export const publiceraArtikellank = (id: number) =>
-  skrivArtikellank(`/api/artikellankar/${id}/publicering`, 'POST') as Promise<Artikellanksrad>
+export const granskaArtikellank = (u: Visad) =>
+  skrivArtikellank(`/api/artikellankar/${u.id}/granskning`, 'POST', sedd(u)) as Promise<Artikellanksrad>
+export const publiceraArtikellank = (u: Visad) =>
+  skrivArtikellank(`/api/artikellankar/${u.id}/publicering`, 'POST', sedd(u)) as Promise<Artikellanksrad>
 export const taBortArtikellank = (id: number) => skrivArtikellank(`/api/artikellankar/${id}`, 'DELETE')
-export const aterkallaArtikellank = (id: number, motivering: string) =>
-  skrivArtikellank(`/api/artikellankar/${id}/aterkallelse`, 'POST', { motivering }) as Promise<Artikellanksrad>
-export const kasseraArtikellank = (id: number, motivering: string) =>
-  skrivArtikellank(`/api/artikellankar/${id}/kassering`, 'POST', { motivering }) as Promise<Artikellanksrad>
+export const aterkallaArtikellank = (u: Visad, motivering: string) =>
+  skrivArtikellank(`/api/artikellankar/${u.id}/aterkallelse`, 'POST', sedd(u, motivering)) as Promise<Artikellanksrad>
+export const kasseraArtikellank = (u: Visad, motivering: string) =>
+  skrivArtikellank(`/api/artikellankar/${u.id}/kassering`, 'POST', sedd(u, motivering)) as Promise<Artikellanksrad>
 
 // Voteringar: hur partierna röstade, sida vid sida (#295)
 

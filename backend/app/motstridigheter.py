@@ -38,6 +38,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 from . import db, kalender
+from .publicering import Flode, Konflikt, Ogiltig, Texter
 from .styrande_dokument import faststallt_organ, giltighet, normalisera_diarienummer
 
 TYPER = {
@@ -54,18 +55,6 @@ UTANFOR = re.compile(r"överförmyndar", re.IGNORECASE)
 
 _FORBJUDNA = re.compile(r"\b(?:fel(?:et|en|a)?|brist\w*|slarv\w*)\b|motsäger\s+sig\s+själv", re.IGNORECASE)
 _MENING = re.compile(r"[.!?](?=\s+[A-ZÅÄÖ\"”]|\s*$)")
-
-
-class Ogiltig(ValueError):
-    pass
-
-
-class EjTillatet(Exception):
-    pass
-
-
-class Konflikt(Exception):
-    pass
 
 
 def kontrollera_forklaring(text: Any) -> str:
@@ -328,69 +317,30 @@ def markera_andrat(conn: psycopg.Connection, dokument_id: int, dag: date) -> Non
 # Granskning och status
 
 
+# Granska, publicera, återkalla och avvisa (#330). Läget hos kommunen och märkningen "Dokumentet har ändrats" ingår i
+# innehållet: de visas på motstridigheten och kan påverka om den håller.
+FLODE = Flode(
+    "motstridighet", redaktor="redaktorer", avvisas=True,
+    innehall=("typ", "forklaring", "citat", "uppgift", "dokument_ids", "versioner", "kalla", "grund", "anmalan",
+              "anmalan_datum", "anteckning", "dokument_andrat"),
+    ovrigt=("nyckel",),  # räknas fram ur typen, dokumenten och citaten
+    las=lambda conn, i: las(conn, i, redaktion=True),
+    texter=Texter("förslaget", "en publicerad motstridighet", "ett granskat förslag",
+                  "Ingen godkänner ett förslag som hen själv har läst in", namn="Motstridigheten"),
+)
+granska, publicera, aterkalla, avvisa = FLODE.granska, FLODE.publicera, FLODE.aterkalla, FLODE.kassera
+
+
 def _rad(conn: psycopg.Connection, mid: int) -> dict:
-    r = conn.execute("SELECT * FROM motstridighet WHERE id = %s", (mid,)).fetchone()
+    r = conn.execute(f"SELECT *, {FLODE.markor()} AS versionsmarkor FROM motstridighet WHERE id = %s", (mid,)).fetchone()
     if r is None:
         raise LookupError(f"Motstridigheten {mid} finns inte")
     return r
 
 
-def _godkann(conn: psycopg.Connection, mid: int, utgivare: str, fran: str) -> dict:
-    r = _rad(conn, mid)
-    if utgivare in r["redaktorer"]:
-        raise EjTillatet("Ingen godkänner ett förslag som hen själv har läst in")
-    if r["status"] != fran:
-        raise Konflikt(f"Förslaget är {r['status']}, inte {fran}")
-    return r
-
-
-def granska(conn: psycopg.Connection, mid: int, utgivare: str, nu: datetime) -> dict:
-    _godkann(conn, mid, utgivare, "utkast")
-    conn.execute("UPDATE motstridighet SET status = 'granskad', granskad_av = %s, granskad = %s WHERE id = %s",
-                 (utgivare, nu, mid))
-    conn.commit()
-    return las(conn, mid, redaktion=True)
-
-
-def publicera(conn: psycopg.Connection, mid: int, utgivare: str, nu: datetime) -> dict:
-    _godkann(conn, mid, utgivare, "granskad")
-    conn.execute("UPDATE motstridighet SET status = 'publicerad', publicerad_av = %s, publicerad = %s WHERE id = %s",
-                 (utgivare, nu, mid))
-    conn.commit()
-    return las(conn, mid, redaktion=True)
-
-
-def _motivering(data: dict, vad: str) -> str:
-    m = (data.get("motivering") or "").strip() if isinstance(data, dict) else ""
-    if not m:
-        raise Ogiltig(f"Ange varför förslaget {vad}")
-    return m
-
-
-def avvisa(conn: psycopg.Connection, mid: int, data: dict, utgivare: str, nu: datetime) -> dict:
-    """Ett förslag som inte håller avvisas i granskningen, med motivering."""
-    r = _rad(conn, mid)
-    if r["status"] not in ("utkast", "granskad"):
-        raise Konflikt(f"Bara ett utkast eller ett granskat förslag kan avvisas, det här är {r['status']}")
-    conn.execute("UPDATE motstridighet SET status = 'avvisad', avvisad_av = %s, avvisad = %s, avvisning = %s "
-                 "WHERE id = %s", (utgivare, nu, _motivering(data, "avvisas"), mid))
-    conn.commit()
-    return las(conn, mid, redaktion=True)
-
-
-def aterkalla(conn: psycopg.Connection, mid: int, data: dict, utgivare: str, nu: datetime) -> dict:
-    """En utgivare återkallar en publicerad motstridighet direkt, med motivering."""
-    r = _rad(conn, mid)
-    if r["status"] != "publicerad":
-        raise Konflikt(f"Bara en publicerad motstridighet kan återkallas, den här är {r['status']}")
-    conn.execute("UPDATE motstridighet SET status = 'aterkallad', aterkallad_av = %s, aterkallad = %s, "
-                 "aterkallelse = %s WHERE id = %s", (utgivare, nu, _motivering(data, "återkallas"), mid))
-    conn.commit()
-    return las(conn, mid, redaktion=True)
-
-
 def satt_status(conn: psycopg.Connection, mid: int, data: dict, redaktor: str) -> dict:
     """Status för en publicerad motstridighet: {status: ny | anmald | atgardad, datum (standard i dag), anteckning}."""
+    FLODE.sparra(conn, mid)
     r = _rad(conn, mid)
     if r["status"] != "publicerad":
         raise Konflikt("Status sätts på en publicerad motstridighet")
@@ -415,6 +365,7 @@ def satt_status(conn: psycopg.Connection, mid: int, data: dict, redaktor: str) -
 def ta_stallning(conn: psycopg.Connection, mid: int, redaktor: str) -> dict:
     """En redaktör har tagit ställning till ett ändrat dokument: märkningen tas bort och versionerna blir de
     senaste. Motstridigheten ligger kvar. Håller den inte längre återkallas eller avvisas den för sig."""
+    FLODE.sparra(conn, mid)
     r = _rad(conn, mid)
     if r["dokument_andrat"] is None:
         raise Konflikt("Inget berört dokument har ändrats")
@@ -460,6 +411,7 @@ def _ut(r: dict, titlar: dict[int, str], redaktion: bool) -> dict:
             "avvisad": r["avvisad"].isoformat() if r["avvisad"] else None,
             "aterkallad_av": r["aterkallad_av"], "aterkallelse": r["aterkallelse"],
             "aterkallad": r["aterkallad"].isoformat() if r["aterkallad"] else None,
+            "versionsmarkor": r["versionsmarkor"],
         }
     return ut
 
@@ -472,8 +424,8 @@ def _titlar(conn: psycopg.Connection, rader: list[dict]) -> dict[int, str]:
 def _hamta(conn: psycopg.Connection, granskning: tuple[str, ...], typ: str | None = None, status: str | None = None,
            dokument_id: int | None = None) -> list[dict]:
     return conn.execute(
-        """
-        SELECT * FROM motstridighet
+        f"""
+        SELECT *, {FLODE.markor()} AS versionsmarkor FROM motstridighet
         WHERE status = ANY(%(g)s) AND (%(typ)s::text IS NULL OR typ = %(typ)s)
           AND (%(status)s::text IS NULL OR anmalan = %(status)s)
           AND (%(dok)s::bigint IS NULL OR %(dok)s = ANY(dokument_ids))
@@ -500,7 +452,8 @@ def publicerade(conn: psycopg.Connection, typ: str | None = None, status: str | 
         "typer": [{"id": k, "namn": n, "antal": sum(1 for r in alla if r["typ"] == k)} for k, n in TYPER.items()],
         "statusar": [{"id": k, "namn": n, "antal": sum(1 for r in alla if r["anmalan"] == k)}
                      for k, n in ANMALAN.items()],
-        "motstridigheter": [_ut(r, titlar, False) for r in rader],
+        # En utgivare återkallar härifrån och skickar då med vilken version hen såg (#330).
+        "motstridigheter": [_ut(r, titlar, False) | {"versionsmarkor": r["versionsmarkor"]} for r in rader],
     }
 
 

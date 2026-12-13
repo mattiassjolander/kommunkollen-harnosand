@@ -16,7 +16,7 @@ from pathlib import Path
 
 import httpx
 import pytest
-from conftest import skapa_app
+from conftest import Klient, skapa_app
 from fastapi.testclient import TestClient
 from test_sammantradesplaner import kor
 
@@ -60,7 +60,7 @@ def kalla() -> Kalla:
 
 @pytest.fixture
 def api(database_url, google, kalla) -> TestClient:
-    return TestClient(skapa_app(database_url, google, kallor=[kalla], anonym_lasning=True))
+    return Klient(skapa_app(database_url, google, kallor=[kalla], anonym_lasning=True))
 
 
 def publicera(api: TestClient, kalla: Kalla, *dokument) -> None:

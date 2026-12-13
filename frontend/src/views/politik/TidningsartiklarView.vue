@@ -4,6 +4,7 @@
 // kassera ett utkast eller en granskad länk och återkalla en publicerad. Redaktören kan ta bort sitt eget utkast.
 import { computed, inject, onMounted, ref, type Ref } from 'vue'
 import {
+  Andrad,
   aterkallaArtikellank,
   EjInloggad,
   granskaArtikellank,
@@ -27,6 +28,8 @@ const arUtgivare = computed(() => roller.value.includes('utgivare'))
 const alla = ref<Artikellanksrad[]>([])
 const laddar = ref(true)
 const fel = ref<string | null>(null)
+// Felet från ett steg, i kortet som det gäller.
+const stegfel = ref<{ id: number; text: string } | null>(null)
 const arbetar = ref<number | null>(null)
 const andras = ref<{ id: number; lage: 'kassera' | 'aterkalla' } | null>(null)
 const motivering = ref('')
@@ -50,17 +53,19 @@ async function ladda() {
 }
 onMounted(() => (behorig.value ? ladda() : (laddar.value = false)))
 
-async function steg(l: Artikellanksrad, gor: (id: number) => Promise<unknown>) {
+// Har uppgiften ändrats sedan den hämtades visas den nya versionen, och knappen gäller därefter den (#330).
+async function steg(l: Artikellanksrad, gor: (l: Artikellanksrad) => Promise<unknown>) {
   arbetar.value = l.id
-  fel.value = null
+  stegfel.value = null
   try {
-    await gor(l.id)
+    await gor(l)
     andras.value = null
     motivering.value = ''
     await ladda()
   } catch (e) {
     if (e instanceof EjInloggad) return utloggad()
-    fel.value = e instanceof Error ? e.message : String(e)
+    if (e instanceof Andrad) await ladda()
+    stegfel.value = { id: l.id, text: e instanceof Error ? e.message : String(e) }
   } finally {
     arbetar.value = null
   }
@@ -126,6 +131,7 @@ function lank(l: Artikellanksrad): string {
               · granskad av {{ l.granskad_av }}</template
             ><template v-if="l.publicerad_av"> · publicerad av {{ l.publicerad_av }}</template>
           </p>
+          <p v-if="stegfel?.id === l.id" class="fel" role="alert" data-testid="stegfel">{{ stegfel.text }}</p>
           <div class="knappar">
             <template v-if="arUtgivare && !egen(l)">
               <button
@@ -176,7 +182,7 @@ function lank(l: Artikellanksrad): string {
               class="knapp"
               :disabled="arbetar === l.id"
               data-testid="ta-bort"
-              @click="steg(l, taBortArtikellank)"
+              @click="steg(l, (x) => taBortArtikellank(x.id))"
             >
               Ta bort utkastet
             </button>
@@ -185,14 +191,14 @@ function lank(l: Artikellanksrad): string {
             v-if="andras?.id === l.id && andras.lage === 'kassera'"
             uppgiften="länken"
             :arbetar="arbetar === l.id"
-            @kassera="(m) => steg(l, (id) => kasseraArtikellank(id, m))"
+            @kassera="(m) => steg(l, (x) => kasseraArtikellank(x, m))"
             @avbryt="andras = null"
           />
           <form
             v-if="andras?.id === l.id && andras.lage === 'aterkalla'"
             class="aterkalla"
             data-testid="aterkalla-formular"
-            @submit.prevent="steg(l, (id) => aterkallaArtikellank(id, motivering))"
+            @submit.prevent="steg(l, (x) => aterkallaArtikellank(x, motivering))"
           >
             <label>
               Varför länken återkallas
