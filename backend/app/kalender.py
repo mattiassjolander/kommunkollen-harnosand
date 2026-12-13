@@ -35,6 +35,8 @@ SLUG = {
     "SOC": "socialnamnden",
     "SKOL": "skolnamnden",
 }
+# Nämnderna publicerar handlingarna som en kallelse med bilagorna i samma fil (#331).
+NAMNDER = ("SAM", "SOC", "SKOL")
 ALLA = "alla"
 # Hur länge organets sammanträden normalt pågår, i minuter (#304).
 STANDARDLANGD_MINUTER = {"KF": 240, "KS": 480, "SAM": 240, "SKOL": 240, "SOC": 240}
@@ -131,6 +133,8 @@ def handelser(conn: psycopg.Connection, organ: str | None = None, sammantrade_id
             "webbsandning": None,
             # Sammanträdet har en sida enligt kallelsen före protokollet (#314): föredragningslistan är läst.
             "kallelsens_punkter": False,
+            # En läst föredragningslista kommer ur handlingarna, inte bara ur en kungörelse (#331).
+            "handlingar_lasta": False,
         })
     _koppla_kallelser(conn, ut)
     return ut
@@ -157,11 +161,14 @@ def _koppla_kallelser(conn: psycopg.Connection, handelser_: list[dict]) -> None:
         for h in (x for x in mal if x is not None):
             if k["punkter_status"] in ("last", "delvis_fel"):
                 h["kallelsens_punkter"] = True
+                # En kungörelse är inte handlingar. Nämndernas kallelse har bilagorna i samma fil.
+                if k["typ"] == "handlingar" or (k["typ"] == "kallelse" and k["organ"] in NAMNDER):
+                    h["handlingar_lasta"] = True
             if k["typ"] == "handlingar":
                 h["handlingar"].append({"titel": k["titel"], "url": k["url"], "storlek": k["storlek"]})
                 continue
             # Den senast publicerade kallelsen gäller.
-            h["kallelse"] = {"titel": k["titel"], "url": k["url"], "typ": k["typ"]}
+            h["kallelse"] = {"titel": k["titel"], "url": k["url"], "typ": k["typ"], "storlek": k["storlek"]}
             if k["plats"] and h["plats_kalla"] != "protokoll":
                 h["plats"], h["plats_kalla"], h["plats_antagen"] = k["plats"], "kallelse", False
     inspelningar = {r["datum"].isoformat(): r["url"] for r in conn.execute(

@@ -8,16 +8,17 @@ import {
   hamtaStatus,
   type GlobalStatus,
   type Kalender,
+  type Kalenderhandelse,
   type Nyhetslista,
   type Nyckeltalsgrupp,
   varianter,
 } from '../api'
-import { datumTid } from '../format'
+import { datumTid, filstorlek } from '../format'
 import Nyhetslistan from '../components/Nyhetslista.vue'
 import Statkort from '../components/Statkort.vue'
 import StatusMarkering from '../components/StatusMarkering.vue'
 import Urvalsrad from '../components/Urvalsrad.vue'
-import { langtDatum, tidstext } from '../kalender'
+import { dagOchManad, handlingsdokument, installt, klockslag, langtDatum, tidstext } from '../kalender'
 import { noteraUrval, visaAllt } from '../lasarval'
 import { organfarg } from '../organ'
 
@@ -94,6 +95,29 @@ const kommande = computed(() => {
   return k ? k.handelser.filter((h) => h.datum >= k.idag && h.status !== 'borttaget').slice(0, KOMMANDE) : []
 })
 
+// Länkarna till ärenden och handlingar (#331). Namnen har organ och datum, så att de går att skilja åt i en
+// skärmläsare, och klockslaget när organet har flera sammanträden samma dag.
+function lanknamn(text: string, h: Kalenderhandelse): string {
+  const flera = kommande.value.some((x) => x.id !== h.id && x.organ.id === h.organ.id && x.datum === h.datum)
+  const tid = flera && h.starttid ? ` kl. ${klockslag(h.starttid).replace(':', '.')}` : ''
+  return `${text}, ${h.organ.namn} ${dagOchManad(h.datum)} ${h.datum.slice(0, 4)}${tid}`
+}
+const rader = computed(() =>
+  kommande.value.map((h) => {
+    const dokument = handlingsdokument(h)
+    // Sidan finns när föredragningslistan är läst. Är bara kungörelsen läst har den ärendena men inga handlingar.
+    const arenden = h.kallelsens_punkter && !installt(h) ? (h.handlingar_lasta ? 'Ärenden och handlingar' : 'Ärendena') : null
+    return {
+      h,
+      arenden: arenden && { text: arenden, namn: lanknamn(arenden, h) },
+      dokument: dokument.map((d) => {
+        const text = `Hela dokumentet (PDF${d.storlek ? `, ${filstorlek(d.storlek)}` : ''})`
+        return { url: d.url, text, namn: lanknamn(text, h) + (dokument.length > 1 ? `, ${d.titel}` : '') }
+      }),
+    }
+  }),
+)
+
 onMounted(async () => {
   hamtaNyheter(5)
     .then((n) => (nyheter.value = n))
@@ -146,12 +170,32 @@ const medFel = computed(() => (status.value ? status.value.kallor_kontrollerade 
     <div v-else class="kort">
       <p v-if="!kommande.length" class="ingress">Inga kommande sammanträden är planerade.</p>
       <ul v-else class="kommande">
-        <li v-for="h in kommande" :key="h.id" data-testid="oversikt-sammantrade" :data-organ="h.organ.id">
+        <li v-for="{ h, arenden, dokument } in rader" :key="h.id" data-testid="oversikt-sammantrade" :data-organ="h.organ.id">
           <strong class="organnamn" :style="{ '--organ': organfarg(h.organ.id) }">{{ h.organ.namn }}</strong>
           <RouterLink :to="{ path: '/politik/kalender', query: { vy: 'lista', sammantrade: String(h.id) } }">
             {{ langtDatum(h.datum) }}
           </RouterLink>
           <span class="tid">{{ h.status === 'installt' ? 'Inställt' : tidstext(h) }}</span>
+          <span v-if="arenden || dokument.length" class="handlingar" data-testid="oversikt-handlingar">
+            <RouterLink
+              v-if="arenden"
+              :to="`/politik/sammantraden/${h.id}`"
+              :aria-label="arenden.namn"
+              data-testid="oversikt-arenden"
+              >{{ arenden.text }}</RouterLink
+            >
+            <!-- Kommunens dokument, som i kalendern: ingen kopia, och inget laddas förrän läsaren klickar. -->
+            <a
+              v-for="d in dokument"
+              :key="d.url"
+              :href="d.url"
+              rel="noopener"
+              class="dokument"
+              :aria-label="d.namn"
+              data-testid="oversikt-dokument"
+              >{{ d.text }}</a
+            >
+          </span>
         </li>
       </ul>
       <RouterLink to="/politik/kalender" class="lank nyheter-lank">Hela kalendern</RouterLink>
@@ -400,6 +444,25 @@ const medFel = computed(() => (status.value ? status.value.kallor_kontrollerade 
 .tid {
   color: var(--ink-secondary);
   font-size: 13px;
+}
+/* Ärenden och handlingar (#331): till höger på raden, på mobil på en egen rad under datumet. */
+.handlingar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 4px 12px;
+  margin-left: auto;
+}
+.handlingar .dokument {
+  font-size: 13px;
+}
+@media (max-width: 640px) {
+  .handlingar {
+    flex-basis: 100%;
+    justify-content: flex-start;
+    margin-left: 0;
+  }
 }
 /* Felmeddelandena står i en ruta: röd text på sidans grå bakgrund når inte kontrastkravet 4,5:1. */
 .kort.fel {
