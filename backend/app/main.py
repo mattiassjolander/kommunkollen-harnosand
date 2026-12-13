@@ -20,7 +20,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import arenden, artikellankar, aterkommande, detaljplaner, hjalp, inloggningslogg, konton, lagvarningar, lasarval, protokollgranskning, krockar, motstridigheter, namnvarianter, nyheter, nytt, partiforslag, processer, partitillhorighet, auth, avvikelser, protokollavvikelser, budgetforslag, db, planforutsattningar, rankningar, rattelser, ekonomi, floden, ledamoter, motionarer, motioner, kalender, kommande, markningar, protokoll, publicering, resultatbro, sammansattning, sammantradesplan, serier, skatteunderlag, sokindex, sokvektorer, statistik, status, styrande_dokument, topplistor, undersokningar, uppfoljning
-from . import kallelseunderlag, sammanslagning, voteringsoversikt
+from . import kallelseunderlag, revision, sammanslagning, voteringsoversikt
 from .behandlingstyper import TYPER
 from .auth import Anvandare, Inloggning, krav_roll
 from .insamling import InsamlingPagar, kor_insamling
@@ -30,6 +30,7 @@ from .schema import SVERIGE, Schema
 from .sources.base import Datakalla
 from .sources.detaljplaner import Detaljplaner, hamta_dokument_fran_miljo
 from .sources.nyheter import Kommunnyheter
+from .sources.revision import Revisionen, urval_fran_miljo as revisionsurval_fran_miljo
 from .sources.foretagsklimat import Foretagsklimat
 from .sources.kolada import Kolada
 from .sources.miljobarometern import Miljobarometern
@@ -69,6 +70,7 @@ def standardkallor() -> list[Datakalla]:
         Miljobarometern(anrop_per_sekund=_anropsgrans("RANKNINGAR", 1)),
         StyrandeDokument(urval=urval_fran_miljo(), anrop_per_sekund=_anropsgrans("PROTOKOLL", 1)),
         Detaljplaner(hamta_dokument=hamta_dokument_fran_miljo(), anrop_per_sekund=_anropsgrans("PROTOKOLL", 1)),
+        Revisionen(urval=revisionsurval_fran_miljo(), anrop_per_sekund=_anropsgrans("PROTOKOLL", 1)),
         Kommunnyheter(anrop_per_sekund=_anropsgrans("PROTOKOLL", 1)),
     ]
 
@@ -739,6 +741,8 @@ def create_app(
                 resultat["styrande_dokument"] = styrande_dokument.for_behandling(conn, sammantrade_id, paragraf)
                 # Detaljplaner som en redaktör har kopplat till behandlingen (#237).
                 resultat["detaljplaner"] = detaljplaner.for_behandling(conn, sammantrade_id, paragraf)
+                # Revisionens granskningar som en redaktör har bekräftat att behandlingen svarar på (#337).
+                resultat["revision"] = revision.for_behandling(conn, sammantrade_id, paragraf)
                 # Publicerade länkar till tidningsartiklar om behandlingen (#238).
                 resultat["artikellankar"] = artikellankar.for_behandling(conn, sammantrade_id, paragraf)
             till = sammanslagning.omdirigering(conn, sammantrade_id) if resultat is None else None
@@ -1337,6 +1341,54 @@ def create_app(
             raise HTTPException(404, f"Dokumentet {dokument_id} finns inte för planen {plan_id}")
         filnamn = d["url"].rsplit("/", 1)[-1]
         filnamn = filnamn.encode("ascii", "replace").decode().replace("?", "_").replace('"', "").replace("%", "_")
+        return Response(
+            bytes(d["innehall"]), media_type="application/pdf",
+            headers={"Content-Disposition": f'inline; filename="{filnamn}"', "ETag": f'"{d["sha256"]}"'},
+        )
+
+    # Revision (#337). Kopplingarna till behandlingar är förslag som en redaktör beslutar om.
+    @app.get("/api/revision", dependencies=[Depends(krav_roll("lasare"))])
+    def revision_lista() -> dict:
+        with db.connect(database_url) as conn:
+            return revision.lista(conn)
+
+    @app.get("/api/revision/kopplingar")
+    def revisionskopplingar(status: str = Query("forslag", pattern="^(forslag|bekraftad|avvisad)$"),
+                            mina: bool = False, anv: Anvandare = Depends(krav_roll("redaktor"))) -> list[dict]:
+        """Förslagen på kopplingar mellan granskningar och svar, eller de beslutade. `mina` = bara egna beslut."""
+        with db.connect(database_url) as conn:
+            return revision.lista_kopplingar(conn, status, anv.epost if mina else None)
+
+    @app.post("/api/revision/kopplingar/{koppling_id}/beslut")
+    def besluta_revisionskoppling(koppling_id: int, data: dict, anv: Anvandare = Depends(krav_roll("redaktor"))) -> dict:
+        """{status: bekraftad | avvisad | forslag, motivering}. Att ändra ett beslut kräver motivering."""
+        with db.connect(database_url) as conn:
+            try:
+                resultat = revision.besluta(conn, koppling_id, str(data.get("status", "")), anv.epost,
+                                            data.get("motivering"))
+            except LookupError as e:
+                raise HTTPException(404, str(e)) from e
+            except revision.OgiltigtBeslut as e:
+                raise HTTPException(422, str(e)) from e
+            conn.commit()
+            return resultat
+
+    @app.get("/api/revision/{granskning_id}", dependencies=[Depends(krav_roll("lasare"))])
+    def revisionsgranskning(granskning_id: int) -> dict:
+        with db.connect(database_url) as conn:
+            resultat = revision.las(conn, granskning_id)
+        if resultat is None:
+            raise HTTPException(404, f"Granskningen {granskning_id} finns inte")
+        return resultat
+
+    @app.get("/api/revision/dokument/{dokument_id}/versioner/{version}", dependencies=[Depends(krav_roll("lasare"))])
+    def revisionsdokument(dokument_id: int, version: int) -> Response:
+        """Plattformens kopia av en rapport eller ett publicerat svar."""
+        with db.connect(database_url) as conn:
+            d = revision.fil(conn, dokument_id, version)
+        if d is None:
+            raise HTTPException(404, f"Dokumentet {dokument_id} har ingen version {version}")
+        filnamn = d["filnamn"].encode("ascii", "replace").decode().replace("?", "_").replace('"', "")
         return Response(
             bytes(d["innehall"]), media_type="application/pdf",
             headers={"Content-Disposition": f'inline; filename="{filnamn}"', "ETag": f'"{d["sha256"]}"'},

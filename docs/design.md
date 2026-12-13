@@ -177,7 +177,7 @@ Sidhuvudet är djupblått (`--sidhuvud`) med vit text och sätter sökningen i f
 - Under avsändartexten står länkraden *Om · Integritet · Tillgänglighet* i 12 px. Sidorna i raden anges med `lankrad` i `navigering.ts`.
 - Ordningen är *Översikt · Ekonomi · Politik och beslut · Kommunen i jämförelse · Om Kommunkollen · Redaktion*.
   - **Ekonomi:** Nyckeltal, Skatteunderlagsprognos, Budget och utfall, Ekonomiska flöden.
-  - **Politik och beslut**, med underrubriker: *Sammanträden* (Sammanträden, Kommande ärenden, Kalender, Nyheter från kommunen), *Förtroendevalda* (Ledamöter, Sammansättning), *Dokument* (Budgetförslag, Styrande dokument, Detaljplaner) och *Uppföljning* (Statistik, Topplistor, Voteringar, Avvikelser).
+  - **Politik och beslut**, med underrubriker: *Sammanträden* (Sammanträden, Kommande ärenden, Kalender, Nyheter från kommunen), *Förtroendevalda* (Ledamöter, Sammansättning), *Dokument* (Budgetförslag, Styrande dokument, Detaljplaner) och *Uppföljning* (Revision, Statistik, Topplistor, Voteringar, Avvikelser).
   - **Kommunen i jämförelse:** Rankningar, Undersökningar.
   - **Om Kommunkollen** är en diskret rad längre ner, med mindre text: Om, Datakällor, Integritet och Tillgänglighet. Statuspanelen i sidhuvudet länkar till Datakällor.
 - En huvudvy med undervyer är en grupp. Gruppens namn leder till dess första undervy och fäller ut gruppen. Bredvid namnet står en pil, ▸ när gruppen är stängd och ▾ när den är öppen. Pilen är en knapp med `aria-expanded` och `aria-controls`. Den fäller ut eller in gruppen utan att byta sida och nås med tangentbordet. Den grupp man är i är alltid utfälld. Undervyerna är indragna länkar, och underrubrikerna står i `--ink-muted` med 12 px. Den valda vyn markeras med `--accent-wash`, `--accent` och en kantlinje på 3 px i `--accent` till vänster (#260), som klarar 3:1 mot navigeringen. Det finns inga flikrader.
@@ -309,6 +309,16 @@ Yrkandena (#284) visas på paragrafsidan under rubriken Yrkanden, ett block per 
 - Beslutet och förslaget till beslut visas med en rad per att-sats (`white-space: pre-line`) på paragrafsidan, sammanträdet och ärendet, och propositionsordningen som löptext. De ändras inte.
 - Sammanträdet och ärendet visar inte yrkandena, bara beslutet. Där läsaren ser ett yrkande ser det likadant ut.
 
+### Revision
+
+Sidan Revision (`/politik/revision`, #337) listar revisionens granskningar med kolumnerna Granskning, Typ, Publicerad och Svar i protokollen, och filter på år, organ och typ som speglas i URL:en. Det senaste året visas först.
+
+- **Ett svar** är organets förkortning med organfärgen som kantlinje (`Organetikett.vue`), datum och paragraf med länk till behandlingen. Bara kopplingar som en redaktör har bekräftat visas.
+- **Saknat svar** är en neutral etikett med streckad kantlinje i `--line-strong` (`Saknatsvar.vue`): "Inget svar hittat i protokollen". Har redaktionen ett möjligt svar att ta ställning till står "Ett möjligt svar granskas av redaktionen", och för ett organ vars protokoll inte läses "Kommunkollen läser inte organets protokoll". Raden "Ett svar kan finnas utan att det syns i ett protokoll som Kommunkollen har läst" står alltid under.
+- **Inga statusfärger.** Varken ett saknat svar eller ett svar efter sista svarsdag färgas rött, gult eller grönt, och plattformen värderar det inte i text.
+- **Granskningens sida** har korten *Om granskningen* och *Nämndernas svar*, med en rad per granskat organ. Beslutet återges ordagrant.
+- **På en smal skärm** blir varje rad ett block. Tabellhuvudet döljs men finns kvar för skärmläsare.
+
 ### Tabeller i beslut och förslag till beslut
 
 En tabell i ett beslut eller förslag till beslut (#321), till exempel ersättarnas tjänstgöringsordning, visas som en tabell där den står i texten (`Beslutstabell.vue`), på paragrafsidan, sammanträdet, ärendet och sammanträdessidan före protokollet.
@@ -378,7 +388,7 @@ Startsidan (`/`, `OversiktView.vue`) är en översikt över hela plattformen, in
   - **Inget att visa:** har inget kommit står ingenting, och ett inställt sammanträde får inga länkar.
   - **Namnen** i skärmläsare har organ och datum, "Ärenden och handlingar, Kommunfullmäktige 14 december 2026". Har organet flera sammanträden samma dag tillkommer klockslaget, och vid flera dokument dokumentets titel. Klickytorna är minst 24 px höga.
 - **Ingressen** beskriver plattformen: "Insyn i hur kommunpolitiken i Härnösand bedrivs: sammanträden, beslut, budget och ekonomi, hämtat ur kommunens egna och offentliga källor."
-- **Hitta i Kommunkollen** är en `nav` med rubriken som H2 och en lista med åtta kort i den här ordningen: Sammanträden, Kommande ärenden, Kalender, Ledamöter, Budgetförslag, Styrande dokument, Ekonomi och Kommunen i jämförelse. Sök ingår inte, eftersom sökrutan står i sidhuvudet. Detaljplaner, Sammansättning, Statistik, Topplistor, Voteringar och Avvikelser nås via menyn.
+- **Hitta i Kommunkollen** är en `nav` med rubriken som H2 och en lista med åtta kort i den här ordningen: Sammanträden, Kommande ärenden, Kalender, Ledamöter, Budgetförslag, Styrande dokument, Ekonomi och Kommunen i jämförelse. Sök ingår inte, eftersom sökrutan står i sidhuvudet. Detaljplaner, Sammansättning, Revision, Statistik, Topplistor, Voteringar och Avvikelser nås via menyn.
 - **Korten** har namnet i `--accent` (600) följt av ›, och en rad text (13 px, `--ink-secondary`) under. Inga ikoner, inga färger utöver accenten och inga siffror. Hela kortet är länken och klickytan, minst 44 px hög. Vid hovring får kortet kanten `--accent` och bakgrunden `--accent-wash`.
 - **Rutnätet** är 4 × 2 på dator, två kolumner under 1200 px och en kolumn under 600 px.
 - **Nyckeltalen** har en egen ingress: "Senaste värdet för de viktigaste nyckeltalen och förändringen mot året före, i löpande priser." Under korten står länken *Se hur pengarna fördelas i Ekonomiska flöden*.

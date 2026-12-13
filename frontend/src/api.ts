@@ -1195,6 +1195,8 @@ export interface Behandling extends Behandlingsrad {
   styrande_dokument?: { id: number; titel: string }[]
   /** Detaljplaner och planprogram som en redaktör har kopplat till behandlingen (#237). */
   detaljplaner?: { id: number; namn: string; typ: Plantyp | null }[]
+  /** Revisionens granskningar som behandlingen svarar på, enligt redaktionen (#337). */
+  revision?: { id: number; titel: string; typ: Granskningstyp | null; typnamn: string | null; ar: number }[]
   /** Publicerade länkar till tidningsartiklar om behandlingen (#238). */
   artikellankar?: Artikellank[]
 }
@@ -1627,6 +1629,19 @@ export interface Kopplingsbeslut {
   tid: string
   /** Krävs när ett tidigare beslut ändras. */
   motivering: string | null
+}
+
+/** En koppling mellan en behandling och något annat: en detaljplan (#237) eller en av revisionens granskningar (#337). */
+export interface Objektkoppling {
+  id: number
+  status: Exclude<Kopplingsstatus, 'automatisk'>
+  grund: string
+  /** Det som förekommer i behandlingen. */
+  underlag: string
+  redaktor: string | null
+  beslutad: string | null
+  behandling: Behandlingsref
+  historik: Kopplingsbeslut[]
 }
 
 /** Behandlingens utfall i ärendets väg (#294), med samma regler som ärendesidan. */
@@ -3022,6 +3037,7 @@ export type Soktyp =
   | 'ledamot'
   | 'kallelsepunkt'
   | 'styrande_dokument'
+  | 'revision'
 export type Sokmarkering =
   | 'automatiskt_tolkad'
   | 'ocr'
@@ -3249,17 +3265,9 @@ export interface Plan extends Planrad {
 
 export type Plankopplingsgrund = 'diarienummer' | 'namn' | 'fastighetsbeteckning'
 
-export interface Plankoppling {
-  id: number
-  status: Exclude<Kopplingsstatus, 'automatisk'>
+export interface Plankoppling extends Objektkoppling {
   grund: Plankopplingsgrund
-  /** Det som förekommer i behandlingens rubrik. */
-  underlag: string
-  redaktor: string | null
-  beslutad: string | null
   plan: { id: number; namn: string; typ: Plantyp | null }
-  behandling: Behandlingsref
-  historik: Kopplingsbeslut[]
 }
 
 export const hamtaDetaljplaner = () => hamta<Planlista>('/api/detaljplaner')
@@ -3283,6 +3291,121 @@ export async function beslutaPlankoppling(
   motivering?: string,
 ): Promise<Plankoppling> {
   const svar = await fetch(`/api/detaljplaner/kopplingar/${id}/beslut`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status, motivering }),
+  })
+  if (svar.status === 401) throw new EjInloggad()
+  if (svar.status === 403) throw new Error('Kräver rollen redaktör.')
+  if (!svar.ok) throw new Error((await svar.json().catch(() => null))?.detail ?? `API-fel ${svar.status}`)
+  return svar.json()
+}
+
+// Revision (#337): revisionens granskningar och nämndernas svar i protokollen
+
+export type Granskningstyp =
+  | 'fordjupad'
+  | 'uppfoljande'
+  | 'grundlaggande'
+  | 'delarsrapport'
+  | 'bokslut'
+  | 'revisionsberattelse'
+  | 'forstudie'
+
+export interface Revisionsorgan extends Organ {
+  /** false: plattformen läser inte organets protokoll, till exempel överförmyndarnämndens. */
+  protokoll: boolean
+}
+
+export interface Granskningsrad {
+  id: number
+  titel: string
+  /** Årsrubriken på kommunens sida, eller året för det första svaret när rapporten saknas. */
+  ar: number
+  /** null: titeln visar inte vilken typ det är, se avvikelser. */
+  typ: Granskningstyp | null
+  typnamn: string | null
+  publicerad: string | null
+  /** false: protokollen har ett svar, men rapporten finns inte på kommunens sida. */
+  har_rapport: boolean
+  /** granskas: redaktionen har inte tagit ställning till ett möjligt svar än. */
+  organ: (Revisionsorgan & { granskas: boolean })[]
+  /** Behandlingarna som en redaktör har bekräftat som svar, äldst först. */
+  svar: Behandlingsref[]
+  rapportdatum: string | null
+  sista_svarsdag: string | null
+  utford_av: string | null
+  har_foljebrev: boolean
+  avvikelser: string[]
+}
+
+export interface Granskningslista {
+  granskningar: Granskningsrad[]
+  kalla: Detaljplankalla
+}
+
+export interface Revisionsdokument {
+  id: number
+  titel: string
+  kommunens_url: string
+  /** Organet som svarar. null för rapporten. */
+  organ: Revisionsorgan | null
+  publicerad: string | null
+  /** När filen försvann från kommunens sida. */
+  borttagen: string | null
+  /** Den senaste versionen först. */
+  versioner: {
+    version: number
+    kopia: string
+    storlek: number
+    sidor: number
+    publicerad: string | null
+    hamtad: string
+    ersatt: string | null
+  }[]
+}
+
+export interface Revisionsgranskning extends Granskningsrad {
+  svar: (Behandlingsref & { inledning: string | null; att_satser: string[] })[]
+  rapport: Revisionsdokument | null
+  /** Svaren som nämnderna har publicerat på kommunens sida. */
+  publicerade_svar: Revisionsdokument[]
+  kalla: Detaljplankalla
+}
+
+export interface Revisionskoppling extends Objektkoppling {
+  grund: 'rubrik' | 'beslut'
+  granskning: {
+    id: number
+    titel: string
+    typ: Granskningstyp | null
+    typnamn: string | null
+    ar: number
+    har_rapport: boolean
+  }
+}
+
+export const hamtaGranskningar = () => hamta<Granskningslista>('/api/revision')
+export const hamtaGranskning = (id: number) => hamtaEllerSaknas<Revisionsgranskning>(`/api/revision/${id}`)
+
+export async function hamtaRevisionskopplingar(
+  status: Exclude<Kopplingsstatus, 'automatisk'> = 'forslag',
+  mina = false,
+): Promise<Revisionskoppling[]> {
+  const svar = await fetch(`/api/revision/kopplingar?status=${status}${mina ? '&mina=true' : ''}`)
+  if (svar.status === 401) throw new EjInloggad()
+  if (svar.status === 403) throw new Error('Kräver rollen redaktör.')
+  if (!svar.ok) throw new Error(`API-fel ${svar.status}`)
+  return svar.json()
+}
+
+/** Bekräftar eller avvisar ett förslag, eller ändrar ett tidigare beslut (då med motivering). */
+export async function beslutaRevisionskoppling(
+  id: number,
+  status: Exclude<Kopplingsstatus, 'automatisk'>,
+  motivering?: string,
+): Promise<Revisionskoppling> {
+  const svar = await fetch(`/api/revision/kopplingar/${id}/beslut`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ status, motivering }),

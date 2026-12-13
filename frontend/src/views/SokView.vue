@@ -37,6 +37,7 @@ const TYPNAMN: Record<Soktyp, string> = {
   ledamot: 'Ledamöter',
   kallelsepunkt: 'Kallelsepunkter',
   styrande_dokument: 'Styrande dokument',
+  revision: 'Revision',
 }
 const ETIKETT: Record<Soktyp, string> = {
   behandling: 'Behandling',
@@ -46,6 +47,7 @@ const ETIKETT: Record<Soktyp, string> = {
   ledamot: 'Ledamot',
   kallelsepunkt: 'Kallelsepunkt',
   styrande_dokument: 'Styrande dokument',
+  revision: 'Revision',
 }
 
 const fraga = (namn: string) =>
@@ -136,7 +138,7 @@ const pdftext = (t: Soktraff) => {
       ? 'kallelsen'
       : t.typ === 'budgetforslag'
         ? 'förslaget'
-        : t.typ === 'styrande_dokument'
+        : t.typ === 'styrande_dokument' || t.typ === 'revision'
           ? 'dokumentet'
           : 'protokollet'
   return t.sida ? `Sidan ${t.sida} i ${kalla}` : `Öppna ${kalla}`

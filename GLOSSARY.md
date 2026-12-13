@@ -263,18 +263,28 @@ _Avoid_: Bedömning, klassificering, onödig
 ## Revision
 
 **Revisionsrapport**:
-Kommunrevisionens skriftliga redovisning av en granskning.
+Kommunrevisionens skriftliga redovisning av en granskning. Plattformen läser rapporterna på kommunens sida Revisionen (#337). Reglementet, arbetsordningen, granskningsgrupperna och Härnösandsmodellen ligger på samma sida men är inga rapporter.
 
 **Granskning**:
 Revisionens undersökning av ett område eller ett organs verksamhet. Används bara om revisionens arbete.
 _Avoid_: Kontroll, utredning
+
+**Granskningstyp**:
+Vilken sorts granskning en rapport redovisar, läst ur titeln efter fasta regler: fördjupad granskning, uppföljande granskning, grundläggande granskning, delårsrapport, bokslut och årsredovisning, revisionsberättelse eller förstudie. Går typen inte att läsa säkert blir det en avvikelse, aldrig en gissning.
+
+**Följebrev**:
+Rapportens första sida när den är ställd till ett eller flera organ. Där står rapportens datum, vilka organ revisionen önskar svar från (de *granskade organen*) och *sista svarsdag*. Saknas brevet läses organen ur rapportens rekommendationer, och sista svarsdag är okänd.
+_Avoid_: Missiv
+
+**Granskning utan rapport**:
+En granskning som ett organ har svarat på enligt protokollet men vars rapport inte finns på kommunens sida. Den visas när en redaktör har bekräftat svaret.
 
 **Rekommendation**:
 En åtgärd som revisionen i en revisionsrapport rekommenderar ett visst organ att vidta.
 _Avoid_: Anmärkning, påpekande
 
 **Svar**:
-Ett organs yttrande över en revisionsrapports rekommendationer.
+Ett organs yttrande över en revisionsrapports rekommendationer. Svaret är en behandling i organets protokoll. Plattformen föreslår kopplingen mellan behandlingen och granskningen, och en redaktör bekräftar den. Flera organ kan svara på samma granskning, och ett organ kan svara flera gånger. Ett svar som också ligger på kommunens sida är ett *publicerat svar*.
 
 **Åtgärd**:
 Något ett organ har beslutat att göra med anledning av en rekommendation, med status beslutad, påbörjad, genomförd eller ej genomförd. Skilt från *åtgärd i ett budgetförslag*.

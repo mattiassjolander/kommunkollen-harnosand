@@ -46,6 +46,10 @@ def main() -> None:
         os.environ.setdefault("KALLELSE_MAX_STORLEK_FOR_LISTA", "2000000")
         # Inspelningarna har plansidorna men inte planhandlingarna (#237).
         os.environ.setdefault("DETALJPLAN_UTAN_DOKUMENT", "1")
+        # Inspelningarna har några av revisionens rapporter (#337).
+        from .sources.revision import INSPELADE
+
+        os.environ.setdefault("REVISION_URVAL", INSPELADE)
 
     from .main import create_app
 

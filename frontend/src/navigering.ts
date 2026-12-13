@@ -53,6 +53,7 @@ export const HUVUDVYER: Huvudvy[] = [
       { till: '/politik/budget', namn: 'Budgetförslag', grupp: 'Dokument' },
       { till: '/politik/styrande-dokument', namn: 'Styrande dokument', grupp: 'Dokument' },
       { till: '/politik/detaljplaner', namn: 'Detaljplaner', grupp: 'Dokument' },
+      { till: '/politik/revision', namn: 'Revision', grupp: 'Uppföljning' },
       { till: '/politik/statistik', namn: 'Statistik', grupp: 'Uppföljning' },
       { till: '/politik/topplistor', namn: 'Topplistor', grupp: 'Uppföljning' },
       { till: '/politik/voteringar', namn: 'Voteringar', grupp: 'Uppföljning' },

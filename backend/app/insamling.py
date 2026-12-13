@@ -14,7 +14,7 @@ from datetime import date, datetime, timezone
 import httpx
 import psycopg
 
-from . import detaljplaner, kalender, kallelsepunkter, lagvarningar, motstridigheter, namnvarianter, nyheter, rankningar, sammansattning, sammantradesplan, skatteunderlag, sokindex, styrande_dokument
+from . import detaljplaner, kalender, kallelsepunkter, lagvarningar, motstridigheter, namnvarianter, nyheter, rankningar, revision, sammansattning, sammantradesplan, skatteunderlag, sokindex, styrande_dokument
 from .arenden import koppla
 from .protokoll import lagra_dokument
 from .robust import Robusthet, kallklient
@@ -165,11 +165,18 @@ def _lagra(conn: psycopg.Connection, kalla: Datakalla, hamtning: Hamtning, korni
         res.antal_nya += antal["nya"]
         res.antal_andrade += antal["andrade"]
         res.antal_oforandrade += antal["oforandrade"]
+    revisionsdatum = []
     for lista in hamtning.detaljplaner:
         antal = detaljplaner.lagra(conn, lista, korning_id, hamtad, kalender.idag())
         res.antal_nya += antal["nya"]
         res.antal_andrade += antal["andrade"]
         res.antal_oforandrade += antal["oforandrade"]
+    for lista in hamtning.revision:
+        antal = revision.lagra(conn, lista, korning_id, hamtad, kalender.idag(), fel)
+        res.antal_nya += antal["nya"]
+        res.antal_andrade += antal["andrade"]
+        res.antal_oforandrade += antal["oforandrade"]
+        revisionsdatum += [k.publicerad for k in lista.lankar]
     nyhetsdatum = []
     for flode in hamtning.nyheter:
         antal = nyheter.lagra(conn, flode, korning_id, hamtad)
@@ -180,6 +187,8 @@ def _lagra(conn: psycopg.Connection, kalla: Datakalla, hamtning: Hamtning, korni
     if dokument_andrade:
         # Nya protokoll kan ge nya förslag på kopplingar till detaljplaner (#237).
         detaljplaner.foresla_kopplingar(conn)
+        # ... och till revisionens granskningar (#337).
+        revision.foresla_kopplingar(conn)
         # Namnvarianter slås ihop, felaktiga namn tas bort och nya förslag tas fram (#165).
         namnvarianter.underhall(conn)
     if hamtning.val or dokument_andrade:
@@ -187,7 +196,7 @@ def _lagra(conn: psycopg.Connection, kalla: Datakalla, hamtning: Hamtning, korni
         sammansattning.koppla(conn)
     publiceringar = [d for d in (*(m.kallans_publicering for m in hamtning.matt),
                                  *(u.kallans_publicering for u in hamtning.uppgifter), *prognosdatum,
-                                 *nyhetsdatum) if d]
+                                 *revisionsdatum, *nyhetsdatum) if d]
     res.senaste_publicering = max(publiceringar, default=None)
     if fel:
         res.status = "delvis_fel"
@@ -280,6 +289,9 @@ def _kor(
             if hasattr(kalla, "kanda_plandokument"):
                 # Detaljplaner (#237): planhandlingar som redan är hämtade laddas inte ner igen.
                 kalla.kanda_plandokument = detaljplaner.kanda_dokument(conn)
+            if hasattr(kalla, "kanda_revisionsfiler"):
+                # Revision (#337): rapporter och svar som redan är hämtade laddas inte ner igen.
+                kalla.kanda_revisionsfiler = revision.kanda_filer(conn)
             if hasattr(kalla, "kanda_filer"):
                 # Styrande dokument (#63): filer som redan är hämtade laddas inte ner igen.
                 kalla.kanda_filer = styrande_dokument.kanda_filer(conn)

@@ -19,6 +19,7 @@ import {
 import { datumTid, sammantradesdatum } from '../../format'
 import Kopplingsmarkering from '../../components/Kopplingsmarkering.vue'
 import Plankopplingar from '../../components/Plankopplingar.vue'
+import Revisionskopplingar from '../../components/Revisionskopplingar.vue'
 
 type Flik = 'forslag' | 'bekraftad' | 'avvisad'
 type Beslut = Kopplingsbeslut['status']
@@ -152,7 +153,7 @@ const antalText = computed(() => {
       Kopplingar mellan behandlingar som plattformen inte kunnat göra säkert, till exempel när ett beslutsunderlag
       hänvisar till ett senare organ eller inte anger organet. En bekräftad koppling för ihop behandlingarna till ett
       ärende. Ett beslut kan ändras i efterhand med motivering, och alla beslut sparas. Längre ner finns förslagen på
-      kopplingar mellan detaljplaner och behandlingar.
+      kopplingar till detaljplaner och till revisionens granskningar.
     </p>
   </header>
 
@@ -276,6 +277,7 @@ const antalText = computed(() => {
       </section>
 
       <Plankopplingar :flik="flik" :mina="mina" />
+      <Revisionskopplingar :flik="flik" :mina="mina" />
     </template>
   </template>
 </template>

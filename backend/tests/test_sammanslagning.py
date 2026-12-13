@@ -76,6 +76,16 @@ def plankoppling(conn, plan, sid, paragraf=155, status="bekraftad", tid=JAN, his
     return kid
 
 
+def revisionskoppling(conn, gid, sid, paragraf=155, status="bekraftad", tid=JAN, historik=True) -> int:
+    beslutad = status in ("bekraftad", "avvisad")
+    kid = ny(conn, "revision_koppling", granskning_id=gid, sammantrade_id=sid, paragraf=paragraf, grund="rubrik",
+             underlag="konsultinköp", status=status, redaktor="r" if beslutad else None,
+             beslutad=tid if beslutad else None)
+    if historik:
+        ny(conn, "revision_kopplingsbeslut", koppling_id=kid, status=status, redaktor="r", tid=tid)
+    return kid
+
+
 def detaljplan(conn) -> int:
     n = next(_LOPNR)
     return ny(conn, "detaljplan", sokvag=f"plan-{n}", url=f"https://example.test/{n}", namn=f"Plan {n}",
@@ -281,12 +291,16 @@ def kopplingsfall(conn, sort, fran, till):
         plan = detaljplan(conn)
         return (lambda sid, status, tid=JAN, **k: plankoppling(conn, plan, sid, 5, status, tid, **k),
                 "detaljplan_koppling", "detaljplan_kopplingsbeslut")
+    if sort == "revisionskopplingar":
+        gid = ny(conn, "revisionsgranskning", titel="Granskning", ar=2026, kalla="rapport", skapad=JAN)
+        return (lambda sid, status, tid=JAN, **k: revisionskoppling(conn, gid, sid, 5, status, tid, **k),
+                "revision_koppling", "revision_kopplingsbeslut")
     annat = sammantrade_med_protokoll(conn, "2026-06-29", "KF")
     return (lambda sid, status, tid=JAN, **k: koppling(conn, (sid, 5), (annat, 5), status, tid, **k),
             "koppling", "kopplingsbeslut")
 
 
-KOPPLINGAR = pytest.mark.parametrize("sort", ["kopplingar", "plankopplingar"])
+KOPPLINGAR = pytest.mark.parametrize("sort", ["kopplingar", "plankopplingar", "revisionskopplingar"])
 
 
 @KOPPLINGAR

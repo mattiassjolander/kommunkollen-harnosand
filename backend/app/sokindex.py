@@ -14,6 +14,8 @@ källa: en funktion som ger enheterna med deras text. En ny typ läggs till med 
 - **kallelsepunkt:** punkterna i kallelsernas föredragningslistor, med rubrik och diarienummer (A).
 - **styrande_dokument:** sidorna i den gällande versionen av kommunens styrande dokument (D), med titeln (A) på första
   sidan (#63). Texten lästes när versionen lagrades. Ett borttaget dokument har inga sidor i indexet.
+- **revision:** sidorna i den senaste versionen av revisionens rapporter och nämndernas publicerade svar (D), med titeln
+  (A) på första sidan (#337). En borttagen fil finns kvar i indexet, eftersom granskningens sida visar kopian.
 
 Enheterna innehåller den gällande versionen: behandlingar och ärenden läses med de publicerade rättelserna
 pålagda (`behandlingar.las`). Varje enhet har markeringarna som sidan den länkar till visar. Behandlingar och
@@ -54,10 +56,11 @@ from .sources.harnosand import ORGAN
 
 logger = logging.getLogger(__name__)
 
-TYPER = ("behandling", "protokollsida", "budgetforslag", "arende", "ledamot", "kallelsepunkt", "styrande_dokument")
+TYPER = ("behandling", "protokollsida", "budgetforslag", "arende", "ledamot", "kallelsepunkt", "styrande_dokument",
+         "revision")
 # Protokollsidorna först: behandlingarna hittar sin sida i protokollets text.
 _INDEXERINGSORDNING = ("protokollsida", "behandling", "budgetforslag", "arende", "ledamot", "kallelsepunkt",
-                       "styrande_dokument")
+                       "styrande_dokument", "revision")
 
 
 # Enheter
@@ -409,6 +412,23 @@ def _styrande_dokument(conn: psycopg.Connection, omf: Omfang) -> Iterator[Grupp]
         ])
 
 
+def _revision(conn: psycopg.Connection, omf: Omfang) -> Iterator[Grupp]:
+    from . import revision  # revision använder insamlingens moduler
+
+    for r in revision.sokdokument(conn):
+        datum = r["rapportdatum"] if r["slag"] == "rapport" else r["publicerad"]
+        slag = "Rapport" if r["slag"] == "rapport" else "Svar"
+        yield Grupp(f"{r['id']}:", [
+            Enhet(typ="revision", nyckel=f"{r['id']}:{i}", rubrik=f"{r['titel']}, sidan {i}",
+                  undertitel=f"{slag}, sidan {i}", lank=f"/politik/revision/{r['granskning_id']}",
+                  text_a=r["titel"] if i == 1 else "", text_c=text, organ=r["organ"] if r["organ"] in ORGAN else None,
+                  datum=datum or r["publicerad"], ar=r["ar"],
+                  dokument=f"/api/revision/dokument/{r['id']}/versioner/{r['version']}#page={i}", sida=i,
+                  markeringar=["ocr"] if r["ocr"] else [])
+            for i, text in enumerate(r["sidor"], start=1) if text.strip()
+        ])
+
+
 @dataclass(frozen=True)
 class Kalla:
     enheter: Callable[[psycopg.Connection, Omfang], Iterable[Grupp]]
@@ -424,6 +444,7 @@ KALLOR: dict[str, Kalla] = {
     "ledamot": Kalla(_ledamoter),
     "kallelsepunkt": Kalla(_kallelsepunkter),
     "styrande_dokument": Kalla(_styrande_dokument),
+    "revision": Kalla(_revision),
 }
 
 
@@ -586,7 +607,7 @@ def _utdrag(text: str | None) -> list[dict]:
 
 _TYPNAMN = {"behandling": "Behandling", "protokollsida": "Protokollsida", "budgetforslag": "Budgetförslag",
             "arende": "Ärende", "ledamot": "Ledamot", "kallelsepunkt": "Kallelsepunkt",
-            "styrande_dokument": "Styrande dokument"}
+            "styrande_dokument": "Styrande dokument", "revision": "Revision"}
 
 
 def sok(conn: psycopg.Connection, q: str, organ: str | None = None, ar: int | None = None, typ: str | None = None,
