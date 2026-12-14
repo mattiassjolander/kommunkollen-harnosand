@@ -15,6 +15,8 @@ där ingen godkänner sitt eget arbete. Läsaren ser "Granskad av redaktionen Å
   inte, och inte heller yrkandenas uppdelning i inledning och att-satser (#284), som bara delar texten, eller
   sidorna med olästa tabeller (#321), som bara säger var i protokollet tabellen står. Rättelserna ligger bredvid
   tolkningen (rattelser.py) och ingår inte heller.
+- Skälen för återremiss (#347) är en ny uppgift, som inte fanns när de äldre granskningarna gjordes. De ingår bara i
+  fingeravtrycket för granskningar där de kunde jämföras med protokollet (`protokollgranskning.skal_ingar`).
 - En ny kolumn i tabellerna ändrar fingeravtrycket för alla protokoll, och då upphör alla granskningar vid nästa
   omtolkning. Undanta den i `_DELAR` (testet test_en_ny_kolumn_andrar_inte_fingeravtrycket faller annars).
 
@@ -71,9 +73,17 @@ _DELAR = {
 }
 
 
-def fingeravtryck(conn: psycopg.Connection, sammantrade_id: int) -> str:
-    """Ett fingeravtryck (sha256) av tolkningen av sammanträdets protokoll."""
-    return _rakna(conn, sammantrade_id, _DELAR)
+_SKAL = {
+    "aterremisskal": """
+        SELECT jsonb_build_object('behandling', b.ordning) || (to_jsonb(x) - 'id' - 'behandling_id') AS rad
+        FROM aterremisskal x JOIN behandling b ON b.id = x.behandling_id
+        WHERE b.sammantrade_id = %(s)s ORDER BY b.ordning, x.ordning""",
+}
+
+
+def fingeravtryck(conn: psycopg.Connection, sammantrade_id: int, *, skal: bool) -> str:
+    """Ett fingeravtryck (sha256) av tolkningen av sammanträdets protokoll. `skal` är granskningens `skal_ingar`."""
+    return _rakna(conn, sammantrade_id, _DELAR | _SKAL if skal else _DELAR)
 
 
 def fingeravtryck_med_olasta_tabeller(conn: psycopg.Connection, sammantrade_id: int) -> str:
@@ -91,9 +101,9 @@ def _rakna(conn: psycopg.Connection, sammantrade_id: int, delar: dict[str, str])
 def efter_tolkning(conn: psycopg.Connection, sammantrade_id: int, tid: datetime) -> None:
     """Granskningen upphör om tolkningen har ändrat någon uppgift sedan protokollet granskades."""
     g = conn.execute(
-        "SELECT id, fingeravtryck FROM protokollgranskning WHERE sammantrade_id = %s AND status = 'gallande'",
-        (sammantrade_id,)).fetchone()
-    if g is not None and g["fingeravtryck"] != fingeravtryck(conn, sammantrade_id):
+        "SELECT id, fingeravtryck, skal_ingar FROM protokollgranskning "
+        "WHERE sammantrade_id = %s AND status = 'gallande'", (sammantrade_id,)).fetchone()
+    if g is not None and g["fingeravtryck"] != fingeravtryck(conn, sammantrade_id, skal=g["skal_ingar"]):
         conn.execute("UPDATE protokollgranskning SET status = 'andrad', andrad = %s WHERE id = %s", (tid, g["id"]))
 
 
@@ -170,8 +180,9 @@ def granska(conn: psycopg.Connection, sammantrade_id: int, person: str) -> dict:
         raise Konflikt(f"Protokollet har {len(oppna)} rättelser som inte är publicerade. Publicera eller ta bort "
                        "dem innan protokollet granskas")
     conn.execute(
-        "INSERT INTO protokollgranskning (sammantrade_id, granskad_av, granskad, fingeravtryck) VALUES (%s, %s, %s, %s)",
-        (sammantrade_id, person, datetime.now(timezone.utc), fingeravtryck(conn, sammantrade_id)))
+        "INSERT INTO protokollgranskning (sammantrade_id, granskad_av, granskad, fingeravtryck, skal_ingar) "
+        "VALUES (%s, %s, %s, %s, true)",
+        (sammantrade_id, person, datetime.now(timezone.utc), fingeravtryck(conn, sammantrade_id, skal=True)))
     return las(conn, sammantrade_id)
 
 

@@ -29,6 +29,28 @@ def besluta_kopplingar(api) -> dict:  # noqa: F811
     return {p: arende(api, "KS", "2025-03-04", p) for p in (34, 38)}
 
 
+def koppla_for_hand(api) -> dict:  # noqa: F811
+    """Redaktören kopplar KF 2026-03-23 § 38 till KS 2025-03-04 § 34 för hand (#347). Ger ärendet."""
+    logga_in(api, "redaktor")
+    [ks] = [s["id"] for s in api.get("/api/sammantraden?organ=KS").json() if s["datum"] == "2025-03-04"]
+    svar = api.post("/api/kopplingar", json={
+        "fran": {"sammantrade_id": sammantrade_id(api, "2026-03-23"), "paragraf": 38},
+        "till": {"sammantrade_id": ks, "paragraf": 34}, "motivering": "Redaktionens motivering."})
+    assert svar.status_code == 200, svar.text
+    logga_in(api, None)
+    return arende(api, "KF", "2026-03-23", 38)
+
+
+def test_en_koppling_for_hand_visas_utan_redaktor_motivering_och_historik(api):  # noqa: F811
+    a = koppla_for_hand(api)
+    [k] = [k for k in a["kopplingar"] if k["grund"] == "manuell"]
+    assert set(k) == {"id", "fran", "till", "grund", "underlag", "status"}
+    assert (k["status"], k["underlag"]) == ("bekraftad", "")
+    sidan = api.get(f"/api/sammantraden/{sammantrade_id(api, '2026-03-23')}/behandlingar/38").text
+    for text in (str(a), sidan):
+        assert TESTDOMAN not in text and "Redaktionens motivering" not in text
+
+
 def test_arendet_lamnar_kopplingarna_utan_redaktor_och_historik(api):  # noqa: F811
     arenden = besluta_kopplingar(api)
     for paragraf, status in ((34, "bekraftad"), (38, "avvisad")):
@@ -51,7 +73,8 @@ def test_inget_oppet_svar_innehaller_redaktionens_adresser(api):  # noqa: F811
                          "titel": "Borgenstaket", "kalla": "Tidningen", "datum": "2026-03-24"})
     logga_in(api, "utgivare")
     assert api.post(f"/api/sammantraden/{s}/granskning").status_code in (200, 201)
-    arenden = besluta_kopplingar(api)
+    arenden = {**besluta_kopplingar(api), "för hand": koppla_for_hand(api)}
+    assert "manuell" in [k["grund"] for k in arenden["för hand"]["kopplingar"]]
     b = api.get(f"/api/sammantraden/{s}/behandlingar/38").json()
 
     varden = {

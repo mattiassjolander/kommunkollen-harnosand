@@ -30,6 +30,7 @@ import psycopg
 
 from . import behandlingar, ledamoter
 from .arenden import LIKHETSGRANS, NIVA, forslag_till, likhet
+from .aterremiss import ar_aterremiss
 from .partitillhorighet import Gallande
 from .sources.harnosand import organ_ref
 
@@ -38,7 +39,6 @@ UTFALL = {"bifall": "Bifall", "avslag": "Avslag", "besvarad": "Besvarad", "delvi
           "annat": "Annat beslut"}
 
 _VACKT = re.compile(r"\böverlämna[s]?\b.*\bberedning", re.I | re.S)
-_ATERREMISS = re.compile(r"återremitter", re.I)
 _BORDLAGG = re.compile(r"bordlägg", re.I)
 _DELVIS = re.compile(r"\bdelvis\b|att-?sats|\bpunkt(?:er(?:na)?)?\s+(?:\d|ett|två|tre)", re.I)
 _AVSLAG = re.compile(r"\bavslå[sr]?\b|\binte\s+genomför|\bgenomförs\s+inte\b|\binte\s+bifall", re.I)
@@ -54,7 +54,7 @@ def utfall(beslut: str | None) -> str | None:
         return None
     if _VACKT.search(beslut):
         return "vackt"
-    if _ATERREMISS.search(beslut):
+    if ar_aterremiss(beslut):
         return "aterremiss"
     if _BORDLAGG.search(beslut):
         return "bordlaggning"

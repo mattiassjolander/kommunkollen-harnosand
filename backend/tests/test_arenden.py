@@ -71,7 +71,13 @@ def test_diarienummer_kopplar_men_inte_samlingspunkter(api):
     # Det blir en koppling mellan behandlingarna, inte två.
     a = arende(api, "KF", "2024-02-26", 7)
     assert vag(a) == [("KS", "2024-02-13", 17), ("KF", "2024-02-26", 7)]
-    assert len(a["kopplingar"]) == 1
+    [k] = [k for k in a["kopplingar"] if k["status"] == "automatisk"]
+    assert k["grund"] == "diarienummer"
+    # Socialnämnden behandlade samma rubrik tidigare. Det är bara ett förslag (#347).
+    [f] = [k for k in a["kopplingar"] if k["status"] == "forslag"]
+    fran = f["fran"]["sammantrade"]
+    assert (f["grund"], fran["organ"]["id"], fran["datum"], f["fran"]["paragraf"], f["till"]["paragraf"]) == (
+        "rubrik", "SOC", "2024-01-25", 5, 17)
 
     # Fasta punkter som "Val av justerare" och "Valärenden 2024" kopplas inte år för år.
     assert len(arende(api, "KS", "2025-03-04", 21)["behandlingar"]) == 1

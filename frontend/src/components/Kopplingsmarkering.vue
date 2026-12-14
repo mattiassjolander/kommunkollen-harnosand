@@ -17,6 +17,7 @@ const IKON = { automatisk: '⚙', forslag: '?', bekraftad: '✓', avvisad: '×' 
 const grund = computed(() => {
   const { grund, underlag } = props.koppling
   if (grund === 'diarienummer') return `samma diarienummer ${underlag}`
+  if (grund === 'rubrik') return `samma rubrik: ”${underlag}”`
   if (grund === 'motionstitel') return `samma motionstitel: ”${underlag}”`
   return `hänvisning i beslutsunderlaget: ”${underlag}”`
 })
@@ -26,7 +27,8 @@ const grund = computed(() => {
   <span class="markering" :class="koppling.status" data-testid="kopplingsstatus" :data-status="koppling.status">
     <span class="ikon" aria-hidden="true">{{ IKON[koppling.status] }}</span>
     <span>
-      <strong>{{ TEXT[koppling.status] }}</strong> via {{ grund }}
+      <strong>{{ TEXT[koppling.status] }}</strong
+      ><template v-if="koppling.grund === 'manuell'">, kopplad för hand</template><template v-else> via {{ grund }}</template>
     </span>
   </span>
 </template>

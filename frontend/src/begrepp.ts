@@ -369,7 +369,7 @@ export const BEGREPP: Begrepp[] = [
     forklaring:
       'Ett beslut att skicka tillbaka ett ärende för mer beredning i stället för att avgöra det. I fullmäktige räcker det att en tredjedel av de närvarande ledamöterna vill det.',
     kalla: kalla('5 kap.', KOMMUNALLAGEN),
-    former: ['återremiss', 'återremissen', 'återremittera', 'återremitteras', 'återremitterades', 'återremitterad', 'återremitterat'],
+    former: ['återremiss', 'återremissen', 'återremittera', 'återremitteras', 'återremitterades', 'återremitterad', 'återremitterat', 'remitteras åter'],
   },
   {
     id: 'bordlaggning',

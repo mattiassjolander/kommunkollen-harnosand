@@ -391,6 +391,11 @@ def _lagra_behandling(conn: psycopg.Connection, sammantrade_id: int, ordning: in
              for i, y in enumerate(b.yrkanden)],
         )
         cur.executemany(
+            "INSERT INTO aterremisskal (behandling_id, ordning, text, personer) VALUES (%s, %s, %s, %s)",
+            [(behandling_id, i, s.text, Jsonb([{"namn": n, "parti": p} for n, p in s.personer]))
+             for i, s in enumerate(b.skal)],
+        )
+        cur.executemany(
             "INSERT INTO reservation (behandling_id, ordning, text, personer, partier) VALUES (%s, %s, %s, %s, %s)",
             [(behandling_id, i, r.text, Jsonb([{"namn": n, "parti": p} for n, p in r.personer]), r.partier)
              for i, r in enumerate(b.reservationer)],
@@ -493,7 +498,7 @@ SOKTRAFFAR = 200
 
 
 def sok_behandlingar(
-    conn: psycopg.Connection, q: str, organ: str | None = None, ar: int | None = None
+    conn: psycopg.Connection, q: str, organ: str | None = None, ar: int | None = None, datum: date | None = None
 ) -> dict:
     """Behandlingar vars rubrik (rättad eller tolkad) eller diarienummer innehåller söktexten, senaste först."""
     monster = "%" + q.strip().replace("\\", "\\\\").replace("%", r"\%").replace("_", r"\_") + "%"
@@ -510,10 +515,11 @@ def sok_behandlingar(
         WHERE ({rubrik_matchar("ILIKE", "m")} OR EXISTS (SELECT 1 FROM unnest(d.diarienummer) dnr WHERE dnr ILIKE %(m)s))
           AND (%(organ)s::text IS NULL OR s.organ = %(organ)s)
           AND (%(ar)s::int IS NULL OR extract(year FROM s.datum) = %(ar)s)
+          AND (%(datum)s::date IS NULL OR s.datum = %(datum)s)
         ORDER BY s.datum DESC NULLS LAST, s.id DESC, b.ordning
         LIMIT %(grans)s
         """,
-        {"m": monster, "organ": organ, "ar": ar, "grans": SOKTRAFFAR},
+        {"m": monster, "organ": organ, "ar": ar, "datum": datum, "grans": SOKTRAFFAR},
     ).fetchall()
     return {
         "antal": rader[0]["antal"] if rader else 0,
@@ -759,9 +765,11 @@ def _yrkanden_och_voteringar(conn: psycopg.Connection, b: dict, datum=None) -> d
     reservationer = conn.execute(
         "SELECT text, personer, partier FROM reservation WHERE behandling_id = %s ORDER BY ordning", (b["id"],)
     ).fetchall()
+    skal = conn.execute(
+        "SELECT text, personer FROM aterremisskal WHERE behandling_id = %s ORDER BY ordning", (b["id"],)).fetchall()
     voteringar = conn.execute("SELECT * FROM votering WHERE behandling_id = %s ORDER BY ordning", (b["id"],)).fetchall()
     roster = gallande_uppgifter.roster(conn, behandlingar=[b["id"]])
-    namn = [p["namn"] for y in [*yrkanden, *reservationer] for p in y["personer"]]
+    namn = [p["namn"] for y in [*yrkanden, *reservationer, *skal] for p in y["personer"]]
     gal = Gallande(conn, namn)
     namn += [n for r in roster for n in (r["namn"], r["ersatt"] and r["ersatt"]["namn"]) if n]
     personer = ledamoter.personer_for(conn, namn)
@@ -798,6 +806,8 @@ def _yrkanden_och_voteringar(conn: psycopg.Connection, b: dict, datum=None) -> d
                       "att_satser": y["att_satser"], "personer": [med_id(p) for p in y["personer"]]}
                      for y in yrkanden],
         "propositionsordning": b["propositionsordning"],
+        # Skälen för återremissen (#347), skilda från beslutstexten.
+        "aterremisskal": [{"text": s["text"], "personer": [med_id(p) for p in s["personer"]]} for s in skal],
         "voteringar": ut_voteringar,
         "reservationer": [
             {"text": r["text"], "personer": [med_id(p) for p in r["personer"]], "partier": r["partier"]}

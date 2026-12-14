@@ -1189,6 +1189,8 @@ export interface Behandling extends Behandlingsrad {
   /** Yrkandet med inledningen och att-satserna (#284). Utan att-satser är inledningen hela texten. */
   yrkanden: { text: string; inledning: string; att_satser: string[]; personer: Namngiven[] }[]
   propositionsordning: string | null
+  /** Skälen för en återremiss som de står i protokollet (#347), en rad per stycke, och vem som lämnade dem. */
+  aterremisskal: { text: string; personer: Namngiven[] }[]
   voteringar: Votering[]
   reservationer: { text: string; personer: Namngiven[]; partier: string[] }[]
   /** Styrande dokument som behandlingen fastställde, enligt dokumentinformationen (#63). */
@@ -1227,10 +1229,11 @@ export interface Sokresultat {
   antal: number
   traffar: Soktraff[]
 }
-export const sokBehandlingar = (q: string, organ?: string, ar?: string) => {
+export const sokBehandlingar = (q: string, organ?: string, ar?: string, datum?: string) => {
   const p = new URLSearchParams({ q })
   if (organ) p.set('organ', organ)
   if (ar) p.set('ar', ar)
+  if (datum) p.set('datum', datum)
   return hamta<Sokresultat>(`/api/behandlingar?${p}`)
 }
 export const hamtaBehandlingsstatistik = (fran?: string, till?: string, organ?: string) => {
@@ -1608,8 +1611,9 @@ export interface Arendekoppling {
   /** Den tidigare behandlingen. */
   fran: Behandlingsref
   till: Behandlingsref
-  grund: 'diarienummer' | 'hanvisning' | 'motionstitel'
-  /** Diarienumret, hänvisningen som den står i beslutsunderlaget, eller motionens normaliserade titel. */
+  grund: 'diarienummer' | 'hanvisning' | 'motionstitel' | 'rubrik' | 'manuell'
+  /** Diarienumret, hänvisningen som den står i beslutsunderlaget, motionens normaliserade titel eller rubriken. Tom för
+   *  en koppling som en redaktör gjort för hand (#347). */
   underlag: string
   status: Kopplingsstatus
 }
@@ -1751,6 +1755,23 @@ async function beslutaNamnforslag(id: number, beslut: 'bekrafta' | 'avvisa'): Pr
 export const bekraftaNamnforslag = (id: number) => beslutaNamnforslag(id, 'bekrafta')
 export const avvisaNamnforslag = (id: number) => beslutaNamnforslag(id, 'avvisa')
 export const avvisaKoppling = (id: number) => beslutaKoppling(id, 'avvisning')
+
+/** Kopplar två behandlingar till samma ärende för hand (#347). Ordningen spelar ingen roll. */
+export async function kopplaForHand(
+  fran: { sammantrade_id: number; paragraf: number },
+  till: { sammantrade_id: number; paragraf: number },
+  motivering: string,
+): Promise<Koppling> {
+  const svar = await fetch('/api/kopplingar', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fran, till, motivering }),
+  })
+  if (svar.status === 401) throw new EjInloggad()
+  if (svar.status === 403) throw new Error('Kräver rollen redaktör.')
+  if (!svar.ok) throw new Error((await svar.json().catch(() => null))?.detail ?? `API-fel ${svar.status}`)
+  return svar.json()
+}
 
 /** Ändrar ett tidigare beslut om en koppling, med motivering (#77). */
 export async function andraKopplingsbeslut(

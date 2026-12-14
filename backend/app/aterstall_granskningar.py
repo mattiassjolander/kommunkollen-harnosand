@@ -38,10 +38,10 @@ def aterstall(conn: psycopg.Connection) -> dict[str, list[str]]:
         """).fetchall()
     for s in sammantraden:
         g = conn.execute(
-            "SELECT id, status, fingeravtryck FROM protokollgranskning WHERE sammantrade_id = %s "
+            "SELECT id, status, fingeravtryck, skal_ingar FROM protokollgranskning WHERE sammantrade_id = %s "
             "ORDER BY granskad DESC, id DESC LIMIT 1", (s["id"],)).fetchone()
         protokoll = f"{s['organ']} {s['datum']}"
-        nu = fingeravtryck(conn, s["id"])
+        nu = fingeravtryck(conn, s["id"], skal=g["skal_ingar"])
         if g["status"] == "andrad":
             if g["fingeravtryck"] == nu:
                 conn.execute("UPDATE protokollgranskning SET status = 'gallande', andrad = NULL WHERE id = %s",
