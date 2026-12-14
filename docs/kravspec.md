@@ -735,6 +735,7 @@ Beslut fattade 2026-11-13, efter att specen skrevs:
 - **Organ som ingår:** kommunfullmäktige, kommunstyrelsen, samhällsnämnden, socialnämnden och skolnämnden. Utanför: KSAU, vars protokoll inte publiceras rutinmässigt, samt Överförmyndarnämnden och Valnämnden. De kommunala bolagen ingår bara genom koncernsiffrorna i årsredovisningen.
 - **Historiskt djup:** dokument (protokoll, handlingar, årsplaner, årsredovisningar, delårsrapporter, revisionsrapporter, budgetförslag) hämtas från och med 2022. Det täcker mandatperioderna 2022–2026 och 2026–2030.
 - **Ärenden:** ett ärende kan ha flera diarienummer. Behandlingar kopplas via hänvisningar i beslutsunderlaget, och osäkra kopplingar görs manuellt. Se ADR-0003.
+- **Återremisser och kopplingar (#347):** skälen för en återremiss visas direkt under beslutet men skilda från det. Förslag under Överläggning är yrkanden när rubriken Yrkanden saknas. Samma rubrik ger bara ett kopplingsförslag, som en redaktör bekräftar. En redaktör kan koppla behandlingar för hand, med motivering och historik.
 - **Partitillhörighet:** tas från protokollet vid respektive sammanträde. Se ADR-0004.
 - **Ekonomiska vyer:** en *nämndvy* (fördelning till organ, från kommunens egna dokument) och en *verksamhetsvy* (verksamhet × kostnadsslag, från SCB:s räkenskapssammandrag, jämförbar med andra kommuner). Verksamhetsvyn byggs först. Mappningen mellan dem byggs när den behövs.
 - **Budgetförslag och votering:** varje budgetförslag kopplas till de voteringar där det ställdes.

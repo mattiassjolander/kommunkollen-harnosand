@@ -151,7 +151,8 @@ const antalText = computed(() => {
     <h1>Kopplingar</h1>
     <p class="ingress">
       Kopplingar mellan behandlingar som plattformen inte kunnat göra säkert, till exempel när ett beslutsunderlag
-      hänvisar till ett senare organ eller inte anger organet. En bekräftad koppling för ihop behandlingarna till ett
+      hänvisar till ett senare organ eller inte anger organet, eller när två behandlingar bara har samma rubrik. En
+      redaktör kan också koppla ihop två behandlingar för hand på paragrafens sida. En bekräftad koppling för ihop behandlingarna till ett
       ärende. Ett beslut kan ändras i efterhand med motivering, och alla beslut sparas. Längre ner finns förslagen på
       kopplingar till detaljplaner och till revisionens granskningar.
     </p>

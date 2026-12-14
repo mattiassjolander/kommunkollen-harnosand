@@ -17,7 +17,15 @@ Kopplingsreglerna, framtagna ur hela protokollarkivet:
   Exakt samma titel och en enda väckt motion ger en automatisk koppling. En titel som är början på
   den andra eller liknar den, eller flera väckta motioner som passar, ger förslag. Motionen ska vara
   väckt före behandlingen.
+- **Rubrik** (#347). Våren 2026 fick pågående ärenden nya diarienummer, och sedan augusti 2026 saknas numren oftast.
+  Exakt samma rubrik i samma organ, eller i ett organ på en lägre nivå, högst tolv månader tidigare ger ett förslag,
+  aldrig en automatisk koppling. Stående diarienummer och rubriker som återkommer av sig själva ("Delårsrapport",
+  "Val av …", eller vid sex eller fler sammanträden i ett organ) ger inget förslag. Regeln körs sist och ger högst ett
+  förslag per par av ärenden.
 - Samlingspunkter (delegationsbeslut, meddelanden, ärenden för kännedom …) kopplas aldrig.
+
+En redaktör kan också koppla två behandlingar för hand (`koppla_for_hand`, grunden `manuell`), med en motivering.
+Kopplingen är bekräftad direkt och räknas inte om.
 
 Diarienumren är protokollets, annars kallelsens (#109, `kallelsepunkter`), och en publicerad rättelse
 går före båda. Kopplingarna använder dem oavsett källa.
@@ -134,6 +142,35 @@ class _Beh:
         return bool(SAMLING.search(self.rubrik))
 
 
+# Rubriker som återkommer varje år eller flera gånger om året utan att vara samma ärende (#347).
+_ATERKOMMANDE_RUBRIK = re.compile(
+    r"budgetuppföljning|delårsrapport|fyramånadersrapport|månadsrapport|verksamhetsberättelse|verksamhetsplan|bokslut"
+    r"|sammanträdestider|sammanträdesdagar|grundläggande granskning|ej verkställda (?:\w+ )?beslut|\bval av\b"
+    r"|ansvarsfrihet|medarbetarenkät|planeringsförutsättningar|tillsyn", re.I)
+RUBRIK_MANADER = 12
+
+
+def rubriknyckel(rubrik: str | None) -> str:
+    """Rubriken för jämförelse (#347): utan skillnad mellan versaler och gemener, mellanslag och avslutande punkt."""
+    return " ".join((rubrik or "").split()).rstrip(". ").casefold()
+
+
+class _Grupper:
+    """Grupper av behandlingar som hör ihop (union-find)."""
+
+    def __init__(self) -> None:
+        self._foralder: dict[Nyckel, Nyckel] = {}
+
+    def rot(self, n: Nyckel) -> Nyckel:
+        while self._foralder.get(n, n) != n:
+            n = self._foralder[n]
+        return n
+
+    def ihop(self, a: Nyckel, b: Nyckel) -> None:
+        if (x := self.rot(a)) != (y := self.rot(b)):
+            self._foralder[x] = y
+
+
 def _las(conn: psycopg.Connection) -> dict[Nyckel, _Beh]:
     """Alla behandlingar med publicerade rättelser (ADR-0003), i ordningen sammanträde, paragraf."""
     beh = {}
@@ -149,8 +186,12 @@ def _las(conn: psycopg.Connection) -> dict[Nyckel, _Beh]:
     return beh
 
 
-def _forslag_till_kopplingar(beh: dict[Nyckel, _Beh]) -> dict[tuple[Nyckel, Nyckel], tuple[str, str, str]]:
-    """Kopplingarna som reglerna ger: (fran, till) -> (grund, underlag, status)."""
+def _forslag_till_kopplingar(beh: dict[Nyckel, _Beh], beslutade: dict[tuple[Nyckel, Nyckel], str] | None = None
+                             ) -> dict[tuple[Nyckel, Nyckel], tuple[str, str, str]]:
+    """Kopplingarna som reglerna ger: (fran, till) -> (grund, underlag, status).
+
+    `beslutade` är kopplingarna som en redaktör har tagit ställning till, (fran, till) -> status. Bara regeln rubrik
+    använder dem: den föreslår inte en ny koppling mellan två ärenden som redan har en sådan."""
     ut: dict[tuple[Nyckel, Nyckel], tuple[str, str, str]] = {}
 
     def lagg_till(a: _Beh, b: _Beh, grund: str, underlag: str, status: str) -> None:
@@ -167,9 +208,11 @@ def _forslag_till_kopplingar(beh: dict[Nyckel, _Beh]) -> dict[tuple[Nyckel, Nyck
             continue
         for d in b.diarienummer:
             grupper[(serie(b.organ, d), d)].append(b)
+    staende: set[Nyckel] = set()
     for (_, dnr), medlemmar in grupper.items():
         per_organ = Counter(b.organ for b in medlemmar)
         if max(per_organ.values()) >= STAENDE_GRANS:
+            staende |= {b.nyckel for b in medlemmar}
             continue
         medlemmar.sort(key=lambda x: x.ordning)
         for a, b in zip(medlemmar, medlemmar[1:]):
@@ -194,7 +237,53 @@ def _forslag_till_kopplingar(beh: dict[Nyckel, _Beh]) -> dict[tuple[Nyckel, Nyck
                 lagg_till(k, b, "hanvisning", h["text"], status)
 
     _motionstitlar(beh, ut, lagg_till)
+    _rubriker(beh, ut, lagg_till, staende, beslutade or {})
     return ut
+
+
+def _rubriker(beh: dict[Nyckel, _Beh], ut: dict, lagg_till, staende: set[Nyckel],
+              beslutade: dict[tuple[Nyckel, Nyckel], str]) -> None:
+    """Kopplingsregeln rubrik (#347). Körs sist och ger bara förslag, högst ett per par av ärenden: från den senaste
+    tidigare behandlingen med samma rubrik."""
+    from .markningar import _plus_manader  # markningar importerar den här modulen
+
+    per: dict[str, list[_Beh]] = defaultdict(list)
+    for b in beh.values():
+        if b.datum and not b.samling and (k := rubriknyckel(b.rubrik)) and not _ATERKOMMANDE_RUBRIK.search(k):
+            per[k].append(b)
+
+    grupper = _Grupper()
+    for (a, b), (_, _, status) in ut.items():
+        if status == "automatisk":
+            grupper.ihop(a, b)
+    for (a, b), status in beslutade.items():
+        if status == "bekraftad":
+            grupper.ihop(a, b)
+    # Paren av ärenden som redan har ett förslag, eller en koppling som avvisats eller lagts tillbaka som förslag.
+    par = {frozenset((grupper.rot(a), grupper.rot(b))) for a, b in [
+        *(p for p, (_, _, status) in ut.items() if status == "forslag"),
+        *(p for p, status in beslutade.items() if status != "bekraftad")]}
+
+    for medlemmar in per.values():
+        sammantraden: dict[str, set[int]] = defaultdict(set)
+        for b in medlemmar:
+            sammantraden[b.organ].add(b.nyckel[0])
+        if max(len(s) for s in sammantraden.values()) >= STAENDE_GRANS:
+            continue
+        medlemmar.sort(key=lambda x: x.ordning)
+        for i, b in enumerate(medlemmar):
+            if b.nyckel in staende:
+                continue
+            for a in reversed(medlemmar[:i]):
+                # Två paragrafer på samma sammanträde är inte en tidigare och en senare behandling.
+                if (a.nyckel in staende or a.nyckel[0] == b.nyckel[0] or b.datum > _plus_manader(a.datum, RUBRIK_MANADER)
+                        or not (a.organ == b.organ or NIVA.get(a.organ, 0) < NIVA.get(b.organ, 0))
+                        or grupper.rot(a.nyckel) == grupper.rot(b.nyckel)):
+                    continue
+                if (p := frozenset((grupper.rot(a.nyckel), grupper.rot(b.nyckel)))) not in par:
+                    par.add(p)
+                    lagg_till(a, b, "rubrik", b.rubrik, "forslag")
+                break
 
 
 def _motionstitlar(beh: dict[Nyckel, _Beh], ut: dict, lagg_till) -> None:
@@ -218,16 +307,11 @@ def _motionstitlar(beh: dict[Nyckel, _Beh], ut: dict, lagg_till) -> None:
     vackt_id = {v.nyckel for _, v, _ in vackta}
 
     # Grupperna som de automatiska kopplingarna hittills ger.
-    foralder: dict[Nyckel, Nyckel] = {}
-
-    def rot(n: Nyckel) -> Nyckel:
-        while foralder.get(n, n) != n:
-            n = foralder[n]
-        return n
-
+    grupper = _Grupper()
+    rot = grupper.rot
     for (a, b), (_, _, status) in list(ut.items()):
-        if status == "automatisk" and rot(a) != rot(b):
-            foralder[rot(a)] = rot(b)
+        if status == "automatisk":
+            grupper.ihop(a, b)
     med_vackt = {rot(n) for n in vackt_id}
 
     # Svar och beredning: den tidigaste behandlingen med en motionstitel i varje grupp som inte redan
@@ -255,20 +339,28 @@ def _motionstitlar(beh: dict[Nyckel, _Beh], ut: dict, lagg_till) -> None:
 
 
 def koppla(conn: psycopg.Connection) -> dict[str, int]:
-    """Räknar om kopplingarna och ärendena. Redaktörens beslut står kvar."""
+    """Räknar om kopplingarna och ärendena. Redaktörens beslut står kvar, också en koppling som gjorts för hand och
+    ett förslag som en redaktör har lagt tillbaka, med historiken."""
     beh = _las(conn)
-    regler = _forslag_till_kopplingar(beh)
     befintliga = {
         ((r["fran_sammantrade_id"], r["fran_paragraf"]), (r["till_sammantrade_id"], r["till_paragraf"])): r
-        for r in conn.execute("SELECT * FROM koppling")
+        for r in conn.execute("SELECT k.*, EXISTS (SELECT 1 FROM kopplingsbeslut b WHERE b.koppling_id = k.id) "
+                              "AS har_historik FROM koppling k")
     }
+    regler = _forslag_till_kopplingar(
+        beh, {par: r["status"] for par, r in befintliga.items()
+              if r["status"] in ("bekraftad", "avvisad") or (r["status"] == "forslag" and r["har_historik"])})
     for par, r in befintliga.items():
         if r["status"] in ("bekraftad", "avvisad"):
             continue
         if par not in regler:
+            if r["status"] == "forslag" and r["har_historik"]:
+                continue
             conn.execute("DELETE FROM koppling WHERE id = %s", (r["id"],))
         elif (r["grund"], r["underlag"], r["status"]) != regler[par]:
             grund, underlag, status = regler[par]
+            if r["grund"] == "manuell" and status == "forslag":
+                continue
             conn.execute("UPDATE koppling SET grund = %s, underlag = %s, status = %s WHERE id = %s",
                          (grund, underlag, status, r["id"]))
     with conn.cursor() as cur:
@@ -359,16 +451,18 @@ VAG_RUNT = 2  # Behandlingar före och efter den aktuella som visas när vägen 
 
 
 def utfall(beslut: str | None) -> dict:
-    """Behandlingens utfall i ärendets väg, med samma regler som ärendesidan: ett förslag till ett annat
-    organ (`forslag_till`), en återremiss eller bordläggning (`aterkommande.handelse`), annars ett beslut.
+    """Behandlingens utfall i ärendets väg: en återremiss (`aterkommande.handelse`), ett förslag till ett annat
+    organ (`forslag_till`), en bordläggning, annars ett beslut. Återremissen går före förslaget, som i Kommande:
+    "Skolnämnden föreslår kommunstyrelsen … att ärendet remitteras åter till förvaltningen" (#347).
 
     {"typ": "forslag", "organ": "kommunfullmäktige"}, {"typ": "aterremiss"}, {"typ": "bordlaggning"}
     eller {"typ": "beslut"}."""
     from .aterkommande import handelse  # aterkommande importerar den här modulen
 
-    if organ := forslag_till(beslut):
+    h = handelse(beslut)
+    if h != "aterremiss" and (organ := forslag_till(beslut)):
         return {"typ": "forslag", "organ": organ}
-    return {"typ": handelse(beslut) or "beslut"}
+    return {"typ": h or "beslut"}
 
 
 def avkorta(antal: int, aktuell: int) -> list[int | tuple[int, int]]:
@@ -567,6 +661,52 @@ def besluta(conn: psycopg.Connection, koppling_id: int, status: str, redaktor: s
                      (status, redaktor, nu, koppling_id))
     conn.execute("INSERT INTO kopplingsbeslut (koppling_id, status, redaktor, tid, motivering) "
                  "VALUES (%s, %s, %s, %s, %s)", (koppling_id, status, redaktor, nu, motivering))
+    return _efter_beslut(conn, koppling_id)
+
+
+def koppla_for_hand(conn: psycopg.Connection, a: Nyckel, b: Nyckel, redaktor: str, motivering: str | None) -> dict:
+    """En redaktör kopplar två behandlingar för hand (#347), när ingen regel hittar att de hör till samma ärende.
+
+    Kopplingen är bekräftad direkt och sparas i historiken med motiveringen. Finns redan ett förslag för paret, eller
+    en avvisad koppling, bekräftas den i stället."""
+    motivering = (motivering or "").strip() or None
+    if motivering is None:
+        raise OgiltigtBeslut("Ange varför behandlingarna hör till samma ärende")
+    if a == b:
+        raise OgiltigtBeslut("En behandling kan inte kopplas till sig själv")
+    beh = _las(conn)
+    for n in (a, b):
+        if n not in beh:
+            raise LookupError(f"Sammanträdet {n[0]} har ingen § {n[1]}")
+        if beh[n].samling:
+            raise OgiltigtBeslut(f"”{beh[n].rubrik}” är en samlingspunkt och kopplas inte till ett ärende")
+    arenden = {r["arende_id"] for n in (a, b) for r in conn.execute(
+        "SELECT arende_id FROM arende_behandling WHERE sammantrade_id = %s AND paragraf = %s", n)}
+    if len(arenden) == 1:
+        raise OgiltigtBeslut("Behandlingarna hör redan till samma ärende")
+    fran, till = sorted((a, b), key=lambda n: beh[n].ordning)
+    # Riktningen kan ha varit en annan när kopplingen skapades, om sammanträdets datum har ändrats.
+    rad = conn.execute(
+        "SELECT id FROM koppling WHERE (fran_sammantrade_id, fran_paragraf, till_sammantrade_id, till_paragraf) "
+        "IN ((%s, %s, %s, %s), (%s, %s, %s, %s))", (*fran, *till, *till, *fran)).fetchone()
+    if rad is not None:
+        return besluta(conn, rad["id"], "bekraftad", redaktor, motivering)
+    nu = datetime.now(timezone.utc)
+    ny = conn.execute(
+        """
+        INSERT INTO koppling (fran_sammantrade_id, fran_paragraf, till_sammantrade_id, till_paragraf, grund, underlag,
+                              status, redaktor, beslutad)
+        VALUES (%s, %s, %s, %s, 'manuell', '', 'bekraftad', %s, %s) ON CONFLICT DO NOTHING RETURNING id
+        """, (*fran, *till, redaktor, nu)).fetchone()
+    if ny is None:
+        raise OgiltigtBeslut("Behandlingarna kopplades nyss av någon annan")
+    conn.execute("INSERT INTO kopplingsbeslut (koppling_id, status, redaktor, tid, motivering) "
+                 "VALUES (%s, 'bekraftad', %s, %s, %s)", (ny["id"], redaktor, nu, motivering))
+    return _efter_beslut(conn, ny["id"])
+
+
+def _efter_beslut(conn: psycopg.Connection, koppling_id: int) -> dict:
+    """Räknar om ärendena och ger kopplingen som redaktionen ser den."""
     koppla(conn)
     from . import sokindex  # sokindex läser behandlingarna, som läser härifrån
 

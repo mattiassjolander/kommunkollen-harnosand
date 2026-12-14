@@ -15,6 +15,8 @@ import Periodmarkering from '../../components/Periodmarkering.vue'
 import Partimarkering from '../../components/Partimarkering.vue'
 import Protokollkalla from '../../components/Protokollkalla.vue'
 import Lagvarningsmarkering from '../../components/Lagvarningsmarkering.vue'
+import Personrad from '../../components/Personrad.vue'
+import Kopplingsformular from '../../components/Kopplingsformular.vue'
 import Rattelseformular from '../../components/Rattelseformular.vue'
 import Rattelsemarkering from '../../components/Rattelsemarkering.vue'
 import Tolkningsmarkering from '../../components/Tolkningsmarkering.vue'
@@ -52,6 +54,15 @@ async function ladda() {
     fel.value = e instanceof Saknas ? 'Paragrafen finns inte i sammanträdet.' : e instanceof Error ? e.message : String(e)
   } finally {
     laddar.value = false
+  }
+}
+/** Efter en koppling för hand: ärendets väg läses om utan att sidan och formulärets besked försvinner. */
+async function laddaArendet() {
+  try {
+    const ny = await hamtaBehandling(String(route.params.id), String(route.params.paragraf))
+    if (b.value?.sammantrade.id === ny.sammantrade.id && b.value.paragraf === ny.paragraf) b.value = ny
+  } catch (e) {
+    if (e instanceof EjInloggad) utloggad()
   }
 }
 watch(() => [route.params.id, route.params.paragraf], ladda, { immediate: true })
@@ -142,6 +153,16 @@ const voteringsrubrik = (v: Votering, antal: number) => (antal > 1 ? `Votering $
       <p v-if="b.rattelser?.beslut" class="rattelserad">
         <Rattelsemarkering :rattelse="b.rattelser.beslut" falt="beslut" />
       </p>
+      <!-- Skälen står under beslutet men är inte en del av det (#347). -->
+      <div v-if="b.aterremisskal.length" class="skal" data-testid="aterremisskal">
+        <h3>Skäl för återremiss</h3>
+        <div v-for="(s, i) in b.aterremisskal" :key="i" class="skalet" data-testid="skal">
+          <p class="beslut" data-testid="skaltext">{{ s.text }}</p>
+          <p v-if="s.personer.length" class="anteckning" data-testid="skal-personer">
+            Lämnat av <Personrad :personer="s.personer" />
+          </p>
+        </div>
+      </div>
     </section>
 
     <section v-if="b.arende" class="kort" aria-labelledby="arende-rubrik" data-testid="arende">
@@ -200,12 +221,7 @@ const voteringsrubrik = (v: Votering, antal: number) => (antal > 1 ? `Votering $
         <li v-for="(y, i) in b.yrkanden" :key="i" data-testid="yrkande">
           <AttSatser :inledning="y.inledning" :att-satser="y.att_satser" />
           <p v-if="y.personer.length" class="anteckning" data-testid="yrkandets-personer">
-            <template v-for="(p, j) in y.personer" :key="p.namn">
-              <template v-if="j">, </template>
-              <RouterLink v-if="p.ledamot_id" :to="`/politik/ledamoter/${p.ledamot_id}`">{{ p.namn }}</RouterLink>
-              <template v-else>{{ p.namn }}</template>
-              {{ ' ' }}<Partimarkering :parti="p.parti" /><Periodmarkering v-if="p.partitillhorighet" :period="p.partitillhorighet" />
-            </template>
+            <Personrad :personer="y.personer" />
           </p>
         </li>
       </ul>
@@ -352,6 +368,20 @@ const voteringsrubrik = (v: Votering, antal: number) => (antal > 1 ? `Votering $
       </template>
     </section>
 
+    <section v-if="arRedaktor" class="kort" aria-labelledby="koppla-rubrik" data-testid="koppla">
+      <h2 id="koppla-rubrik">Koppla till ett annat ärende</h2>
+      <p class="ingress">
+        Gör det här när behandlingen hör till samma ärende som en annan men plattformen inte har kopplat ihop dem. Sök upp
+        den andra behandlingen och ange varför de hör ihop. Kopplingen gäller direkt och kan ändras i efterhand.
+      </p>
+      <Kopplingsformular
+        :key="`${b.sammantrade.id}/${b.paragraf}`"
+        :behandling="b"
+        @utloggad="utloggad"
+        @kopplad="laddaArendet"
+      />
+    </section>
+
     <section v-if="arRedaktor" class="kort" aria-labelledby="ratt-rubrik" data-testid="ratta">
       <h2 id="ratt-rubrik">Rätta en uppgift</h2>
       <p class="ingress">
@@ -422,6 +452,21 @@ const voteringsrubrik = (v: Votering, antal: number) => (antal > 1 ? `Votering $
   white-space: pre-line;
   max-width: 80ch;
   margin: 0;
+}
+.skal {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.kort .skal h3 {
+  margin-top: 0;
+}
+.skalet + .skalet {
+  margin-top: 12px;
+}
+.skalet .anteckning {
+  margin: 4px 0 0;
+  font-size: 13px;
 }
 .personer {
   columns: 3 240px;

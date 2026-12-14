@@ -97,6 +97,13 @@ _Avoid_: Paragraf (som begrepp), ärendepunkt
 Det ett organ beslutade vid en behandling, till exempel ett förslag till ett annat organ, ett slutligt beslut eller en återremiss.
 _Avoid_: Politiskt beslut, utslag
 
+**Återremiss**:
+Ett beslut att skicka tillbaka ett ärende för mer beredning i stället för att avgöra det. Protokollen skriver "återremittera" eller "remitteras åter". Ett beslut om att en tidigare återremiss är besvarad är ingen återremiss.
+
+**Skäl för återremiss**:
+Motiveringen till en återremiss som den står i protokollet, och vem som lämnade den när det anges. Skälet är inte en del av beslutet. En behandling kan ha flera skäl från olika personer.
+_Avoid_: Motivering (som också används om redaktionens beslut och i samhällsnämndens protokoll)
+
 **Slutligt beslut**:
 Det beslut i ett ärende som inte längre är ett förslag till ett annat organ.
 
@@ -104,14 +111,18 @@ Det beslut i ett ärende som inte längre är ett förslag till ett annat organ.
 En uppgift i ett beslutsunderlag om ett protokollsutdrag från en tidigare behandling, till exempel "Protokollsutdrag samhällsnämnden 2026-05-21 § 61".
 
 **Koppling**:
-Att två behandlingar hör till samma ärende, på grund av samma diarienummer, en hänvisning, eller samma motionstitel (ett svar på en motion och fullmäktiges beslut att väcka den). En koppling är automatisk, ett förslag, bekräftad eller avvisad.
+Att två behandlingar hör till samma ärende, på grund av samma diarienummer, en hänvisning, samma motionstitel (ett svar på en motion och fullmäktiges beslut att väcka den) eller samma rubrik, eller för att en redaktör har kopplat dem för hand. En koppling är automatisk, ett förslag, bekräftad eller avvisad.
 _Avoid_: Länk, relation
 
 **Kopplingsförslag**:
 En koppling som plattformen inte kunnat göra säkert. Den ingår inte i ärendet förrän en redaktör har bekräftat den.
 
+**Koppling för hand**:
+En koppling som en redaktör gör själv, med en motivering, när plattformen inte har hittat att två behandlingar hör till samma ärende. Den är bekräftad direkt och kan ändras i efterhand.
+_Avoid_: Manuell koppling (i gränssnittet)
+
 **Kopplingsbeslut**:
-En redaktörs beslut att bekräfta eller avvisa en koppling, eller att lägga tillbaka den som förslag. Varje beslut sparas i kopplingens historik med redaktör, tid och, när ett tidigare beslut ändras, motivering. Kopplingens status är det senaste beslutet.
+En redaktörs beslut att bekräfta eller avvisa en koppling, att koppla två behandlingar för hand, eller att lägga tillbaka den som förslag. Varje beslut sparas i kopplingens historik med redaktör, tid och, när ett tidigare beslut ändras eller kopplingen görs för hand, motivering. Kopplingens status är det senaste beslutet.
 
 **Behandlingstyp**:
 Vad en behandling är: ett beslut, ett förslag till ett annat organ, en motion, ett medborgarförslag, en interpellation eller fråga, ett informationsärende eller formalia.
@@ -160,7 +171,7 @@ Behandlingar som hör till själva sammanträdet, till exempel val av justerare 
 En behandling som samlar många ärenden eller återkommer vid varje sammanträde, till exempel delegationsbeslut, meddelanden eller val av justerare. Den kopplas inte till något ärende.
 
 **Yrkande**:
-Ett förslag till beslut som en ledamot eller ett parti lägger fram vid en behandling. Det består av en inledning ("Jonas Bergström (S) yrkar") och ibland en eller flera att-satser.
+Ett förslag till beslut som en ledamot eller ett parti lägger fram vid en behandling. Det består av en inledning ("Jonas Bergström (S) yrkar") och ibland en eller flera att-satser. Ett förslag under protokollets rubrik Överläggning är också ett yrkande när paragrafen saknar rubriken Yrkanden.
 
 **Att-sats**:
 En del av ett yrkande eller beslut som börjar med "att" och säger en sak som ska beslutas, till exempel "att anta 10-årig investeringsplan 2026-2035". I protokollet står den som en punkt i en lista eller på en egen rad.

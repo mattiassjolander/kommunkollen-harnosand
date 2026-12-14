@@ -211,9 +211,10 @@ Ett protokoll tolkas när det är nytt eller ändrat. Efter en förbättrad tolk
 
 ## Yrkanden, voteringar och reservationer
 
-Läses per behandling ur avsnitten "Yrkanden", "Propositionsordning" och "Reservation(er)" och ur voteringslistorna. Allt visas på behandlingens sida och i `GET /api/sammantraden/{id}/behandlingar/{paragraf}` (`yrkanden`, `propositionsordning`, `voteringar`, `reservationer`).
+Läses per behandling ur avsnitten "Yrkanden", "Propositionsordning" och "Reservation(er)" och ur voteringslistorna. Allt visas på behandlingens sida och i `GET /api/sammantraden/{id}/behandlingar/{paragraf}` (`yrkanden`, `propositionsordning`, `voteringar`, `reservationer`, `aterremisskal`).
 
 - **Yrkanden**: en mening per yrkande, med de personer som står med parti ("Namn (SD) yrkar …").
+- **Förslag under "Överläggning" eller "Överläggande"** (#347): sedan våren 2026 skriver några protokoll förslagen där i stället. De läses som yrkanden när paragrafen saknar rubriken Yrkanden: raderna där någon med parti föreslår, yrkar eller ställer sig bakom ett förslag. "Ordförande ställer/konstaterar/frågar/finner …" är propositionsordningen. Finns inga sådana förslag, till exempel när avsnittet bara säger vilka som talat, blir det varken yrkanden eller propositionsordning.
 - **Reservationer**: personer med parti, och partier som reserverar sig ("Sverigedemokraterna reserverar sig" → SD).
 - **Voteringar**, i protokollets ordning: ja- och nejförslaget ur propositionen ("Ja för X och nej för Y", "Ja = X. Nej = Y.", "den som vill att X röstar ja"), siffrorna som texten anger och ordförandens konstaterande ("finner att …").
 - **Voteringslistan** ger varje röst. Den läses i fyra former:
@@ -232,6 +233,17 @@ Läses per behandling ur avsnitten "Yrkanden", "Propositionsordning" och "Reserv
 - När listan och texten anger olika siffror visas listan som den står, och skillnaden står i avvikelserna: "§ 112, votering 1: voteringslistan har 20 ja, 18 nej, protokollets text 21 ja, 18 nej". Avstår och frånvarande jämförs bara när texten anger dem.
 
 I hela arkivet (november 2026, 116 voteringar) stämmer listan med texten i 104. I sex anger protokollet olika siffror i texten och listan, eller har kryss under både Ja och Nej för samma ledamot. Sex saknar lista i protokollet: en sluten omröstning, ett digitalt sammanträde där bara utfallet antecknades, och listor som inte finns i PDF:ens textlager.
+
+### Återremiss och skälen för den
+
+Ett beslut är en återremiss när det säger "återremittera", "remitteras åter", "remittera ärendet åter" eller "remitterar ärendet åter" (#347). Regeln står på ett ställe, `aterremiss.py`, och används av märkningen, I korthet, sammanställningen, ärendets väg, återkommande och kommande ärenden och motionernas utfall. Beslut *om* en tidigare återremiss räknas inte: "återremissens frågeställningar … ses som besvarade", "anta återremissvar".
+
+Skälen läses när beslutet är en återremiss:
+
+- ur rubrikerna "Skäl för återremiss" och "Motivering till återremiss",
+- ur "Anteckning" och "Votering" när någon med parti "lämnar följande motivering/skäl till återremiss", eller när anteckningen börjar med "Att återremittera".
+
+Varje skäl sparas i tabellen `aterremisskal` med texten som i protokollet, en rad per stycke eller numrerad punkt, och personerna som lämnade det. Anger protokollet ingen person är listan tom. Flera personer kan ha lämnat var sitt skäl. Skälen är inte en del av beslutets text. De visas under beslutet på paragrafens sida och är sökbara tillsammans med paragrafen. Rubriken "Motivering" i samhällsnämndens protokoll gäller beslutet och läses inte som ett skäl. Ett skäl till en återremiss som röstades ned sparas inte.
 
 Rösterna knyts till ledamotsregistret på namn. Namn som bara förekommer i voteringslistor, eller stavas annorlunda där än i närvarolistan, länkas inte.
 
@@ -272,13 +284,15 @@ Behandlingar i olika organ kopplas till samma ärende (ADR-0003). Ärendet är p
 - **Diarienummer.** Samma diarienummer i samma diarieserie kopplar automatiskt. Serien är prefixet (`KS/2026-113`), och utan prefix organets egen serie. Kommunfullmäktige använder kommunstyrelsens serie. Ett diarienummer som återkommer vid sex eller fler sammanträden i ett organ är stående och kopplar ingenting.
 - **Hänvisning i beslutsunderlaget** ("Protokollsutdrag kommunstyrelsen 2026-02-24 § 31"). En hänvisning uppåt, från KS till en nämnd eller från KF till KS, kopplar automatiskt när rubrikerna liknar varandra. Annars blir den ett förslag.
 - **Övriga hänvisningar**, till samma nivå, nedåt eller utan organ, blir förslag.
+- **Samma rubrik** (#347, grunden `rubrik`) ger alltid ett förslag, aldrig en automatisk koppling. Våren 2026 fick pågående ärenden nya diarienummer, och sedan augusti 2026 saknar protokollen dem oftast. Rubriken ska vara exakt densamma, utan hänsyn till versaler, mellanslag och avslutande punkt, och den tidigare behandlingen ska vara högst 12 månader äldre, på ett annat sammanträde i samma organ eller i ett organ på en lägre nivå (nämnd → kommunstyrelsen → kommunfullmäktige). En nämnd kopplas inte till en annan nämnd. Regeln körs sist och ger ett förslag per par av ärenden, från den senaste tidigare behandlingen. Rubriker som återkommer av sig själva ger inget förslag: de som finns vid sex eller fler sammanträden i ett organ, har ett stående diarienummer eller innehåller ord som budgetuppföljning, delårsrapport, sammanträdestider, val av eller tillsyn (`arenden._ATERKOMMANDE_RUBRIK`).
+- **För hand** (#347, grunden `manuell`). Hittar ingen regel kopplingen kan en redaktör göra den på paragrafens sida, under *Koppla till ett annat ärende*: sök upp den andra behandlingen på rubrik, diarienummer, organ eller datum och skriv en motivering. Kopplingen är bekräftad direkt, sparas i samma historik och ändras under Redaktion › Kopplingar. Finns redan ett förslag för paret bekräftas det i stället. Samlingspunkter och behandlingar som redan hör till samma ärende går inte att koppla.
 - **Samlingspunkter och fasta punkter** (delegationsbeslut, meddelanden, ärenden för kännedom, val av justerare, valärenden, frågestund …) kopplas aldrig.
 
-Förslagen ligger i en kö (`/redaktion/kopplingar`), där en redaktör bekräftar eller avvisar dem (ADR-0002). Vyn har flikarna Förslag, Bekräftade och Avvisade och filtret Mina beslut. En redaktör kan ändra ett beslut åt alla håll, också tillbaka till förslag, med obligatorisk motivering. Ingen andra granskning behövs, eftersom kopplingar beslutas av en redaktör ensam. Varje beslut sparas i en historik som aldrig skrivs över (`kopplingsbeslut`, #77), och beslut från före historiken blev dess första post. Ärendevyn länkar redaktören från en koppling till dess beslut. Automatiska kopplingar bygger på diarienumret och beslutas inte. Kopplingarna och ärendena räknas om efter varje insamling som gav nya eller ändrade protokoll, och efter `python -m app.tolka_om`. Redaktörens beslut står kvar, och ett ärende behåller sitt id. Kopplingarna pekar ut behandlingen med sammanträde och paragraf, eftersom behandlingarna skapas om vid omtolkning.
+Förslagen ligger i en kö (`/redaktion/kopplingar`), där en redaktör bekräftar eller avvisar dem (ADR-0002). Vyn har flikarna Förslag, Bekräftade och Avvisade och filtret Mina beslut. En redaktör kan ändra ett beslut åt alla håll, också tillbaka till förslag, med obligatorisk motivering. Ingen andra granskning behövs, eftersom kopplingar beslutas av en redaktör ensam. Varje beslut sparas i en historik som aldrig skrivs över (`kopplingsbeslut`, #77), och beslut från före historiken blev dess första post. Ärendevyn länkar redaktören från en koppling till dess beslut. Automatiska kopplingar bygger på diarienumret och beslutas inte. Kopplingarna och ärendena räknas om efter varje insamling som gav nya eller ändrade protokoll, och efter `python -m app.tolka_om`. Redaktörens beslut står kvar, också kopplingar som gjorts för hand och förslag som en redaktör har lagt tillbaka, och ett ärende behåller sitt id. Kopplingarna pekar ut behandlingen med sammanträde och paragraf, eftersom behandlingarna skapas om vid omtolkning.
 
 Slutligt beslut är det senaste beslutet i ärendet, om det inte föreslår kommunfullmäktige eller kommunstyrelsen något.
 
-API:t: `/api/arenden/{id}`, ärendet på `/api/sammantraden/{id}/behandlingar/{paragraf}` (`arende`), `/api/kopplingar?status=forslag` (med `&mina=true` bara egna beslut) samt `POST /api/kopplingar/{id}/bekraftelse`, `/avvisning` och `/beslut` med `{status, motivering}` för att ändra ett beslut (redaktör). Varje koppling i `/api/kopplingar` har `redaktor`, `beslutad` och `historik`. Ärendet är öppet för läsare och lämnar inte de uppgifterna, eftersom redaktören sparas med e-postadress.
+API:t: `/api/arenden/{id}`, ärendet på `/api/sammantraden/{id}/behandlingar/{paragraf}` (`arende`), `/api/kopplingar?status=forslag` (med `&mina=true` bara egna beslut) samt `POST /api/kopplingar/{id}/bekraftelse`, `/avvisning` och `/beslut` med `{status, motivering}` för att ändra ett beslut (redaktör). `POST /api/kopplingar` med `{fran, till, motivering}` kopplar för hand, där `fran` och `till` är `{sammantrade_id, paragraf}` i valfri ordning. Varje koppling i `/api/kopplingar` har `redaktor`, `beslutad` och `historik`. Ärendet är öppet för läsare och lämnar inte de uppgifterna, eftersom redaktören sparas med e-postadress.
 
 ## Rättelser
 
@@ -298,7 +312,7 @@ En redaktör eller utgivare kan markera ett helt protokoll som granskat (#176), 
 
 - Protokollet går inte att granska när det har rättelser som är utkast eller väntar på publicering. Avvikelserna i protokollet visas som en varning men stoppar inte granskningen. Ett protokoll som inte kunde tolkas kan inte granskas.
 - En redaktör eller utgivare kan ta tillbaka granskningen med en motivering.
-- Granskningen upphör om en omtolkning ändrar någon uppgift. Regeln är ett fingeravtryck (sha256) av tolkningen: det sparas när protokollet granskas och räknas om efter varje tolkning. Fingeravtrycket täcker sammanträdets datum, tider, plats och tolkningsstatus, sittningarna, närvarolistan och behandlingarna med yrkanden, reservationer, hänvisningar, voteringar och röster. Avvikelserna, tidpunkten för tolkningen, sidorna med olästa tabeller (#321) och rättelserna ingår inte. En ny kolumn i tabellerna ska undantas, annars upphör alla granskningar vid nästa omtolkning. Redaktionen ser då *Tolkningen har ändrats efter granskningen*. Ändrar omtolkningen ingenting ligger granskningen kvar. `python -m app.tolka_om` skriver ut vilka granskningar som upphör, också med `--prov`.
+- Granskningen upphör om en omtolkning ändrar någon uppgift. Regeln är ett fingeravtryck (sha256) av tolkningen: det sparas när protokollet granskas och räknas om efter varje tolkning. Fingeravtrycket täcker sammanträdets datum, tider, plats och tolkningsstatus, sittningarna, närvarolistan och behandlingarna med yrkanden, reservationer, hänvisningar, voteringar och röster. Avvikelserna, tidpunkten för tolkningen, sidorna med olästa tabeller (#321) och rättelserna ingår inte. Skälen för återremiss (#347) ingår bara i granskningar som gjorts efter att de började läsas (`skal_ingar`), så ett nytt skäl avslutar inte en äldre granskning. En ny kolumn i tabellerna ska undantas, annars upphör alla granskningar vid nästa omtolkning. Redaktionen ser då *Tolkningen har ändrats efter granskningen*. Ändrar omtolkningen ingenting ligger granskningen kvar. `python -m app.tolka_om` skriver ut vilka granskningar som upphör, också med `--prov`.
 
 Varje granskning är en rad i `protokollgranskning`, och raderna är loggen med person och datum för granskningen, återtagandet och motiveringen. API: `GET`/`POST /api/sammantraden/{id}/granskning` och `POST /api/sammantraden/{id}/granskning/aterkallelse`, bara för redaktör och utgivare. `granskad` i API:t för sammanträdena är datumet, eller null.
 
@@ -354,13 +368,13 @@ API:t: `/api/statistik/motioner?fran=&till=&organ=`.
 
 ### Återkommande ärenden
 
-Ett ärende är återkommande när minst två av dess behandlingar, vid olika sammanträden, ligger inom urvalet (år och organ). Samlingspunkter räknas inte. Ärendena sorteras efter antal behandlingar. Återremisser ("återremittera") och bordläggningar ("bordlägga", "bordläggs") läses ur besluten och räknas per ärende. Kopplingar som bara är föreslagna ingår inte i ärendet, men antalet visas med ≈ (`aterkommande.py`).
+Ett ärende är återkommande när minst två av dess behandlingar, vid olika sammanträden, ligger inom urvalet (år och organ). Samlingspunkter räknas inte. Ärendena sorteras efter antal behandlingar. Återremisser ("återremittera", "remitteras åter") och bordläggningar ("bordlägga", "bordläggs") läses ur besluten och räknas per ärende. Kopplingar som bara är föreslagna ingår inte i ärendet, men antalet visas med ≈ (`aterkommande.py`).
 
 API:t: `/api/statistik/aterkommande?fran=&till=&organ=`.
 
 ## Filter och sökning
 
-Vyn Politik och beslut filtrerar sammanträdena på organ och år och söker bland behandlingarna på rubrik eller diarienummer. Allt speglas i adressen, så en vy går att dela. API:t: `/api/sammantraden?organ=&ar=` och `/api/behandlingar?q=&organ=&ar=` (högst 200 träffar, senaste först).
+Vyn Politik och beslut filtrerar sammanträdena på organ och år och söker bland behandlingarna på rubrik eller diarienummer. Allt speglas i adressen, så en vy går att dela. API:t: `/api/sammantraden?organ=&ar=` och `/api/behandlingar?q=&organ=&ar=&datum=` (med ett datum behövs ingen söktext, högst 200 träffar, senaste först).
 
 ## Inspelningar och test
 

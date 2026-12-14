@@ -25,6 +25,7 @@ from datetime import date
 from pypdf import PdfReader
 
 from . import tabeller
+from .aterremiss import MONSTER as ATERREMISS, ar_aterremiss
 
 PARTILOS = "-"  # "(-)" i protokollet. None betyder att protokollet inte anger parti.
 
@@ -57,6 +58,16 @@ class Yrkande:
     # lista eller rad som börjar med "att". Utan att-satser är inledningen hela texten.
     inledning: str | None = None
     att_satser: list[str] = field(default_factory=list)
+
+
+@dataclass
+class Aterremisskal:
+    """Ett skäl för återremissen (#347), när det står under en egen rubrik, en anteckning eller voteringen. Det är
+    ledamöternas motivering och inte det som beslutades. Texten har ett stycke eller en punkt per rad."""
+
+    text: str
+    # De som lämnade skälet. Tom när protokollet inte anger någon.
+    personer: list[tuple[str, str | None]] = field(default_factory=list)
 
 
 @dataclass
@@ -136,6 +147,8 @@ class Behandling:
     propositionsordning: str | None = None
     voteringar: list[Votering] = field(default_factory=list)
     reservationer: list[Reservation] = field(default_factory=list)
+    # Skälen för återremissen, när de står för sig i paragrafen (#347).
+    skal: list[Aterremisskal] = field(default_factory=list)
     hanvisningar: list[Hanvisning] = field(default_factory=list)
     # Den eller de som väckt motionen, enligt protokollets bakgrund: (namn, parti). Namnet är None
     # när protokollet bara anger partiet ("Centerpartiet har lämnat in en motion").
@@ -846,7 +859,7 @@ _RUBRIKER = (
     "Överläggande", "Bilagor", "Bilaga", "Votering", "Voteringar", "Omröstning", "Protokollsanteckning",
     "Protokollsanteckningar", "Särskilt yttrande", "Särskilda yttranden", "Beslutet skickas till",
     "Ärendebeskrivning", "Ajournering", "Beslutsgång", "Förslag till beslut", "Ordförandens förslag",
-    "Expediering", "Paus", "Beslut",
+    "Expediering", "Paus", "Beslut", "Skäl för återremiss", "Motivering till återremiss",
 )
 
 
@@ -1165,11 +1178,19 @@ def _behandlingar(t: Tolkning, lop: list[str], layout: list[str] | None = None) 
             t.avvikelser.append(f'§ {nr}: paragrafen har ett förslag till beslut ("{forslag}") men inget beslut')
         sektioner = _sektioner(kropp[j:])
         prop = [_lopande(s) for s in sektioner.get("propositionsordning", []) if s]
+        yrkanden = [y for s in sektioner.get("yrkande", []) for y in _yrkanden(s)]
+        if "yrkande" not in sektioner:
+            # Utan rubriken Yrkanden kan förslagen stå under Överläggning (#347).
+            for s in sektioner.get("overlaggning", []):
+                forslag, ordning = _overlaggning(s)
+                yrkanden += forslag
+                prop += ordning
         t.behandlingar.append(Behandling(
             paragraf=nr, rubrik=rubrik, diarienummer=dnr, beslut=beslut,
-            yrkanden=[y for s in sektioner.get("yrkande", []) for y in _yrkanden(s)],
+            yrkanden=yrkanden,
             propositionsordning="\n\n".join(prop) or None,
             reservationer=[r for s in sektioner.get("reservation", []) for r in _reservationer(_lopande(s))],
+            skal=_skal(sektioner, beslut),
             hanvisningar=[h for s in sektioner.get("beslutsunderlag", []) for h in hanvisningar("\n".join(s))],
             motionarer=motionarer(" ".join(_lopande(s) for s in sektioner.get("bakgrund", [])))
             if re.search(r"\bmotion", rubrik, re.I) else [],
@@ -1296,17 +1317,35 @@ def hanvisningar(text: str) -> list[Hanvisning]:
     return ut
 
 
+# Rader som avslutar överläggningen men inte är rubriker i övrigt: "Reservationsmotivering", "Reservstation" (felskriven
+# i KS 2026-05-26) och "Avstå"/"Avståenden".
+_EFTER_OVERLAGGNINGEN = re.compile(r"Reservationsmotivering(?:ar)?|Reservstation(?:er)?|Avstå(?:ende(?:n)?)?")
+
+
 def _sektioner(kropp: list[str]) -> dict[str, list[list[str]]]:
-    """Raderna under rubrikerna Yrkande, Propositionsordning och Reservation, ett avsnitt per rubrik."""
+    """Raderna under rubrikerna som läses vidare (yrkanden, propositionsordning, reservationer, överläggning, skäl för
+    återremiss …), ett avsnitt per rubrik."""
     ut: dict[str, list[list[str]]] = {}
     aktuell: list[str] | None = None
+    nyckel: str | None = None
+    beslut_last = False
     for r in kropp:
         if r.startswith("_____"):
             break
-        if _ar_rubrik(r):
+        if nyckel == "overlaggning" and _beslutar(r) and beslut_last:
+            # "Kommunstyrelsen beslutar" i ett förslag (KS 2026-09-29 § 141). Beslutet står före överläggningen.
+            aktuell.append(r)
+        elif nyckel == "overlaggning" and _EFTER_OVERLAGGNINGEN.fullmatch(r):
+            nyckel = aktuell = None
+        elif _ar_rubrik(r):
+            beslut_last = beslut_last or r == "Beslut" or _beslutsrubrik(r) or _beslutar(r)
             nyckel = ("yrkande" if r.startswith("Yrkande") else "reservation" if r.startswith("Reservation")
                       else "propositionsordning" if r.startswith("Propositionsordning")
                       else "beslutsunderlag" if r == "Beslutsunderlag"
+                      else "overlaggning" if r in ("Överläggning", "Överläggande")
+                      else "skal" if r in ("Skäl för återremiss", "Motivering till återremiss")
+                      else "anteckning" if r.startswith(("Anteckning", "Protokollsanteckning"))
+                      else "votering" if re.match(r"Votering(?!sbilag)|Omröstning|\w+ voteringen$", r)
                       else "bakgrund" if r in ("Bakgrund", "Sammanfattning", "Ärendebeskrivning") else None)
             aktuell = None if nyckel is None else []
             if nyckel:
@@ -1333,8 +1372,9 @@ def _lopande(rader: list[str]) -> str:
 # yrkar". Personerna kan radbrytas, så mellanrummen får vara radbrytningar.
 _YRKANDEVERB = r"(?:yrkar|föreslår|ställer[ \n]sig[ \n]bakom|instämmer|tillstyrker|lämnar|bifaller)\b"
 _PERSON_RAD = rf"{_ORD}(?:[ \n]{_ORD}){{1,3}}[ \n]\((?:{_KOD})\)"
+_PERSONER_RAD = rf"{_PERSON_RAD}(?:,[ \n]{_PERSON_RAD})*(?:,?[ \n]och[ \n]{_PERSON_RAD})?"
 _NAMN_PARTI_RAD = re.compile(rf"(?P<namn>{_ORD}(?:[ \n]{_ORD}){{1,3}})[ \n]\((?P<parti>{_KOD})\)")
-_YRKANDESTART = re.compile(rf"{_PERSON_RAD}(?:,[ \n]{_PERSON_RAD})*(?:,?[ \n]och[ \n]{_PERSON_RAD})?[ \n]{_YRKANDEVERB}")
+_YRKANDESTART = re.compile(rf"{_PERSONER_RAD}[ \n]{_YRKANDEVERB}")
 # En rad som slutar med en person och "," eller "och" fortsätter med fler personer på nästa rad. Raden kan också
 # sluta med början på nästa namn: "…, Lotta Visén (S), Knapp" / "Britta Thyr (MP) och …". Bara partiet krävs före,
 # eftersom ett namn kan ha en liten bokstav ("Ronja von Post (M), Charlotte" / "Höglund Bystedt (SD) …").
@@ -1344,9 +1384,17 @@ _FORTSATTNINGSRAD = re.compile(r"§\s*\d+\.?\s*Forts?\.?")
 # En att-sats börjar vid en punkt i en lista (•, – eller *) eller på en rad som börjar med "att" (#284).
 _PUNKT = re.compile(r"^[•–*]\s*")
 _ATT_SATS = re.compile(r"^(?:[•–*]|att\s)")
+# En rad som slutar med en preposition fortsätter på nästa rad, också när den börjar med "att" (KS 2026-09-29 § 141:
+# "att kalla skolnämndens presidium för" / "att inleda dialog").
+_FORTSATTER_MED_ATT = re.compile(r"\b(?:för|genom|om|utan|av|på|med|efter)$")
 
 
 def _meningar_med_person(text: str) -> list[str]:
+    """Texten delad där ett yrkande börjar (`_delar_med_person`)."""
+    return [d for _, d in _delar_med_person(text)]
+
+
+def _delar_med_person(text: str, extra: set[int] = frozenset()) -> list[tuple[int, str]]:
     """Delar texten där ett yrkande börjar. Raderna står kvar, åtskilda med radbrytning.
 
     Ett yrkande börjar där en mening börjar med "Namn (Parti)", alltså efter "." eller ":", och där en rad
@@ -1355,14 +1403,14 @@ def _meningar_med_person(text: str) -> list[str]:
     fortsätter uppräkningen av personer ("…, Knapp" / "Britta Thyr (MP) och …"), och inte när den slutar med
     ett bindestreck, för då fortsätter ett ord ("Ann-" / "Kristine Elfvendal (S)").
     Ett namn i genitiv ("Knapp Britta Thyrs (MP) förslag") följs inte av ett verb och börjar inget yrkande.
-    Text före första personen blir en egen del."""
+    Text före första personen blir en egen del. `extra` är fler platser där texten delas. Ger (plats, text)."""
     starter = {m.start() for m in _NAMN_PARTI_RAD.finditer(text)
                if m.start() == 0 or text[: m.start()].rstrip().endswith((".", ":"))}
     radstarter = [0, *(i + 1 for i, c in enumerate(text) if c == "\n")]
     starter |= {i for i in radstarter
                 if _YRKANDESTART.match(text, i) and not (i and _fortsatter(text[: i - 1]))}
-    granser = sorted(starter | {0, len(text)})
-    return [d for a, b in zip(granser, granser[1:]) if (d := text[a:b].strip())]
+    granser = sorted(starter | extra | {0, len(text)})
+    return [(a, d) for a, b in zip(granser, granser[1:]) if (d := text[a:b].strip())]
 
 
 def _fortsatter(fore: str) -> bool:
@@ -1374,8 +1422,8 @@ def _att_satser(rader: list[str]) -> tuple[str, list[str]]:
     """Inledningen och att-satserna. Punkten i listan tas bort, texten står annars som i protokollet,
     också ett avslutande "samt". Ett "att" mitt på en rad är löptext."""
     delar: list[list[str]] = [[]]
-    for r in rader:
-        if _ATT_SATS.match(r):
+    for fore, r in zip(["", *rader], rader):
+        if _ATT_SATS.match(r) and not (r.startswith("att") and _FORTSATTER_MED_ATT.search(fore)):
             delar.append([_PUNKT.sub("", r)])
         else:
             delar[-1].append(r)
@@ -1411,16 +1459,131 @@ def beslutets_delar(beslut: str | None) -> dict:
 def _yrkanden(rader: list[str]) -> list[Yrkande]:
     """Yrkandena under rubriken Yrkande. Raderna behålls tills yrkandena är delade, eftersom var en rad
     börjar avgör både var ett yrkande och var en att-sats börjar (#284). Sidhuvudet "§ 60. Forts." hoppas över."""
-    text = "\n".join(" ".join(r.split()) for r in rader if r.strip() and not _FORTSATTNINGSRAD.fullmatch(r.strip()))
-    ut: list[Yrkande] = []
-    for d in _meningar_med_person(text) if text else []:
-        hel = _lopande(d.split("\n"))
-        # Personerna före verbet: "Eva-Clara Viklund (M), Olle Löfgren (L) och Glenn Sehlin (SD) ställer sig bakom …"
-        fore = re.split(r"\b(?:yrkar|föreslår|ställer|instämmer|tillstyrker|lämnar|bifaller)\b", hel, maxsplit=1)[0]
-        inledning, satser = _att_satser(d.split("\n"))
-        ut.append(Yrkande(text=hel, personer=[(m["namn"], m["parti"]) for m in _NAMN_PARTI.finditer(fore)],
-                          inledning=inledning, att_satser=satser))
+    text = _avsnittstext(rader)
+    return [_yrkande(d) for d in _meningar_med_person(text)] if text else []
+
+
+def _avsnittstext(rader: list[str]) -> str:
+    return "\n".join(" ".join(r.split()) for r in rader if r.strip() and not _FORTSATTNINGSRAD.fullmatch(r.strip()))
+
+
+def _yrkande(del_: str) -> Yrkande:
+    hel = _lopande(del_.split("\n"))
+    # Personerna före verbet: "Eva-Clara Viklund (M), Olle Löfgren (L) och Glenn Sehlin (SD) ställer sig bakom …"
+    fore = re.split(r"\b(?:yrkar|föreslår|ställer|instämmer|tillstyrker|lämnar|bifaller)\b", hel, maxsplit=1)[0]
+    inledning, satser = _att_satser(del_.split("\n"))
+    return Yrkande(text=hel, personer=[(m["namn"], m["parti"]) for m in _NAMN_PARTI.finditer(fore)],
+                   inledning=inledning, att_satser=satser)
+
+
+# Förslag under Överläggning (#347)
+
+_ORDFORANDEN = re.compile(r"Ordföranden?\s(?:ställer|konstaterar|frågar|finner)\b")
+_FORSLAG_I_OVERLAGGNINGEN = re.compile(rf"{_PERSONER_RAD}[ \n](?:yrkar|föreslår|ställer[ \n]sig[ \n]bakom)\b")
+
+
+def _overlaggning(rader: list[str]) -> tuple[list[Yrkande], list[str]]:
+    """(yrkandena, propositionsordningen) under rubriken Överläggning, när paragrafen saknar rubriken Yrkanden.
+
+    Ett yrkande är en person som yrkar, föreslår eller ställer sig bakom något. Det som börjar med "Ordförande
+    konstaterar" (ställer, frågar, finner) är propositionsordningen. Övrigt, till exempel "Eva-Clara Viklund (M) svarar
+    på frågan", läses inte. Utan yrkanden finns det ingen propositionsordning att redovisa."""
+    text = _avsnittstext(rader)
+    if not text:
+        return [], []
+    ordforanden = {m.start() for m in _ORDFORANDEN.finditer(text)
+                   if m.start() == 0 or text[m.start() - 1] == "\n" or text[: m.start()].rstrip().endswith((".", ":"))}
+    delar: list[tuple[str, str]] = []
+    for start, d in _delar_med_person(text, ordforanden):
+        if start in ordforanden:
+            delar.append(("ordforanden", d))
+        elif _FORSLAG_I_OVERLAGGNINGEN.match(d):
+            delar.append(("yrkande", d))
+        elif delar and (delar[-1][0] == "ordforanden" or delar[-1][1].endswith(":")):
+            # Ett namn i ordförandens text eller i en uppräkning: "… förslag att välja: Anna Ek (S)".
+            delar[-1] = (delar[-1][0], f"{delar[-1][1]}\n{d}")
+        else:
+            delar.append(("annat", d))
+    yrkanden = [_yrkande(d) for slag, d in delar if slag == "yrkande"]
+    ordning = _lopande([r for slag, d in delar if slag == "ordforanden" for r in d.split("\n")])
+    return yrkanden, [ordning] if yrkanden and ordning else []
+
+
+# Skäl för återremiss (#347)
+
+# "Knapp Britta Thyr (MP) lämnar följande motivering till återremissen", "Glenn Sehlin (SD) ger in följande skriftliga
+# motivering:". Ett ensamt förnamn ("Eva-Clara (M) lämnar följande protokollsanteckning") avslutar också skälet före.
+_PERSON_LAMNAR = rf"{_ORD}(?:[ \n]{_ORD}){{0,3}}[ \n]\((?:{_KOD})\)"
+_LAMNAR_SKAL = re.compile(
+    rf"^(?P<personer>{_PERSON_LAMNAR}(?:,[ \n]{_PERSON_LAMNAR})*(?:,?[ \n]och[ \n]{_PERSON_LAMNAR})?)[ \n]"
+    r"(?:lämnar|ger[ \n]in)[ \n]följande[ \n](?:skriftliga?[ \n])?"
+    r"(?P<slag>motivering(?:ar)?|skäl|protokollsanteckning(?:ar)?|anteckning(?:ar)?)"
+    r"(?P<till>[ \n](?:till|för)[ \n][^\n.:]+)?[ \n]*[.:]?[ \n]*$", re.M)
+# En anteckning är ett skäl bara när den börjar med återremissen: "Att återremittera ärendet för att …".
+_ATT_ATERREMITTERA = re.compile(rf"Att\s+(?:ärendet\s+)?{ATERREMISS}", re.I)
+# Det som följer efter skälet utan rubrik: ordförandens text och voteringslistan.
+_EFTER_SKALET = re.compile(r"Hur de enskilda ledamöterna|Nedan förteckna|Votering begärs|Ledamot\b")
+
+
+def _skal(sektioner: dict[str, list[list[str]]], beslut: str | None) -> list[Aterremisskal]:
+    """Skälen för återremissen, när de står för sig.
+
+    Allt under rubriken "Skäl för återremiss" eller "Motivering till återremiss" är skäl. Under Anteckning och Votering
+    är det bara ett skäl när beslutet är en återremiss och en person lämnar en motivering till den, eller en anteckning
+    som börjar med "Att återremittera". Skälet i beslutet eller i ett yrkande visas redan där."""
+    ut: list[Aterremisskal] = []
+    for slag in ("skal", "anteckning", "votering"):
+        if slag != "skal" and not ar_aterremiss(beslut):
+            continue
+        for rader in sektioner.get(slag, []):
+            ut += _skal_i(rader, slag)
     return ut
+
+
+def _skal_i(rader: list[str], slag: str) -> list[Aterremisskal]:
+    text = _avsnittstext(rader)
+    starter = [m for m in _LAMNAR_SKAL.finditer(text) if not (m.start() and _fortsatter(text[: m.start() - 1]))]
+    ut = []
+    # Texten före den första personen: ett skäl utan angiven person.
+    fore = text[: starter[0].start()] if starter else text
+    if slag == "skal" or (slag == "anteckning" and _ATT_ATERREMITTERA.match(fore)):
+        ut.append(Aterremisskal(_skalets_text(fore)))
+    for m, nasta in zip(starter, [*starter[1:], None]):
+        innehall = text[m.end() : nasta.start() if nasta else len(text)].strip()
+        if m["till"] and not re.search(r"\båterremi", m["till"], re.I):
+            continue  # "lämnar följande motivering till reservation"
+        if slag != "skal" and "anteckning" in m["slag"] and not _ATT_ATERREMITTERA.match(innehall):
+            continue
+        ut.append(Aterremisskal(_skalets_text(innehall), [(p["namn"], p["parti"]) for p in _NAMN_PARTI.finditer(
+            _lopande(m["personer"].split("\n")))]))
+    return [s for s in ut if s.text]
+
+
+def _skalets_text(text: str) -> str:
+    """Skälet med ett stycke eller en punkt per rad.
+
+    En ny rad börjar vid en punkt i en lista, vid nästa nummer i en numrering ("1.", "2."), vid "Att" med stor bokstav
+    och där raden före slutar en mening trots att nästa ord hade fått plats."""
+    rader: list[str] = []
+    for r in text.split("\n"):
+        if _tabellhuvud(r) or _EFTER_SKALET.match(r) or _ORDFORANDEN.match(r):
+            break
+        if r.strip():
+            rader.append(r.strip())
+    bredd = max((len(r) for r in rader), default=0)
+    stycken: list[list[str]] = []
+    nummer = 0
+    for i, r in enumerate(rader):
+        n = re.match(r"(\d{1,2})\.\s", r)
+        numrerad = bool(n) and int(n[1]) == nummer + 1
+        if numrerad:
+            nummer += 1
+        fore = rader[i - 1] if i else ""
+        kort = fore.endswith((".", "!", "?", ":", "”")) and len(fore) + 1 + len(r.split()[0]) <= bredd - 10
+        if not stycken or numrerad or re.match(r"[•–*]\s|Att\s", r) or kort:
+            stycken.append([])
+        stycken[-1].append(r)
+    return "\n".join(_lopande(s) for s in stycken)
 
 
 # "Johan Wester (C) har lämnat in en motion", "… har den 20 oktober 2023 lämnat in en motion",
@@ -2300,6 +2463,8 @@ def _forkortningar(t: Tolkning) -> None:
         b.motionarer = personer(b.motionarer)
         for y in b.yrkanden:
             y.personer = personer(y.personer)
+        for s in b.skal:
+            s.personer = personer(s.personer)
         for r in b.reservationer:
             r.personer, r.partier = personer(r.personer), [k(p) for p in r.partier]
         for v in b.voteringar:

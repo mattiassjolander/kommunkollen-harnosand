@@ -3,7 +3,7 @@
 Indexet består av sökenheter (tabellen `sokenhet`), en per sak som en träff visar. Varje typ har en
 källa: en funktion som ger enheterna med deras text. En ny typ läggs till med en post i `KALLOR`.
 
-- **behandling:** rubrik och diarienummer (A), beslut och yrkanden (B), paragraftexten (D).
+- **behandling:** rubrik och diarienummer (A), beslut, yrkanden och skäl för återremiss (B), paragraftexten (D).
 - **protokollsida:** protokollets text sida för sida (D), läst ur PDF:en i `dokument.innehall` med samma
   sidtextfunktion som tolkningen (`protokolltolkning.las_sidtexter`) och sparad i `dokumenttext`.
 - **budgetforslag:** de publicerade förslagens text sida för sida (D), titeln (A) och rubrikerna i ett
@@ -225,7 +225,9 @@ def _behandlingar(conn: psycopg.Connection, omf: Omfang) -> Iterator[Grupp]:
         """
         SELECT b.id, b.paragraftext, b.dokument_id,
                (SELECT string_agg(y.text, E'\n' ORDER BY y.ordning) FROM yrkande y WHERE y.behandling_id = b.id)
-                   AS yrkanden
+                   AS yrkanden,
+               (SELECT string_agg(r.text, E'\n' ORDER BY r.ordning) FROM aterremisskal r WHERE r.behandling_id = b.id)
+                   AS skal
         FROM behandling b WHERE b.id = ANY(%s)
         """,
         ([r["id"] for r in rader],),
@@ -254,7 +256,7 @@ def _behandlingar(conn: psycopg.Connection, omf: Omfang) -> Iterator[Grupp]:
             typ="behandling", nyckel=f"{b['sammantrade_id']}:{b['paragraf']}", rubrik=b["rubrik"],
             undertitel=f"§ {b['paragraf']}", lank=f"/politik/sammantraden/{b['sammantrade_id']}/paragraf/{b['paragraf']}",
             text_a=" ".join([b["rubrik"], *b["diarienummer"]]),
-            text_b="\n".join(t for t in (b["beslut"], x.get("yrkanden")) if t),
+            text_b="\n".join(t for t in (b["beslut"], x.get("skal"), x.get("yrkanden")) if t),
             text_c=x.get("paragraftext") or "",
             sammantrade_id=b["sammantrade_id"], organ=b["organ"], datum=b["datum"], ar=_ar(b["datum"]),
             dokument=f"/api/dokument/{dokument_id}" + (f"#page={sida}" if sida else ""), sida=sida,
@@ -675,7 +677,7 @@ def sok(conn: psycopg.Connection, q: str, organ: str | None = None, ar: int | No
                                      'FragmentDelimiter=" … ", StartSel=' || chr(1) || ', StopSel=' || chr(2))
                END AS utdrag
         FROM traffar t
-        -- Rubriken visas redan. Utdraget är ur beslutet, yrkandena och löptexten.
+        -- Rubriken visas redan. Utdraget är ur beslutet, skälen för återremiss, yrkandena och löptexten.
         CROSS JOIN LATERAL (SELECT nullif(concat_ws(E'\n', nullif(t.text_b, ''), nullif(t.text_c, '')), '') AS text) u
         ORDER BY {ordning}
         """,

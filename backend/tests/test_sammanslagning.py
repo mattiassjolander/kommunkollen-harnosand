@@ -273,7 +273,7 @@ def test_granskningen_av_det_kvarvarande_galler(conn, par, senast):
     fran, till = par
     tf, tt = tider(senast)
     f = granskning(conn, fran, tf)
-    t = granskning(conn, till, tt, fingeravtryck=protokollgranskning.fingeravtryck(conn, till))
+    t = granskning(conn, till, tt, fingeravtryck=protokollgranskning.fingeravtryck(conn, till, skal=False))
     s = sla_ihop(conn, fran, till)
     protokollgranskning.efter_tolkning(conn, till, TID)
     g = {x["id"]: x for x in alla(conn, "protokollgranskning")}
@@ -352,6 +352,22 @@ def test_ett_aterlagt_forslag_ar_det_senaste_beslutet(conn, par, sort):
     [k] = alla(conn, tabell)
     assert (k["status"], k["redaktor"]) == ("forslag", None)
     assert len(alla(conn, historik)) == 2
+
+
+def test_en_koppling_for_hand_foljer_med_och_raknas_inte_om(conn, par):
+    """Kopplingar som en redaktör gjort för hand (#347) flyttas med grunden och historiken, fast ingen regel ger dem."""
+    from app import arenden
+
+    fran, till = par
+    annat = sammantrade_med_protokoll(conn, "2026-06-29", "KF")
+    k = koppling(conn, (fran, 5), (annat, 6), grund="manuell")
+    s = sla_ihop(conn, fran, till)
+    arenden.koppla(conn)
+    [r] = [r for r in alla(conn, "koppling") if r["id"] == k]
+    assert (r["grund"], r["status"], r["fran_sammantrade_id"], r["till_sammantrade_id"]) == (
+        "manuell", "bekraftad", till, annat)
+    assert [h["koppling_id"] for h in alla(conn, "kopplingsbeslut")] == [k]
+    assert s["flyttade"]["kopplingar"] == [k]
 
 
 def test_en_koppling_till_samma_paragraf_tas_bort(conn, par):

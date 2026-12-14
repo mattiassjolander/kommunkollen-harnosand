@@ -156,7 +156,7 @@ def _efter_personerna(text: str) -> int:
     ("Andreas Sjölander (S) Krister McCarthy (S) instämmer")."""
     slut = 0
     for m in _NAMN_PARTI.finditer(text):
-        if text[slut : m.start()].strip() not in ("", ",", "och", ", och"):
+        if text[slut : m.start()].strip() not in ("", ",", "och", ", och", ", tillsammans med"):
             break
         slut = m.end()
     return slut

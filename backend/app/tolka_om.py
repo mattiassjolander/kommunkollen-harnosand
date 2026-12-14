@@ -10,7 +10,7 @@ och databasen migreras inte, så schemat måste redan vara aktuellt.
 
 Provkörningen skriver också ut vilka paragrafer som får nya eller ändrade yrkanden (#284): antalet och några
 exempel med yrkandena före och efter, och hur många yrkanden som får att-satser. --exempel anger hur många
-paragrafer som visas.
+paragrafer som visas. Den skriver också ut alla paragrafer med skäl för återremiss (#347).
 
 Den skriver också ut hur många röster som får parti, och hur många som ändras på annat sätt, per sammanträde (#297).
 
@@ -56,6 +56,7 @@ def main(argv: list[str] | None = None) -> None:
         if a.prov:
             yrkanden_efter = _yrkanden(conn)
             roster_efter = _roster(conn)
+            skal = _skal(conn)
             conn.rollback()
             print(f"Provkörning: {antal['sammantraden']} sammanträden skulle tolkas om. Inget sparades.")
             print(f"{antal['nu_tolkade']} skulle kunna tolkas, {antal['nu_ej_tolkade']} skulle inte längre kunna tolkas.")
@@ -65,6 +66,8 @@ def main(argv: list[str] | None = None) -> None:
             _skriv_granskningar(upphorda)
             _skriv(plan, nya)
             for rad in _yrkandeandringar(yrkanden_fore, yrkanden_efter, a.exempel):
+                print(rad)
+            for rad in skal:
                 print(rad)
             for rad in _rostandringar(roster_fore, roster_efter):
                 print(rad)
@@ -135,6 +138,21 @@ def _yrkandeandringar(fore: _Yrkanden, efter: _Yrkanden, exempel: int) -> list[s
                 kort = text if len(text) <= 100 else f"{text[:99]}…"
                 ut.append(f"    {rubrik}: [{', '.join(personer)}] {kort}")
     return ut
+
+
+def _skal(conn) -> list[str]:
+    """Paragraferna med skäl för återremiss (#347), och vem som lämnat dem."""
+    rader = conn.execute(
+        """
+        SELECT s.organ, s.nyckel, b.paragraf, r.personer FROM aterremisskal r
+        JOIN behandling b ON b.id = r.behandling_id JOIN sammantrade s ON s.id = b.sammantrade_id
+        ORDER BY s.organ, s.nyckel, b.paragraf, r.ordning
+        """).fetchall()
+    ut = [f"Skäl för återremiss: {len(rader)} skäl i {len({(r['organ'], r['nyckel'], r['paragraf']) for r in rader})} "
+          "paragrafer (#347)."]
+    return ut + [f"  {r['organ']} {r['nyckel']} § {r['paragraf']}: "
+                 + (", ".join(f"{p['namn']} ({p['parti'] or '?'})" for p in r["personer"]) or "utan angiven person")
+                 for r in rader]
 
 
 # Rösterna per votering (#297): (organ, sammanträdets nyckel, paragraf, votering) →

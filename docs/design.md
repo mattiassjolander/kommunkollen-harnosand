@@ -236,7 +236,7 @@ Visuellt språk för hur säker en uppgift är. Det används konsekvent i tabell
 | Härlett parti (närvarolistan anger inget) | Ikonen ≈ och texten "Härlett" med prickad kantlinje vid partiet. Den fälls ut och visar källan: samma protokoll, eller vilket sammanträde partiet hämtades från |
 | Fastställd partitillhörighet (#100, ADR-0006) | Ikonen ◆ och texten "Fastställt av redaktionen" i en hel ram vid partiet, bara när perioden ändrar partiet som protokollet anger. Den fälls ut och visar vad protokollet anger, perioden och motiveringen |
 | Diarienummer ur kallelsen (protokollet saknar det, #109) | Ikonen ↗ och texten "ur kallelsen" med prickad kantlinje vid diarienumret. Den fälls ut och länkar till kallelsen och sidan i föredragningslistan där numret står. Ett diarienummer i protokollet eller en publicerad rättelse går före och visas utan markering |
-| Koppling mellan behandlingar i ett ärende | Ikonen ⚙ och "Automatisk koppling", ? och "Förslag, inte bekräftat", ✓ och "Bekräftad av redaktör" eller × och "Avvisad av redaktör", alltid med grunden: "samma diarienummer", hänvisningen i beslutsunderlaget, eller "Samma motionstitel" med motionens titel när ett svar på en motion kopplas till fullmäktiges beslut att väcka den (#108) |
+| Koppling mellan behandlingar i ett ärende | Ikonen ⚙ och "Automatisk koppling", ? och "Förslag, inte bekräftat", ✓ och "Bekräftad av redaktör" eller × och "Avvisad av redaktör", alltid med grunden: "samma diarienummer", hänvisningen i beslutsunderlaget, eller "Samma motionstitel" med motionens titel när ett svar på en motion kopplas till fullmäktiges beslut att väcka den (#108), eller "samma rubrik" med rubriken (#347). En koppling som en redaktör har gjort själv har texten "Bekräftad av redaktör, kopplad för hand" |
 | Länk till tidningsartikel (#238) | Rutan Tidningsartiklar med artikelns titel som extern länk, källan och datumet, och texten att länkarna är tillagda av redaktionen och kan ligga bakom betalvägg. Länken öppnas i en ny flik utan referens (`noopener noreferrer`). Inga bilder eller annat innehåll hämtas från tidningen |
 | AI-analys (ej bekräftad) | Streckad kantlinje och etiketten **Analys**, aldrig samma stil som fakta |
 | Ofullständigt underlag | Grå skraffering och texten "Ofullständigt underlag" |
@@ -308,6 +308,14 @@ Yrkandena (#284) visas på paragrafsidan under rubriken Yrkanden, ett block per 
 - **Personerna** står under, i 13 px `--ink-muted`, med länk till ledamotens sida och partiets förkortning som text, som i dag. Inga partifärger.
 - Beslutet och förslaget till beslut visas med en rad per att-sats (`white-space: pre-line`) på paragrafsidan, sammanträdet och ärendet, och propositionsordningen som löptext. De ändras inte.
 - Sammanträdet och ärendet visar inte yrkandena, bara beslutet. Där läsaren ser ett yrkande ser det likadant ut.
+
+### Skäl för återremiss
+
+Skälen för en återremiss (#347) står i beslutets kort på paragrafsidan, direkt under beslutet, eftersom de förklarar det. De är inte en del av beslutet: en linje i `--line` skiljer dem åt, och de har underrubriken *Skäl för återremiss* (H3). Texten står som i protokollet, en rad per stycke eller numrerad punkt (`white-space: pre-line`), högst 80 tecken bred. Under texten står "Lämnat av Knapp Britta Thyr (MP)" i 13 px `--ink-muted`, med personerna som under ett yrkande. Anger protokollet ingen person utelämnas raden. Flera skäl står efter varandra. Sammanträdet och ärendet visar bara beslutet.
+
+### Koppla till ett annat ärende
+
+Rutan visas bara för redaktörer, längst ner på paragrafsidan före *Rätta en uppgift* (#347, `Kopplingsformular.vue`). Överst en sökning på rubrik, organ och datum, sedan högst 20 träffar som radioknappar i en `fieldset` med paragraf, rubrik, organ, datum och diarienummer, och sist motiveringen och primärknappen *Koppla ihop*. Antalet träffar läses upp (`role="status"`), och fel står med `role="alert"`. Efter kopplingen flyttas fokus till beskedet, som länkar till kopplingen under Redaktion › Kopplingar, och ärendets väg högre upp på sidan uppdateras.
 
 ### Revision
 

@@ -10,7 +10,8 @@ aldrig (ADR-0002):
   ledamöter som reserverar sig med namn.
 - **Oenighet**: votering eller reservation, protokollets propositionsordning anger två eller fler förslag till
   beslut, eller minst två yrkanden går isär: ett yrkar avslag, återremiss, bordläggning eller ändring och ett
-  annat bifall.
+  annat bifall. "Föreslår att kommunstyrelsen avslår ärendet" och "föreslår att … remitterar ärendet åter" räknas som
+  det första, "föreslår att … beslutar enligt förvaltningens förslag" som bifall (#347).
 - **Återremitterad** och **Bordlagd**: beslutet skjuter upp ärendet (`aterkommande.handelse`).
 - **Jäv**: någon anmälde jäv vid paragrafen (närvarolistan).
 - **Motion**, **Medborgarförslag** och **Interpellation eller fråga**: behandlingstypen.
@@ -39,6 +40,7 @@ import psycopg
 
 from . import behandlingar, gallande_uppgifter
 from .aterkommande import handelse
+from .aterremiss import MONSTER as ATERREMISS
 from .behandlingstyper import TYPER
 
 # id → visningsnamn, i den ordning de visas.
@@ -64,13 +66,27 @@ LANG_BEREDNING_MANADER = 12
 
 _HANDELSE = {"aterremiss": "aterremitterad", "bordlaggning": "bordlagd"}
 
-# "Ordföranden finner att det föreligger två förslag till beslut", "… tre förslag till beslut samt …".
+# "Ordföranden finner att det föreligger två förslag till beslut", "… tre förslag till beslut samt …",
+# "Ordförande konstaterar att det finns två förslag till beslut" (#347).
 _FLERA_FORSLAG = re.compile(
-    r"föreligger\s+(?:(?:två|tre|fyra|fem|sex|sju|åtta|nio|tio|flera)|(?P<antal>\d+))\s+(?:olika\s+)?förslag", re.I)
+    r"(?:föreligger|(?P<finns>finns))\s+(?:(?:två|tre|fyra|fem|sex|sju|åtta|nio|tio|flera)|(?P<antal>\d+))\s+"
+    r"(?:olika\s+)?förslag(?(finns)\s+till\s+beslut)", re.I)
 # Ett yrkande mot förslaget: "yrkar avslag", "yrkar på återremiss", "yrkar på att avslå", "yrkar på ändring".
 _MOTYRKANDE = re.compile(
     r"\byrkar\b[^.]{0,40}?\b(?:avslag|avslå|återremiss|återremittera|bordläggning|bordlägga|ändring)", re.I)
 _BIFALL = re.compile(r"\byrkar\b[^.]{0,20}?\bbifall", re.I)
+# Protokollen från våren 2026 skriver "föreslår" (#347). Återremissen läses med samma regel som i besluten, också efter
+# "yrkar". Ett avslag räknas bara när det gäller ärendet eller förslaget: "avslår motionen" kan vara det förslag som
+# andra vill bifalla.
+_FORESLAR_MOT = re.compile(
+    r"\bföreslår\b[^.]*?\b(?:(?:avslår|avslå)\s+(?:ärendet|förslaget)\b|(?:återremiss|bordläggning|bordlägg(?:er|a|s))\b"
+    r"|avslag\b(?:\s+(?:på|till)\s+(?:ärendet|förslaget)\b|\s*[.,]|\s*$))"
+    rf"|\b(?:föreslår|yrkar)\b[^.]*?{ATERREMISS}", re.I)
+# "föreslår att kommunstyrelsen beslutar enligt förvaltningens förslag (till beslut)", "… enligt ordförandeförslaget".
+_FORESLAR_BIFALL = re.compile(
+    r"\bföreslår\b[^.]*?\b(?:beslutar|besluta|beslut)\s+enligt\s+"
+    r"(?:(?:förvaltningens|ordförandens|kommunstyrelsens|\w*nämndens|arbetsutskottets|utskottets|liggande|föreliggande)\s+"
+    r"förslag\b|(?:ordförande|förvaltnings)förslaget\b)", re.I)
 
 
 def flera_forslag(propositionsordning: str | None) -> bool:
@@ -83,8 +99,10 @@ def flera_forslag(propositionsordning: str | None) -> bool:
 
 def yrkanden_gar_isar(yrkanden: list[str]) -> bool:
     """Minst två yrkanden, där ett yrkar avslag, återremiss, bordläggning eller ändring och ett annat bifall."""
-    mot = {i for i, y in enumerate(yrkanden) if _MOTYRKANDE.search(y)}
-    bifall = {i for i, y in enumerate(yrkanden) if _BIFALL.search(y)}
+    bifall_enligt = {i for i, y in enumerate(yrkanden) if _FORESLAR_BIFALL.search(y)}
+    mot = {i for i, y in enumerate(yrkanden) if _MOTYRKANDE.search(y)
+           or (i not in bifall_enligt and _FORESLAR_MOT.search(y))}
+    bifall = bifall_enligt | {i for i, y in enumerate(yrkanden) if _BIFALL.search(y)}
     return any(i != j for i in mot for j in bifall)
 
 

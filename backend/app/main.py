@@ -506,12 +506,12 @@ def create_app(
             return protokoll.lista_sammantraden(conn, organ, ar)
 
     @app.get("/api/behandlingar", dependencies=[Depends(krav_roll("lasare"))])
-    def behandlingar(q: str, organ: str | None = None, ar: int | None = None) -> dict:
-        """Sök behandlingar på rubrik eller diarienummer."""
-        if len(q.strip()) < 2:
+    def behandlingar(q: str = "", organ: str | None = None, ar: int | None = None, datum: date | None = None) -> dict:
+        """Sök behandlingar på rubrik eller diarienummer. Med ett datum behövs ingen söktext."""
+        if len(q.strip()) < 2 and datum is None:
             raise HTTPException(422, "Söktexten behöver vara minst två tecken")
         with db.connect(database_url) as conn:
-            return protokoll.sok_behandlingar(conn, q, organ, ar)
+            return protokoll.sok_behandlingar(conn, q, organ, ar, datum)
 
     # Fulltextsökning (#142). Sökfrågorna loggas inte, bara antalet träffar och svarstiden.
     sokgrans = sokindex.Fragegrans(int(os.environ.get("SOK_FRAGOR_PER_MINUT") or 30), 60.0)
@@ -832,14 +832,27 @@ def create_app(
         with db.connect(database_url) as conn:
             return arenden.lista_kopplingar(conn, status, anv.epost if mina else None)
 
-    def _besluta(koppling_id: int, status: str, anv: Anvandare, motivering: str | None = None) -> dict:
+    def _kopplingsbeslut(steg, *args) -> dict:
         with db.connect(database_url) as conn:
             try:
-                return arenden.besluta(conn, koppling_id, status, anv.epost, motivering)
+                return steg(conn, *args)
             except LookupError as e:
                 raise HTTPException(404, str(e)) from e
             except arenden.OgiltigtBeslut as e:
                 raise HTTPException(422, str(e)) from e
+
+    def _besluta(koppling_id: int, status: str, anv: Anvandare, motivering: str | None = None) -> dict:
+        return _kopplingsbeslut(arenden.besluta, koppling_id, status, anv.epost, motivering)
+
+    @app.post("/api/kopplingar")
+    def koppla_for_hand(data: dict, anv: Anvandare = Depends(krav_roll("redaktor"))) -> dict:
+        """Kopplar två behandlingar för hand (#347): {fran, till, motivering}, där fran och till är
+        {sammantrade_id, paragraf} i valfri ordning."""
+        try:
+            fran, till = ((int(data[s]["sammantrade_id"]), int(data[s]["paragraf"])) for s in ("fran", "till"))
+        except (KeyError, TypeError, ValueError) as e:
+            raise HTTPException(422, "Ange de två behandlingarna med sammanträde och paragraf") from e
+        return _kopplingsbeslut(arenden.koppla_for_hand, fran, till, anv.epost, str(data.get("motivering") or ""))
 
     @app.post("/api/kopplingar/{koppling_id}/bekraftelse")
     def bekrafta_koppling(koppling_id: int, anv: Anvandare = Depends(krav_roll("redaktor"))) -> dict:

@@ -89,9 +89,9 @@ def test_en_omtolkning_utan_andringar_behaller_granskningen(api, database_url):
     logga_in(api, "redaktor")
     assert api.post(f"/api/sammantraden/{s}/granskning").status_code == 200
     with db.connect(database_url) as conn:
-        fore = protokollgranskning.fingeravtryck(conn, s)
+        fore = protokollgranskning.fingeravtryck(conn, s, skal=True)
         tolka_om(conn, datetime.now(timezone.utc))
-        assert protokollgranskning.fingeravtryck(conn, s) == fore
+        assert protokollgranskning.fingeravtryck(conn, s, skal=True) == fore
     g = api.get(f"/api/sammantraden/{s}/granskning").json()
     assert g["gallande"] is not None
     assert g["andrad_efter_granskning"] is False
@@ -198,7 +198,8 @@ def _granska(api, database_url, *, med_olasta: bool) -> int:
     assert api.post(f"/api/sammantraden/{s}/granskning").status_code == 200
     avtryck = _aldre_fingeravtryck(database_url, s, med_olasta=med_olasta)
     with db.connect(database_url) as conn:
-        conn.execute("UPDATE protokollgranskning SET fingeravtryck = %s WHERE sammantrade_id = %s", (avtryck, s))
+        conn.execute("UPDATE protokollgranskning SET fingeravtryck = %s, skal_ingar = false WHERE sammantrade_id = %s",
+                     (avtryck, s))
     return s
 
 

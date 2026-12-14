@@ -30,6 +30,8 @@ def ids(ms: list[dict]) -> list[str]:
         ("Ordföranden finner att det föreligger 2 förslag till beslut.", True),
         ("Ordföranden finner att det föreligger endast ett förslag till beslut, kommunstyrelsens förslag.", False),
         ("Ordföranden finner att det föreligger 1 förslag till beslut.", False),
+        ("Ordförande konstaterar att det finns tre förslag till beslut, dels sitt eget.", True),
+        ("Ordförande konstaterar att det finns ett förslag till beslut, vilket blir nämndens beslut.", False),
         (None, False),
     ],
 )
@@ -56,6 +58,14 @@ def test_flera_forslag_i_propositionsordningen(text, vantat):
         # Ett medskick är inget yrkande mot förslaget.
         (["Andreas Sjölander (S) yrkar bifall på kommunstyrelsens förslag.",
           "Carl-Fredrik Edgren (V) lämnar in ett medskick till kommande delårsrapport."], False),
+        # Förslag under Överläggning (#347).
+        (["Jonas Bergström (S) föreslår att kommunstyrelsen beslutar enligt förvaltningens förslag till beslut.",
+          "Eva-Clara Viklund (M) och Glenn Sehlin (SD) föreslår att kommunstyrelsen avslår ärendet."], True),
+        (["Jonas Bergström (S) föreslår att kommunstyrelsen beslutar enligt ordförandeförslaget.",
+          "Christina Lindberg (C) föreslår att kommunstyrelsen remitterar ärendet åter."], True),
+        # Alla föreslår återremiss.
+        (["Jonas Bergström (S) föreslår att kommunstyrelsen remitterar ärendet åter till förvaltningen.",
+          "Christina Lindberg (C) ställer sig bakom Jonas Bergströms (S) förslag."], False),
         ([], False),
     ],
 )

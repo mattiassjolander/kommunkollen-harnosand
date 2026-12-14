@@ -18,15 +18,15 @@ import psycopg
 
 from .behandlingar import las as behandlingar_las
 from .arenden import NIVA, SAMLING
+from .aterremiss import ar_aterremiss
 from .sources.harnosand import organ_ref
 
-_ATERREMISS = re.compile(r"\båterremitter", re.I)
 _BORDLAGG = re.compile(r"\bbordlägg", re.I)
 
 
 def handelse(beslut: str | None) -> str | None:
     """'aterremiss' eller 'bordlaggning' när beslutet skjuter upp ärendet, annars None."""
-    if _ATERREMISS.search(beslut or ""):
+    if ar_aterremiss(beslut):
         return "aterremiss"
     if _BORDLAGG.search(beslut or ""):
         return "bordlaggning"
