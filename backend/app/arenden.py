@@ -146,7 +146,9 @@ class _Beh:
 _ATERKOMMANDE_RUBRIK = re.compile(
     r"budgetuppföljning|delårsrapport|fyramånadersrapport|månadsrapport|verksamhetsberättelse|verksamhetsplan|bokslut"
     r"|sammanträdestider|sammanträdesdagar|grundläggande granskning|ej verkställda (?:\w+ )?beslut|\bval av\b"
-    r"|ansvarsfrihet|medarbetarenkät|planeringsförutsättningar|tillsyn", re.I)
+    r"|ansvarsfrihet|medarbetarenkät|planeringsförutsättningar|tillsyn"
+    # Rubriker som inte säger vilket ärende det är.
+    r"|^ärendet publiceras inte$|^inkomna motioner$", re.I)
 RUBRIK_MANADER = 12
 
 

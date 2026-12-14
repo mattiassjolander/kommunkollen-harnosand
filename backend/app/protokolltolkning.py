@@ -1387,6 +1387,10 @@ _ATT_SATS = re.compile(r"^(?:[•–*]|att\s)")
 # En rad som slutar med en preposition fortsätter på nästa rad, också när den börjar med "att" (KS 2026-09-29 § 141:
 # "att kalla skolnämndens presidium för" / "att inleda dialog").
 _FORTSATTER_MED_ATT = re.compile(r"\b(?:för|genom|om|utan|av|på|med|efter)$")
+# Men "… yrkar på" och "… ska besluta om" är inledningen till att-satserna (SAM 2024-09-26 § 121, 2023-06-21 § 109).
+_INLEDER_ATT_SATSER = re.compile(
+    r"\b(?:yrka[rt]?|yrkade|besluta[rt]?|beslutade|föreslår?|föreslog|hemställa|hemställer)"
+    r"(?:\s+(?:även|också|därför|i första hand|i andra hand))?\s+(?:för|om|på)$", re.I)
 
 
 def _meningar_med_person(text: str) -> list[str]:
@@ -1423,7 +1427,8 @@ def _att_satser(rader: list[str]) -> tuple[str, list[str]]:
     också ett avslutande "samt". Ett "att" mitt på en rad är löptext."""
     delar: list[list[str]] = [[]]
     for fore, r in zip(["", *rader], rader):
-        if _ATT_SATS.match(r) and not (r.startswith("att") and _FORTSATTER_MED_ATT.search(fore)):
+        if _ATT_SATS.match(r) and not (r.startswith("att") and _FORTSATTER_MED_ATT.search(fore)
+                                      and not _INLEDER_ATT_SATSER.search(" ".join(delar[-1]))):
             delar.append([_PUNKT.sub("", r)])
         else:
             delar[-1].append(r)

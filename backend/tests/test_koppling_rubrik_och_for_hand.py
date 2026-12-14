@@ -63,6 +63,8 @@ def test_tva_paragrafer_pa_samma_sammantrade_foreslas_inte():
 @pytest.mark.parametrize("rubrik", [
     "Meddelanden", "Delårsrapport 2026", "Val av justerare", "Budgetuppföljning", "Sammanträdestider 2027",
     "Ej verkställda gynnande beslut", "Verksamhetsberättelse", "Ansvarsfrihet", "Planeringsförutsättningar", "",
+    # Rubriker som inte säger vilket ärende det är: SAM 2025-03-27 § 44 och KF 2026-09-28 § 136.
+    "Ärendet publiceras inte.", "Inkomna motioner",
 ])
 def test_rubriker_som_aterkommer_av_sig_sjalva(rubrik):
     assert regler(beh((1, 1), "KS", "2026-01-20", rubrik), beh((2, 1), "KS", "2026-03-20", rubrik)) == {}

@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from app.protokolltolkning import _NAMN_PARTI, _YRKANDESTART, _yrkanden, tolka
+from app.protokolltolkning import _NAMN_PARTI, _YRKANDESTART, _att_satser, _yrkanden, tolka
 
 FIXTURER = Path(__file__).parent / "fixtures" / "protokoll"
 INSPELNINGAR = Path(__file__).parent / "recordings" / "harnosand"
@@ -126,6 +126,30 @@ def test_att_satser_vid_punkter_och_rader_som_borjar_med_att():
     assert y.inledning == "Anna Andersson (S) yrkar att kommunstyrelsen beslutar"
     assert y.att_satser == ["att anta planen,", "att uppdra åt förvaltningen att återkomma, och",
                             "att ärendet i övrigt bifalls."]
+
+
+@pytest.mark.parametrize(("rader", "inledning", "satser"), [
+    # SAM 2024-09-26 § 121 och SAM 2023-06-21 § 109: verbet och prepositionen inleder listan.
+    (["Anna Berg (S) yrkar på", "att avslå förslaget till yttrande, och", "att nämnden ser fördelar med förslaget."],
+     "Anna Berg (S) yrkar på", ["att avslå förslaget till yttrande, och", "att nämnden ser fördelar med förslaget."]),
+    (["Anna Berg (S) yrkar på att nämnden ska besluta om", "att ge förvaltningen i uppdrag att utreda frågan,",
+      "att återkomma i maj, samt", "att informera nämnden."],
+     "Anna Berg (S) yrkar på att nämnden ska besluta om",
+     ["att ge förvaltningen i uppdrag att utreda frågan,", "att återkomma i maj, samt", "att informera nämnden."]),
+    (["Anna Berg (S) yrkar", "på", "att avslå förslaget."], "Anna Berg (S) yrkar på", ["att avslå förslaget."]),
+    (["Nämnden beslutar om", "att anta planen."], "Nämnden beslutar om", ["att anta planen."]),
+    # Andra ord före prepositionen: meningen fortsätter på nästa rad.
+    (["Nämnden beslutar", "att lägga informationen till handlingarna med", "att förklara uppdraget slutfört."],
+     "Nämnden beslutar", ["att lägga informationen till handlingarna med att förklara uppdraget slutfört."]),
+    (["Nämnden beslutar", "att avsätta 4,2 mnkr för", "att öka tryggheten."],
+     "Nämnden beslutar", ["att avsätta 4,2 mnkr för att öka tryggheten."]),
+    (["Kommunstyrelsen beslutar", "att kalla skolnämndens presidium för", "att inleda dialog."],
+     "Kommunstyrelsen beslutar", ["att kalla skolnämndens presidium för att inleda dialog."]),
+    (["Nämnden beslutar", "att spara genom", "att verksamheterna samordnas."],
+     "Nämnden beslutar", ["att spara genom att verksamheterna samordnas."]),
+])
+def test_rad_som_slutar_med_preposition(rader, inledning, satser):
+    assert _att_satser(rader) == (inledning, satser)
 
 
 def test_yrkande_utan_att_satser_och_mening_efter_punkt():
