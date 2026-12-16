@@ -4,6 +4,7 @@ Insyn i hur kommunpolitiken i Härnösand bedrivs. Se README.md.
 
 - Kravspec: `docs/kravspec.md` (beslut i avsnitt 18).
 - Grafisk profil: `docs/design.md`. Följ den för allt UI. Plattformen ska behandla alla partier lika, så använd ingen partis grafiska profil.
+- Karta över koden: `docs/karta.md` visar var sidor, designbegrepp, datakällor och redaktionens flöde finns. Läs den innan du söker igenom koden. Den som lägger till en sida, en datakälla eller ett nytt designbegrepp, eller flyttar något som kartan nämner, ändrar `docs/karta.md` i samma PR.
 
 ## Agent skills
 
