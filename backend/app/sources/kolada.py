@@ -8,6 +8,7 @@ from decimal import Decimal
 
 import httpx
 
+from ..klocka import idag
 from .base import Hamtning, Matt, Uppgift
 
 BAS = "https://api.kolada.se/v3"
@@ -20,7 +21,7 @@ PER_ANROP = 25
 def _datum(s: str | None) -> date | None:
     # Kolada anger ibland nästa planerade publicering. Ett framtida datum är ingen publicering än.
     d = date.fromisoformat(s) if s else None
-    return d if d and d <= date.today() else None
+    return d if d and d <= idag() else None
 
 
 def _enhet(titel: str) -> str:

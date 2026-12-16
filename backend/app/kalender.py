@@ -17,17 +17,15 @@ som bara anges som inställd) ingår inte.
 
 from __future__ import annotations
 
-import os
 from datetime import date, datetime, timedelta, timezone
-from zoneinfo import ZoneInfo
 
 import psycopg
 
+from .klocka import TZ as TZ, idag  # kalender.TZ och kalender.idag används av andra moduler
 from .sammantradesplan import narmast
 from .sources.harnosand import ORGAN
 from .sources.kallelser import WEBB_TV
 
-TZ = ZoneInfo("Europe/Stockholm")
 SLUG = {
     "KF": "kommunfullmaktige",
     "KS": "kommunstyrelsen",
@@ -43,12 +41,6 @@ STANDARDLANGD_MINUTER = {"KF": 240, "KS": 480, "SAM": 240, "SKOL": 240, "SOC": 2
 HISTORIK_DAGAR = 365
 UID_DOMAN = "kommunkollen-harnosand"
 
-
-def idag() -> date:
-    """Dagens datum i Sverige. KOMMUNKOLLEN_IDAG (ÅÅÅÅ-MM-DD) låser datumet i e2e-tester och lokal utveckling."""
-    if v := os.environ.get("KOMMUNKOLLEN_IDAG"):
-        return date.fromisoformat(v)
-    return datetime.now(TZ).date()
 
 
 def organ_for_slug(slug: str) -> str | None:

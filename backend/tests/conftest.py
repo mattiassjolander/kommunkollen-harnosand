@@ -18,6 +18,7 @@ import os
 import re
 import tempfile
 import uuid
+from datetime import date
 from pathlib import Path
 
 import httpx
@@ -67,6 +68,21 @@ def utan_anropsgrans(monkeypatch):
     monkeypatch.setenv("DETALJPLAN_UTAN_DOKUMENT", "1")
     # Inspelningarna har sex av revisionens rapporter och det publicerade svaret (#337).
     monkeypatch.setenv("REVISION_URVAL", INSPELADE)
+
+
+# Dagen som Kolada-inspelningarna läses mot. De har publiceringsdatum (2026-08-28 och 2026-12-15) och planerade
+# publiceringar (2027), och ett datum räknas som publicerat först när dagen har kommit. Utan låst dag ändras
+# resultatet när den riktiga dagen passerar ett av datumen. Samma dag som e2e-testerna (playwright.config.ts).
+KOLADA_IDAG = date(2026, 11, 20)
+
+
+@pytest.fixture(autouse=True)
+def kolada_last_dag(monkeypatch):
+    # Ett test som sätter KOMMUNKOLLEN_IDAG själv får den dagen också för Kolada.
+    from app import klocka
+    from app.sources import kolada
+
+    monkeypatch.setattr(kolada, "idag", lambda: klocka.idag() if os.environ.get("KOMMUNKOLLEN_IDAG") else KOLADA_IDAG)
 
 
 @pytest.fixture(autouse=True)
