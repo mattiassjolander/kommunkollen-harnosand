@@ -9,7 +9,9 @@ Från augusti 2026 saknar protokollen diarienummer. Kallelsen har dem: föredrag
     Förslag till beslut …
 
 Paragrafnumret står ibland under diarienumret och saknas ibland. Tabellen saknar ibland kolumnen
-Sida. Kallelserna finns i tre former:
+Sida. Tabellen kan fortsätta på nästa sida, efter sidhuvudet och ordförandens namn, och kan också börja
+där: rubriken "Paragraf Rubrik Sida" står då sist på sidan och raderna på nästa (samhällsnämnden
+2026-12-17, #352). Kallelserna finns i tre former:
 
 - **Med sidhuvud** (skolnämnden, kommunstyrelsen, fullmäktige): paragrafsidorna har "Sida N(M)",
   där M är föredragningslistans längd och N sidan i tabellen. Paragrafen bestäms av paragrafnumret
@@ -357,6 +359,7 @@ def las(pdf: bytes | str | Path, organ: str) -> Foredragningslista:
     med_sida = True
     i = 0
     olasbara = 0
+    huvud_sist = False  # tabellrubriken är sidans sista rad, och raderna börjar på nästa sida (#352)
     while i < min(antal_sidor, 4):
         rader = text(i)
         olasbara += _olasbar(rader)
@@ -366,6 +369,7 @@ def las(pdf: bytes | str | Path, organ: str) -> Foredragningslista:
         i += 1
         if start is not None:
             med_sida = start[1]
+            huvud_sist = start[0] >= len(rader)
             _tabell(rader[start[0]:], tabell, med_sida)
             # Layoutläget håller ihop raderna bättre, utom när det tappar rubriker (samhällsnämnden
             # 2026-10-29, rad 135). Då gäller standardläget.
@@ -377,10 +381,12 @@ def las(pdf: bytes | str | Path, organ: str) -> Foredragningslista:
                     tabell = ltabell
                     tabellage = "layout"
             break
-    if not tabell:
+    if not tabell and not huvud_sist:
         if olasbara:
             return Foredragningslista("fel", fel=("texten går inte att läsa, typsnittet saknar teckentabell",))
         return Foredragningslista("saknas")
+    # Tabellen fortsätter på följande sidor, efter sidhuvudet och ordförandens namn. När tabellrubriken stod sist på
+    # sidan börjar raderna här, och läsläget avgjordes inte av någon rad: layoutläget gäller då, som på sidorna efter.
     rad = _RAD_HEL if med_sida else _RAD_UTAN_SIDA
     while i < antal_sidor:
         rader, huvud = _utan_huvud(text(i))
@@ -395,6 +401,8 @@ def las(pdf: bytes | str | Path, organ: str) -> Foredragningslista:
         k = next((n for n, r in enumerate(lrader) if rad.match(r) or _RAD_UTAN_RUBRIK.match(r)), None)
         _tabell(lrader[k:] if k is not None else rader, tabell, med_sida)
         i += 1
+    if not tabell:
+        return Foredragningslista("saknas")
 
     per_nr = {t.paragraf: t for t in tabell}
     per_sida: dict[int, _Rad] = {}

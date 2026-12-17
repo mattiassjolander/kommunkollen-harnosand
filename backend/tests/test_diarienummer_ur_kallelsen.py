@@ -11,6 +11,8 @@ Fixturerna i tests/fixtures/kallelser är kommunens egna kallelser, utan bilder:
 - socialnämnden 2026-09-24: sidorna 1, 2, 53 och 56 (bara tjänsteskrivelser, och en tabell vars ord
   textutvinningen bryter: "Val av justera" / "re 2")
 - samhällsnämnden 2026-09-24: sidorna 1–4 och 53 (bara tjänsteskrivelser, med serien "SAM-2026-2266")
+- samhällsnämnden 2026-12-17: sidorna 1–4, 12–13, 183–184 och 188–189 (tabellrubriken sist på sidan 1 och
+  raderna på sidan 2; tjänsteskrivelserna för § 170, 172 och 176 och paragrafsidan för § 179, med sidan efter)
 
 tests/fixtures/protokoll/skol-2026-10-01.pdf är skolnämndens protokoll, som saknar diarienummer.
 """
@@ -156,6 +158,22 @@ def test_bara_tjansteskrivelser():
     per_nr = {p.paragraf: p for p in sam.punkter}
     assert per_nr[121].tabellrubrik == "Eventuellt tillkommande ärende"
     assert per_nr[120].tabellrubrik == "Ärenden för kännedom samhällsnämnden 2026"
+
+
+def test_tabellrubriken_sist_pa_sidan_och_raderna_pa_nasta():
+    # Samhällsnämnden 2026-12-17: "Paragraf Rubrik Sida" står sist på sidan 1 och raderna på sidan 2 (#352).
+    f = fl.las(KALLELSER / "sam-2026-12-17-urval.pdf", "SAM")
+    assert f.status == "last", f.fel
+    assert [p.paragraf for p in f.punkter] == list(range(167, 183))  # varje punkt en gång
+    per_nr = {p.paragraf: p for p in f.punkter}
+    assert per_nr[167].tabellrubrik == "Val av justerare"
+    assert per_nr[172].tabellrubrik == ("Ansökan om bygglov för nybyggnation av domstolsbyggnad samt för bil och "
+                                        "cykelparkeringar")
+    assert per_nr[182].tabellrubrik == "Eventuellt tillkommande ärende"
+    assert dnr(f) == {170: ["SAM/2026-111"], 172: ["SAM-2026-2036"], 176: ["SAM-2026-3007"], 179: ["SAM/2026-115"]}
+    assert {n: per_nr[n].sida for n in dnr(f)} == {170: 3, 172: 5, 176: 7, 179: 9}
+    assert all(per_nr[n].forslag is not None for n in dnr(f))
+    assert per_nr[179].forslag.text.startswith("att senarelägga återrapporteringen")
 
 
 def test_diarienummer_i_andra_former():
