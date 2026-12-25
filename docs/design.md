@@ -137,6 +137,7 @@ De sju organen har varsin färg, så att det syns vilket organ som sammanträder
 - Färgerna och förkortningarna finns på ett ställe i koden (`frontend/src/organ.ts`).
 - **Överförmyndarnämnden är gemensam med Kramfors kommun (#355).** Där nämnden är vald eller visas för sig står en förklarande rad (`GemensamNamnd.vue`). Där alla organ räknas ihop står att nämnden inte räknas in (`UtanforSummor.vue`). Båda är 14 px i `--ink-secondary`, utan statusfärg.
 - **Sekretess (#355).** En paragraf som omfattas av sekretess visas med kommunens rubrik och raden *Ärendet omfattas av sekretess* där beslutet annars står. Det är ingen varning och har ingen statusfärg.
+- **Paragraf utan text (#355).** Där beslutet annars står finns raden *Paragrafens text visas inte här. Den finns i kommunens protokoll.* med en länk. Den ser ut som raden om sekretess. Källraden saknar då *Sparad kopia*.
 
 ## Typografi
 

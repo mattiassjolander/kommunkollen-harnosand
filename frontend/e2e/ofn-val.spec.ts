@@ -60,3 +60,32 @@ test('kalendern har eget flöde för överförmyndarnämnden men inte för valn�
   await expect(page.getByTestId('inget-flode')).toBeVisible()
   await expect(page.getByTestId('webcal')).toHaveCount(0)
 })
+
+for (const tema of ['light', 'dark'] as const) {
+  test(`en paragraf utan text länkar till kommunens protokoll, ${tema === 'light' ? 'ljust' : 'mörkt'} läge`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: tema })
+    // Ingen inspelad paragraf är utelämnad, så svaren från API:t ändras här.
+    await page.route(/\/api\/sammantraden\/\d+(\/behandlingar\/11)?$/, async (route) => {
+      const svar = await route.fetch()
+      const d = await svar.json()
+      const b = d.behandlingar?.find((x: { paragraf: number }) => x.paragraf === 11) ?? d
+      Object.assign(b, { text_utelamnad: true, beslut: null, inledning: null, att_satser: [] })
+      ;(d.protokoll ?? d.sammantrade.protokoll).kopia = null
+      await route.fulfill({ response: svar, json: d })
+    })
+    await page.goto('/politik?organ=OFN')
+    await page.locator('[data-testid=sammantrade][data-datum="2023-01-27"]').getByRole('link').first().click()
+    const par = page.locator('[data-testid=behandling][data-paragraf="11"]')
+    const kontrollera = async (rad: ReturnType<typeof page.getByTestId>) => {
+      await expect(rad).toHaveText('Paragrafens text visas inte här. Den finns i kommunens protokoll.')
+      await expect(rad.getByRole('link')).toHaveAttribute('href', /^https:\/\/harnosand\.se\/.+\.pdf/)
+      await expect(page.getByTestId('kopia')).toHaveCount(0)
+      const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()
+      expect(violations).toEqual([])
+    }
+    await kontrollera(par.getByTestId('text-utelamnad'))
+    await par.getByRole('link').first().click()
+    await expect(page).toHaveURL(/paragraf\/11$/)
+    await kontrollera(page.getByTestId('text-utelamnad'))
+  })
+}

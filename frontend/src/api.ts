@@ -674,8 +674,8 @@ export interface Protokollkalla {
   dokument_id: number
   /** Originalet på kommunens webbplats. */
   url: string
-  /** Plattformens egen kopia. */
-  kopia: string
+  /** Plattformens egen kopia, null när den inte lämnas ut. */
+  kopia: string | null
   filnamn: string
   /** Ett 'paragrafprotokoll' är huvudkälla tills hela protokollet publiceras (#229). */
   typ: 'protokoll' | 'paragrafprotokoll'
@@ -925,6 +925,8 @@ export interface Behandlingsrad extends Beslutsdelar {
   rubrik_ur_arendelistan?: boolean
   /** Satt när protokollet anger att ärendet omfattas av sekretess och därför saknar beslut (#355). */
   sekretess?: boolean
+  /** Satt när paragrafens text inte visas här. Den finns i kommunens protokoll (#355). */
+  text_utelamnad?: boolean
   diarienummer: string[]
   /** Satt när diarienumret står i kallelsen men inte i protokollet. */
   diarienummer_kallelse?: Diarienummerkallelse | null

@@ -43,6 +43,7 @@ from pathlib import Path
 from pypdf import PdfReader
 
 from .. import tabeller
+from ..utelamnanden import kallelsetext
 
 # Diarienummer överst på en paragrafsida: "SKN/2026-717", "KS/2026-504", "MNP/2026-5", "KS 2025-000475",
 # och samhällsnämndens serie för bygg- och miljöärenden, "SAM-2026-2266".
@@ -325,7 +326,7 @@ def las(pdf: bytes | str | Path, organ: str) -> Foredragningslista:
 
     def text(i: int) -> list[str]:
         try:
-            return _rader(reader.pages[i].extract_text() or "")
+            return _rader(kallelsetext(reader.pages[i].extract_text() or "", organ))
         except Exception as e:
             fel.append(f"Sidan {i + 1} kunde inte läsas: {type(e).__name__}")
             return []
@@ -334,7 +335,7 @@ def las(pdf: bytes | str | Path, organ: str) -> Foredragningslista:
         """Tabellens sidor i layoutläge, som håller ihop raderna (standardläget bryter ibland mitt i ord:
         "Val av justera" / "re 2")."""
         try:
-            return _rader(reader.pages[i].extract_text(extraction_mode="layout") or "")
+            return _rader(kallelsetext(reader.pages[i].extract_text(extraction_mode="layout") or "", organ))
         except Exception:
             return text(i)
 
@@ -342,7 +343,7 @@ def las(pdf: bytes | str | Path, organ: str) -> Foredragningslista:
         """Sidans rader (sidan från 1) med tabellerna ur layouttexten som tabbseparerade rader (#321), och de
         osäkra tabellerna."""
         try:
-            lay = reader.pages[sida - 1].extract_text(extraction_mode="layout") or ""
+            lay = kallelsetext(reader.pages[sida - 1].extract_text(extraction_mode="layout") or "", organ)
         except Exception:
             return rader, []
         u = tabeller.satt_in(rader, [sida] * len(rader), {sida: lay})

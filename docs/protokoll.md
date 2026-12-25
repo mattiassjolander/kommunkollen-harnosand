@@ -227,6 +227,16 @@ Reglerna gäller bara de här nämnderna, så de andra organens tolkning är of�
 - **Punkter utan beslut**, som information och övriga frågor, sparas med paragrafens text och är ingen avvikelse.
 - **Sammanslagning av personer**: protokollen sedan 2026-05-29 har fullständiga förnamn. En ledamot kan därför få en ny post i ledamotsregistret tills redaktionen har slagit ihop namnen (docs/ledamoter.md).
 
+**Uppgifter som utelämnas.** Reglerna finns i `backend/app/utelamnanden.py` och läggs på texten direkt när den har lästs ur PDF:en, före tolkningen, avvikelserna och sökindexet. Uppgifterna finns därför inte i någon annan tabell än `dokument`, som har själva PDF:en, och reglerna gäller även vid en omtolkning och för nya versioner och nya protokoll.
+
+- **Aktnummer** ersätts med "[aktnummer utelämnat]", i protokollen och i kallelsernas punkter. Rubriker utan sitt aktnummer används inte för att föreslå kopplingar mellan ärenden, eftersom samma rubrik då kan gälla olika ärenden.
+- **Praktikanter, studerande och sommarjobbare** bland de närvarande visas med sin roll, utan namn. Namnet utelämnas i hela protokollet. Tjänstepersoner i löptext visas inte i närvarolistan, som i övriga protokoll, och då står rollen bara i protokollets text i sökningen. Kan namnet inte skiljas ut utelämnas raden, och det blir en avvikelse.
+- **Paragrafer utan text**: paragraferna i `PARAGRAFER` visas med nummer, rubrik och en länk till kommunens protokoll. Behandlingen har `text_utelamnad` i API:t. Plattformens kopia av protokollet lämnas inte ut: `kopia` är null och `/api/dokument/{id}` leder till kommunens fil. Nämns paragrafen men går inte att hitta i texten används inte protokollets text alls, och det blir en avvikelse. Efter en ändring i listan behövs `python -m app.tolka_om` och `python -m app.sokindex --bygg-om`.
+
+I övrigt lämnas PDF-kopiorna ut oförändrade.
+
+**Äldre kopior.** Kommunens webbplats har kvar tre äldre filer för sammanträden som har en nyare. De länkas inte från nämndernas sidor och hämtas därför inte. Skulle en sådan fil hämtas hör den till samma sammanträde, eftersom organ, datum och starttid är desamma.
+
 Ett protokoll tolkas när det är nytt eller ändrat. Efter en förbättrad tolkning tolkas de lagrade protokollen om med `python -m app.tolka_om` (docs/drift.md). Sammanträdena behåller sina id.
 
 ## Yrkanden, voteringar och reservationer

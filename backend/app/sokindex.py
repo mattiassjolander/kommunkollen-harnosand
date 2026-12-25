@@ -5,7 +5,7 @@ källa: en funktion som ger enheterna med deras text. En ny typ läggs till med 
 
 - **behandling:** rubrik och diarienummer (A), beslut, yrkanden och skäl för återremiss (B), paragraftexten (D).
 - **protokollsida:** protokollets text sida för sida (D), läst ur PDF:en i `dokument.innehall` med samma
-  sidtextfunktion som tolkningen (`protokolltolkning.las_sidtexter`) och sparad i `dokumenttext`.
+  sidtextfunktion som tolkningen (`protokolltolkning.las_protokolltexter`) och sparad i `dokumenttext`.
 - **budgetforslag:** de publicerade förslagens text sida för sida (D), titeln (A) och rubrikerna i ett
   Word-dokument (B).
 - **arende:** ärendets rubrik och diarienummer (A).
@@ -150,7 +150,7 @@ def _dokumenttext(conn: psycopg.Connection, dokument_id: int, korning_id: int, o
 
 def _las_pdf(pdf: bytes) -> tuple[list[str], bool, str | None]:
     try:
-        lop, _, ocr = protokolltolkning.las_sidtexter(pdf, layout=False)
+        lop, _, ocr = protokolltolkning.las_protokolltexter(pdf, layout=False)
     except protokolltolkning.EjLasbar as e:
         return [], False, str(e)
     return [_rensa(s) for s in lop], ocr, None

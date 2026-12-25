@@ -125,7 +125,7 @@ Reglerna står i [design.md](design.md). Här står bara var de finns.
 ## 3. Datakällor och insamling
 
 - **Källorna:** en adapter per källa i `backend/app/sources/`, gränssnittet i `backend/app/sources/base.py`. Listan över källor som körs står i `backend/app/main.py`. Organen och deras sidor står i `backend/app/sources/harnosand.py`.
-  - Protokoll: `backend/app/sources/harnosand.py`, tolkningen i `backend/app/protokolltolkning.py`, OCR i `backend/app/ocr.py`, lagringen i `backend/app/protokoll.py`. Se [protokoll.md](protokoll.md).
+  - Protokoll: `backend/app/sources/harnosand.py`, tolkningen i `backend/app/protokolltolkning.py`, OCR i `backend/app/ocr.py`, uppgifter som utelämnas i `backend/app/utelamnanden.py`, lagringen i `backend/app/protokoll.py`. Se [protokoll.md](protokoll.md).
   - Sammanträdesplaner, kallelser och webbsändningar: `backend/app/sources/sammantradesplaner.py`, `backend/app/sources/kallelser.py`. Föredragningslistan: `backend/app/sources/foredragningslista.py`.
   - Kolada, SCB och SKR: `backend/app/sources/kolada.py`, `backend/app/sources/scb.py`, `backend/app/sources/skr.py`. Vilka mått som hämtas står i `backend/app/ekonomi.py`, `backend/app/floden.py` och `backend/app/undersokningar.py`. Se [tackning-ekonomi.md](tackning-ekonomi.md) och [skatteunderlag.md](skatteunderlag.md).
   - Rankningar: `backend/app/sources/foretagsklimat.py`, `backend/app/sources/miljobarometern.py`. Valmyndigheten: `backend/app/sources/valmyndigheten.py`.

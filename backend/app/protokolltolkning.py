@@ -26,7 +26,7 @@ from datetime import date
 
 from pypdf import PdfReader
 
-from . import tabeller
+from . import tabeller, utelamnanden
 from .aterremiss import MONSTER as ATERREMISS, ar_aterremiss
 
 PARTILOS = "-"  # "(-)" i protokollet. None betyder att protokollet inte anger parti.
@@ -264,6 +264,17 @@ def las_sidtexter(pdf: bytes, layout: bool = True) -> tuple[list[str], list[str]
     return lop, lay, True
 
 
+def las_protokolltexter(pdf: bytes, layout: bool = True) -> tuple[list[str], list[str], bool]:
+    """Ett protokolls sidtexter utan uppgifterna som plattformen utelämnar (#355, `utelamnanden`).
+
+    Tolkningen och sökindexet läser protokollen här, så att uppgifterna inte finns i någon av dem."""
+    lop, lay, ocr = las_sidtexter(pdf, layout)
+    try:
+        return *utelamnanden.protokolltext(lop, lay), ocr
+    except utelamnanden.KanInteUtelamnas as e:
+        raise EjLasbar(str(e)) from e
+
+
 # Hjälpare
 
 _DATUM = re.compile(r"(\d{4})-\s*(\d{2})-\s*(\d{2})")
@@ -453,6 +464,7 @@ def _narvaro_med_roller(t: Tolkning, layout: str) -> bool:
     if start is None:
         return False
     personer: list[Narvaro] = []
+    bara_roll: list[Narvaro] = []
     tider: set[str] = set()
     namnkolumn: int | None = None
     for i, rad in enumerate(rader[start:]):
@@ -477,12 +489,18 @@ def _narvaro_med_roller(t: Tolkning, layout: str) -> bool:
         if personer and re.match(r"(?:ersätter|tjänstgörande)\s", forsta, re.IGNORECASE):
             _anteckning(personer[-1], forsta)
             continue
+        if forsta == utelamnanden.NAMN and len(falt) > 1:
+            personer.append(Narvaro(namn=falt[1][1], parti=None, roll=None, kategori="ovrig"))  # bara rollen visas
+            bara_roll.append(personer[-1])
+            continue
         namn, parti = _namn_parti(forsta)
         n = Narvaro(namn=namn, parti=parti, roll=falt[1][1] if len(falt) > 1 else None, kategori="ovrig")
         for _, text in falt[2:]:
             _anteckning(n, text)
         personer.append(n)
     for n in personer:
+        if any(n is x for x in bara_roll):
+            continue
         if _ROLL_BESLUTANDE.fullmatch(n.roll or ""):
             n.kategori = "beslutande"
         elif (n.roll or "").lower() == "ersättare":
@@ -2639,12 +2657,14 @@ def tolka(pdf: bytes) -> Tolkning:
 def _tolka(pdf: bytes) -> Tolkning:
     t = Tolkning()
     try:
-        lop, layout, t.ocr = las_sidtexter(pdf)
+        lop, layout, t.ocr = las_protokolltexter(pdf)
     except EjLasbar as e:
         t.avvikelser.append(str(e))
         return t
     if t.ocr:
         t.avvikelser.append("PDF:en saknar text och har lästs med OCR")
+    if lop and utelamnanden.OSAKER_RAD in lop[0]:
+        t.avvikelser.append("En rad i närvarolistan har utelämnats, eftersom namnet inte kunde skiljas från rollen")
     alla_sidor = len(lop)
     lop, layout = _protokollets_sidor(lop, layout)
     if (ofn := _ar_ofn(lop)) or _ar_val(lop):

@@ -1539,6 +1539,8 @@ def create_app(
             d = protokoll.las_dokument(conn, dokument_id)
         if d is None:
             raise HTTPException(404, f"Dokumentet {dokument_id} finns inte")
+        if not d["lamnas_ut"]:
+            return RedirectResponse(d["url"], status_code=302)  # till kommunens protokoll
         filnamn = d["filnamn"].encode("ascii", "replace").decode().replace("?", "_").replace('"', "")
         return Response(
             bytes(d["innehall"]), media_type="application/pdf",

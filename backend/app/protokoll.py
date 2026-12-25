@@ -21,7 +21,8 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 from . import (arenden, artikellankar, avvikelser, gallande_uppgifter, ledamoter, markningar, protokollavvikelser,
-               protokollgranskning, protokollsammanstallning, kalender, kallelseunderlag, sammanslagning, sammantradesplan)
+               protokollgranskning, protokollsammanstallning, kalender, kallelseunderlag, sammanslagning, sammantradesplan,
+               utelamnanden)
 from .gallande_uppgifter import rubrik_matchar, satt_rubriker
 from .kallelsepunkter import Kallelsenummer, efter_rattelser
 from .partitillhorighet import Gallande
@@ -466,7 +467,8 @@ def _sammantrade(rad: dict) -> dict:
         "protokoll": {
             "dokument_id": rad["dokument_id"],
             "url": rad["dokument_url"],
-            "kopia": f"/api/dokument/{rad['dokument_id']}",
+            # None när kopian inte lämnas ut (`utelamnanden`). Källan är då kommunens protokoll.
+            "kopia": _kopia(rad["dokument_id"], rad["organ"], rad["datum"], rad["filnamn"]),
             "filnamn": rad["filnamn"],
             "typ": rad["dokument_typ"],
             "version": rad["dokument_version"],
@@ -579,12 +581,23 @@ def _lanktext(roll: str, paragrafer: list[int] | None = None, sidor: int | None 
 _DOKUMENT = """
     SELECT sd.sammantrade_id, sd.roll, sd.paragrafer, sd.sidor, sd.av_sidor, d.id AS dokument_id, d.url, d.filnamn,
            d.typ, d.version, d.sha256, d.storlek, d.hamtad, d.datakalla_id, k.titel AS datakalla_titel,
-           d.id = s.dokument_id AS huvudkalla, s.tolkad
+           d.id = s.dokument_id AS huvudkalla, s.tolkad, s.organ, s.datum
     FROM sammantradesdokument sd
     JOIN dokument d ON d.id = sd.dokument_id
     JOIN sammantrade s ON s.id = sd.sammantrade_id
     JOIN datakalla k ON k.id = d.datakalla_id
 """
+
+
+def _kopia(dokument_id: int, organ: str, datum: date | None, filnamn: str) -> str | None:
+    return None if utelamnanden.utan_kopia(organ, datum, filnamn) else f"/api/dokument/{dokument_id}"
+
+
+def _med_utelamnad(b: dict, sammantrade: dict) -> dict:
+    """Paragrafen visas utan sin text, med en länk till kommunens protokoll (`utelamnanden`)."""
+    if b["paragraf"] in utelamnanden.utelamnade(sammantrade["organ"], sammantrade["datum"]):
+        b["text_utelamnad"] = True
+    return b
 
 
 def _dokument(r: dict) -> dict:
@@ -594,7 +607,7 @@ def _dokument(r: dict) -> dict:
         "roll": r["roll"],
         "huvudkalla": r["huvudkalla"],
         "url": r["url"],
-        "kopia": f"/api/dokument/{r['dokument_id']}",
+        "kopia": _kopia(r["dokument_id"], r["organ"], r["datum"], r["filnamn"]),
         "filnamn": r["filnamn"],
         "typ": r["typ"],
         "version": r["version"],
@@ -668,7 +681,7 @@ def las_sammantrade(conn: psycopg.Connection, sammantrade_id: int) -> dict | Non
     narvaro = _las_narvaro(conn, sammantrade_id)
     pub = Publicerade(conn, [sammantrade_id])
     kn = Kallelsenummer(conn, [sammantrade_id])
-    rattade = [efter_rattelser(pub.behandling(sammantrade_id, kn.satt(sammantrade_id, _behandling(b))))
+    rattade = [efter_rattelser(pub.behandling(sammantrade_id, kn.satt(sammantrade_id, _med_utelamnad(_behandling(b), rad))))
                for b in behandlingar]
     _med_markningar(conn, sammantrade_id, behandlingar, rattade)
     # Publicerade tidningsartiklar per paragraf och för hela sammanträdet (#273).
@@ -733,7 +746,7 @@ def las_behandling(conn: psycopg.Connection, sammantrade_id: int, paragraf: int)
     kalla = (_dokument(conn.execute(f"{_DOKUMENT} WHERE sd.dokument_id = %s", (b["dokument_id"],)).fetchone())
              if b["dokument_id"] else None)
     behandling = efter_rattelser(Publicerade(conn, [sammantrade_id]).behandling(
-        sammantrade_id, Kallelsenummer(conn, [sammantrade_id]).satt(sammantrade_id, _behandling(b))))
+        sammantrade_id, Kallelsenummer(conn, [sammantrade_id]).satt(sammantrade_id, _med_utelamnad(_behandling(b), rad))))
     _med_markningar(conn, sammantrade_id, [b], [behandling])
     behandling |= beslutets_delar(behandling["beslut"])  # efter rättelserna (#296)
     behandling["olasta_tabeller"] = olasta_tabeller(b, behandling, kalla["url"] if kalla else rad["dokument_url"])
@@ -819,5 +832,15 @@ def _yrkanden_och_voteringar(conn: psycopg.Connection, b: dict, datum=None) -> d
 
 
 def las_dokument(conn: psycopg.Connection, dokument_id: int) -> dict | None:
-    return conn.execute(
-        "SELECT filnamn, innehall, sha256 FROM dokument WHERE id = %s", (dokument_id,)).fetchone()
+    """Plattformens kopia av dokumentet. `lamnas_ut` är falskt när kopian inte visas (`utelamnanden`)."""
+    d = conn.execute(
+        """
+        SELECT d.filnamn, d.innehall, d.sha256, d.url, d.organ,
+               (SELECT array_agg(s.datum) FROM sammantrade s LEFT JOIN sammantradesdokument sd ON sd.sammantrade_id = s.id
+                WHERE s.dokument_id = d.id OR sd.dokument_id = d.id) AS datum
+        FROM dokument d WHERE d.id = %s
+        """, (dokument_id,)).fetchone()
+    if d is not None:
+        d["lamnas_ut"] = not (any(utelamnanden.utelamnade(d["organ"], x) for x in d["datum"] or [])
+                              or utelamnanden.utan_kopia(d["organ"], None, d["filnamn"], bytes(d["innehall"])))
+    return d

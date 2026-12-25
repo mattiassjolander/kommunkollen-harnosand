@@ -277,6 +277,10 @@ const delegation = computed(
             Rättad av redaktionen
           </span>
           <p v-if="b.sekretess && b.rubrik !== 'Ärendet omfattas av sekretess'" class="beslut" data-testid="sekretess">Ärendet omfattas av sekretess</p>
+          <p v-if="b.text_utelamnad" class="beslut" data-testid="text-utelamnad">
+            Paragrafens text visas inte här. Den finns i
+            <a :href="s.protokoll?.url" target="_blank" rel="noopener">kommunens protokoll</a>.
+          </p>
           <!-- Punktlista från två att-satser, annars löptext (#296). -->
           <AttSatser v-if="b.beslut" class="beslut" data-testid="beslutstext" :inledning="b.inledning"
             :att-satser="b.att_satser" :lista-fran="2" :tabelletikett="`Tabell i beslutet § ${b.paragraf}`"
