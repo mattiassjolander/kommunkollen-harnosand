@@ -44,7 +44,7 @@ import psycopg
 from pypdf import PdfReader
 from pypdf.errors import PyPdfError
 
-from . import db, protokolltolkning
+from . import db, protokolltolkning, utelamnanden
 from .motstridigheter import jamforbar
 from .publicering import Flode, Konflikt, Ogiltig, Texter
 from .revisionstolkning import ORGANNAMN, TYPNAMN, organ_i
@@ -216,7 +216,7 @@ def _protokollet(conn: psycopg.Connection, k: dict, var: str) -> dict:
     except (TypeError, ValueError):
         raise Ogiltig(f"{var}: ange sammanträdets datum, till exempel 2026-12-01") from None
     rader = conn.execute(
-        "SELECT s.id, s.datum, s.dokument_id, t.sidor, CASE WHEN t.sidor IS NULL THEN d.innehall END AS innehall "
+        "SELECT s.id, s.datum, s.dokument_id, d.organ, t.sidor, CASE WHEN t.sidor IS NULL THEN d.innehall END AS innehall "
         "FROM sammantrade s JOIN dokument d ON d.id = s.dokument_id LEFT JOIN dokumenttext t ON t.dokument_id = d.id "
         "WHERE s.organ = %s AND s.datum = %s", (organ, dag)).fetchall()
     if len(rader) != 1:
@@ -225,7 +225,8 @@ def _protokollet(conn: psycopg.Connection, k: dict, var: str) -> dict:
     r = rader[0]
     if not r["sidor"]:
         try:
-            r["sidor"] = protokolltolkning.las_sidtexter(bytes(r["innehall"]), layout=False)[0] if r["innehall"] else []
+            r["sidor"] = (protokolltolkning.las_protokolltexter(bytes(r["innehall"]), layout=False, organ=r["organ"])[0]
+                          if r["innehall"] else [])
         except protokolltolkning.EjLasbar as e:
             raise Ogiltig(f"{var}: protokollet går inte att läsa: {e}") from None
     return r
@@ -271,7 +272,7 @@ def _kalla(conn: psycopg.Connection, v: Any, var: str, organ: str, granskning_id
                           f"{h['datum']}. Bekräfta kopplingen under Redaktion → Kopplingar först")
         sida, text = _sidan(k.get("sida"), var), _text(k.get("text"), var, "citatet")
         try:
-            sidor = las_sidor(url, sida)
+            sidor = [utelamnanden.kallelsetext(x, organ) for x in las_sidor(url, sida)]
         except Ogiltig as e:
             raise Ogiltig(f"{var}: {e}") from None
         if not sidor:

@@ -8,7 +8,7 @@ import { hamtaOrgan, type Organ } from './api'
 export const foljda = ref<string[]>([])
 /** Visa allt: också organ som inte följs, tills sidan laddas om. */
 export const visaAllt = ref(false)
-/** Organen med namn, i appens ordning (KF, KS, SAM, SOC, SKOL). */
+/** Organen med namn, i appens ordning (KF, KS, SAM, SOC, SKOL, VAL, OFN). */
 export const organlista = ref<Organ[]>([])
 
 let organHamtade: Promise<void> | null = null

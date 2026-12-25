@@ -80,6 +80,7 @@ erDiagram
     text paragraftext
     bigint dokument_id FK
     integer_array olasta_tabeller
+    boolean sekretess
   }
   yrkande {
     bigint id PK

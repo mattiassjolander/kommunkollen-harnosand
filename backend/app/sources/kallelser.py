@@ -68,6 +68,17 @@ _KALLAS = re.compile(
     r"kallas\s+härmed\s+till\s+sammanträde\s+(\d{4}-\d{2}-\d{2})\s+kl\.?\s*(\d{1,2})[.:](\d{2})\s*-?\s*i\s+(.+?)\.(?:\s|$)",
     re.IGNORECASE | re.DOTALL,
 )
+# Överförmyndarnämndens former (#355): "… fredagen den 19 december 2025 kl. 09:30 i Kommunstyrelsesalen, Rådhuset."
+# och "… den 2026-08-24 kl. 09:30 - 12:00 i Rådhuset - Kommunstyrelsesalen.Vid förhinder …".
+_KALLAS_OFN = re.compile(
+    r"kallas\s+härmed\s+till\s+sammanträde\s+(?:\w+dagen\s+)?(?:den\s+)?"
+    r"(?:(?P<iso>\d{4}-\d{2}-\d{2})|(?P<dag>\d{1,2})\s+(?P<manad>[a-zåäö]+)\s+(?P<ar>\d{4}))"
+    r"\s+kl\.?\s*(?P<tim>\d{1,2})[.:](?P<min>\d{2})(?:\s*[-–]\s*\d{1,2}[.:]\d{2})?\s+i\s+(?P<plats>.+?)"
+    r"(?:\.(?=\s|$|Vid\b)|,?\s+(?=Vid\s+förhinder))",
+    re.IGNORECASE | re.DOTALL,
+)
+_MANADER = ("januari", "februari", "mars", "april", "maj", "juni", "juli", "augusti", "september", "oktober",
+            "november", "december")
 _WEBBSANDNING = re.compile(
     r'<a\b[^>]*href="(https://(?:qcnl\.tv|play\.quickchannel\.com)/[^"]+)"[^>]*>\s*([^<]*?(\d{4}-\d{2}-\d{2})[^<]*?)\s*<',
     re.IGNORECASE,
@@ -125,12 +136,24 @@ def las_kallelse(k: Kallelse, pdf: bytes) -> Kallelse:
         text = " ".join((PdfReader(io.BytesIO(pdf)).pages[0].extract_text() or "").split())
     except Exception:  # en trasig PDF ska inte stoppa resten
         return replace(k, pdf_last=True)
-    m = _KALLAS.search(text)
-    if not m or m[1] != k.datum.isoformat():
+    m = _kallas(text)
+    if not m or m[0] != k.datum.isoformat():
         return replace(k, pdf_last=True)
     # Ett avstavat ord vid radbrytning, t.ex. "KF- salen", sätts ihop. "Rådhuset - KF" har mellanslag före.
-    plats = re.sub(r"(\w)-\s+(?=\w)", r"\1-", m[4]).strip()
-    return replace(k, tid=k.tid or f"{int(m[2]):02d}:{m[3]}", plats=plats, pdf_last=True)
+    plats = re.sub(r"(\w)-\s+(?=\w)", r"\1-", m[3]).strip()
+    return replace(k, tid=k.tid or f"{int(m[1]):02d}:{m[2]}", plats=plats, pdf_last=True)
+
+
+def _kallas(text: str) -> tuple[str, str, str, str] | None:
+    """(datum, timme, minut, plats) ur kallelsens första mening."""
+    if m := _KALLAS.search(text):
+        return m[1], m[2], m[3], m[4]
+    if not (m := _KALLAS_OFN.search(text)):
+        return None
+    datum = m["iso"]
+    if datum is None and m["manad"].lower() in _MANADER:
+        datum = f"{m['ar']}-{_MANADER.index(m['manad'].lower()) + 1:02d}-{int(m['dag']):02d}"
+    return (datum, m["tim"], m["min"], m["plats"]) if datum else None
 
 
 def webbsandningar(sida: str) -> list[Webbsandning]:

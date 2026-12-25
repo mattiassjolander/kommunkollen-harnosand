@@ -7,6 +7,7 @@ import { computed, inject, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { EjInloggad, hamtaVoteringsoversikt, type Voteringsoversikt, type Voteringsrad } from '../../api'
 import { datum, tabelldatum, tal } from '../../format'
+import UtanforSummor from '../../components/UtanforSummor.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -119,6 +120,7 @@ const lika = (m: { lika: number | null; jamforbara: number | null; andel: number
   <p v-if="fel" class="fel" role="alert">Kunde inte hämta voteringarna: {{ fel }}</p>
   <p v-else-if="laddar && !o" class="saknas">Hämtar voteringarna …</p>
   <template v-else-if="o">
+    <UtanforSummor :organ="o.utanfor" valj />
     <div :aria-busy="laddar" class="innehall">
       <section class="kort" aria-labelledby="partiernas-roster" data-testid="partiernas-roster">
         <h2 id="partiernas-roster">Hur partierna röstade</h2>

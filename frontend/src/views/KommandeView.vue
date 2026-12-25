@@ -253,8 +253,9 @@ const lank = (sammantradeId: number, paragraf: number) => `/politik/sammantraden
                 <a :href="b.protokoll.url" target="_blank" rel="noopener">
                   {{ b.protokoll.typ === 'paragrafprotokoll' ? 'Paragrafprotokoll' : 'Protokoll' }} (harnosand.se)
                 </a>
-                ·
-                <a :href="b.protokoll.kopia" target="_blank" rel="noopener">Sparad kopia (PDF)</a>
+                <template v-if="b.protokoll.kopia">
+                  · <a :href="b.protokoll.kopia" target="_blank" rel="noopener">Sparad kopia (PDF)</a>
+                </template>
               </p>
               <div v-if="b.hanvisningar.length" class="hanvisningar">
                 <p class="anteckning">Beslutsunderlag enligt protokollet:</p>

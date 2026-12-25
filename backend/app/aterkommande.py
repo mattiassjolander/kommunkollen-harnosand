@@ -7,6 +7,8 @@ bordläggningar räknas för sig, eftersom de förklarar varför ett ärende åt
 
 Kopplingar som bara är föreslagna ingår inte i ärendet. Har ett ärende sådana förslag visas antalet,
 så att läsaren ser att ärendet kan vara större än det som räknats.
+
+Överförmyndarnämnden räknas bara när den är vald (#355, statistik.py).
 """
 
 from __future__ import annotations
@@ -19,7 +21,7 @@ import psycopg
 from .behandlingar import las as behandlingar_las
 from .arenden import NIVA, SAMLING
 from .aterremiss import ar_aterremiss
-from .sources.harnosand import organ_ref
+from .sources.harnosand import organ_ref, utanfor_summor
 
 _BORDLAGG = re.compile(r"\bbordlägg", re.I)
 
@@ -35,7 +37,7 @@ def handelse(beslut: str | None) -> str | None:
 
 def aterkommande(conn: psycopg.Connection, fran: int, till: int, organ: str | None = None) -> dict:
     per: dict[int, list[dict]] = defaultdict(list)
-    for r in behandlingar_las(conn, fran=fran, till=till, organ=organ):
+    for r in behandlingar_las(conn, fran=fran, till=till, organ=organ, utom=utanfor_summor(organ)):
         if r["arende_id"] is None or SAMLING.search(r["rubrik"]):
             continue
         per[r["arende_id"]].append(r)
@@ -79,6 +81,7 @@ def aterkommande(conn: psycopg.Connection, fran: int, till: int, organ: str | No
         "fran": fran,
         "till": till,
         "organ": organ_ref(organ) if organ else None,
+        "utanfor": [organ_ref(o) for o in utanfor_summor(organ)],
         "arenden": arenden,
         "summa": {
             "arenden": len(arenden),

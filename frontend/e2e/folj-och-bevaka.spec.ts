@@ -63,13 +63,15 @@ test('läsaren väljer en nämnd, och Översikten visar raden Visar och bara den
   const folj = page.getByTestId('folj-namnder')
   await expect(folj.getByRole('heading', { name: 'Följ nämnder', level: 2 })).toBeVisible()
   // Organen i appens vanliga ordning.
-  await expect(folj.getByRole('checkbox')).toHaveCount(5)
+  await expect(folj.getByRole('checkbox')).toHaveCount(7)
   expect(await folj.locator('label').allInnerTexts()).toEqual([
     'Kommunfullmäktige',
     'Kommunstyrelsen',
     'Samhällsnämnden',
     'Socialnämnden',
     'Skolnämnden',
+    'Valnämnden',
+    'Överförmyndarnämnden',
   ])
   await granska(page, folj)
   await folj.getByRole('checkbox', { name: 'Skolnämnden' }).check()

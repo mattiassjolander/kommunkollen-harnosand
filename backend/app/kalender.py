@@ -1,17 +1,20 @@
 """Kalendern över sammanträden: händelser för sidan Kalender och ics-flöden enligt RFC 5545 (#68).
 
-En händelse är ett sammanträde i ett av de fem organen: planerat enligt sammanträdesplanen, eller hållet
+En händelse är ett sammanträde i ett av organen: planerat enligt sammanträdesplanen, eller hållet
 med protokoll (även ett extra sammanträde som inte fanns i planen). Ett sammanträde utan datum (en månad
 som bara anges som inställd) ingår inte.
 
 - Starttiden kommer från planen, eller från protokollet när sammanträdet är hållet.
 - Sluttiden är protokollets, eller starttiden plus organets standardlängd: 8 timmar för kommunstyrelsen och
-  4 timmar för övriga organ, enligt hur länge sammanträdena normalt pågår (#304). Då är den ungefärlig och
+  4 timmar för övriga organ, enligt hur länge sammanträdena normalt pågår (#304), och 2,5 timmar för
+  överförmyndarnämnden, enligt tiden i nämndens sammanträdesplan (#355). Då är den ungefärlig och
   går inte förbi 23.59. Utan starttid blir sammanträdet en heldag.
 - Platsen är protokollets, eller platsen i organets senaste protokoll, markerad som antagen.
 - Saknar webbsidan plan för året kommer planen från organets beslut i ett protokoll (#99), med länk till paragrafen.
 - Varje sammanträde har ett stabilt UID. SEQUENCE ökar när planen ändras och när protokollet kommer.
 - Ett inställt eller borttaget sammanträde finns kvar med STATUS:CANCELLED.
+- Valnämnden har inget eget flöde, eftersom nämnden inte publicerar någon sammanträdesplan (#355). Dess hållna
+  sammanträden finns i kalendern och i det gemensamma flödet.
 - Flödena innehåller de kommande sammanträdena och de senaste 12 månaderna.
 """
 
@@ -32,12 +35,13 @@ SLUG = {
     "SAM": "samhallsnamnden",
     "SOC": "socialnamnden",
     "SKOL": "skolnamnden",
+    "OFN": "overformyndarnamnden",
 }
 # Nämnderna publicerar handlingarna som en kallelse med bilagorna i samma fil (#331).
-NAMNDER = ("SAM", "SOC", "SKOL")
+NAMNDER = ("SAM", "SOC", "SKOL", "OFN")
 ALLA = "alla"
 # Hur länge organets sammanträden normalt pågår, i minuter (#304).
-STANDARDLANGD_MINUTER = {"KF": 240, "KS": 480, "SAM": 240, "SKOL": 240, "SOC": 240}
+STANDARDLANGD_MINUTER = {"KF": 240, "KS": 480, "SAM": 240, "SKOL": 240, "SOC": 240, "VAL": 240, "OFN": 150}
 HISTORIK_DAGAR = 365
 UID_DOMAN = "kommunkollen-harnosand"
 
@@ -102,7 +106,7 @@ def handelser(conn: psycopg.Connection, organ: str | None = None, sammantrade_id
         ut.append({
             "id": r["id"],
             "uid": f"sammantrade-{r['id']}@{UID_DOMAN}",
-            "organ": {"id": r["organ"], "namn": ORGAN[r["organ"]].namn, "flode": SLUG[r["organ"]]},
+            "organ": {"id": r["organ"], "namn": ORGAN[r["organ"]].namn, "flode": SLUG.get(r["organ"])},
             "datum": r["datum"].isoformat(),
             "starttid": starttid,
             "sluttid": sluttid if starttid else None,

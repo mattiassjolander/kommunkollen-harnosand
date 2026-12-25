@@ -49,7 +49,8 @@ MANADER = 12
 
 _UTAN_ARENDE = {"formalia", "information", "interpellation"}
 _TILL_ORGAN = {"kommunfullmäktige": "KF", "kommunstyrelsen": "KS", "samhällsnämnden": "SAM",
-               "socialnämnden": "SOC", "skolnämnden": "SKOL"}
+               "socialnämnden": "SOC", "skolnämnden": "SKOL",
+               "valnämnden": "VAL", "överförmyndarnämnden": "OFN"}
 _UPPDRAG = re.compile(r"\bi uppdrag\b|\buppdra[rs]?\b", re.I)
 _MANAD = r"(?:januari|februari|mars|april|maj|juni|juli|augusti|september|oktober|november|december)"
 # "senast 2027-03-31", "senast den 30 juni 2027", "återrapportera ... i mars 2027", "under hösten 2027".

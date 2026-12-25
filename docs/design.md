@@ -116,7 +116,7 @@ Paletten klarar alltså inte kontrollerna, och det går inte att rätta utan att
 
 ### Organfärger
 
-De fem organen har varsin färg, så att det syns vilket organ som sammanträder, till exempel i kalendern. Färgerna är den kategoriska paletten i fast ordning, och de följer organet i alla vyer. Det finns inga ikoner för organen, och partifärger blandas aldrig in.
+De sju organen har varsin färg, så att det syns vilket organ som sammanträder, till exempel i kalendern. Färgerna är den kategoriska paletten i fast ordning, och de följer organet i alla vyer. Det finns inga ikoner för organen, och partifärger blandas aldrig in.
 
 | Organ | Förkortning | Token | Palettplats |
 |---|---|---|---|
@@ -125,14 +125,19 @@ De fem organen har varsin färg, så att det syns vilket organ som sammanträder
 | Samhällsnämnden | SAM | `--organ-sam` | `--series-3` |
 | Socialnämnden | SOC | `--organ-soc` | `--series-4` |
 | Skolnämnden | SKOL | `--organ-skol` | `--series-5` |
+| Valnämnden | VAL | `--organ-val` | `--series-6` |
+| Överförmyndarnämnden | OFN | `--organ-ofn` | `--series-7` |
 
 - Organtokens pekar på palettplatserna och får därför mörka lägets värden av sig själva.
 - **Förkortningen eller det fulla namnet står alltid bredvid färgen.** Färgen bär aldrig betydelse ensam.
 - Färgen visas bara som kantlinje eller prick, aldrig som stor fyllyta. Texten bredvid står i `--ink`, inte i accentblått, så att KF:s blå inte förväxlas med en länk.
 - Där utrymmet är litet, som i kalenderns chips och block, står förkortningen. Det fulla namnet finns då i `title` och i text för skärmläsare. Där det finns plats, som i listor och kalenderns dagvy, står det fulla namnet.
 - I kalendern är färgen en kantlinje på 3 px till vänster om chippet eller blocket, som har neutral bakgrund, eller en prick på mobil (se *Kalendern*).
-- Ett okänt organ (inte ett av de fem) får markeringen i `--ink-muted`, och förkortningen är organets id i versaler.
+- Ett okänt organ (inte ett av de sju) får markeringen i `--ink-muted`, och förkortningen är organets id i versaler.
 - Färgerna och förkortningarna finns på ett ställe i koden (`frontend/src/organ.ts`).
+- **Överförmyndarnämnden är gemensam med Kramfors kommun (#355).** Där nämnden är vald eller visas för sig står en förklarande rad (`GemensamNamnd.vue`). Där alla organ räknas ihop står att nämnden inte räknas in (`UtanforSummor.vue`). Båda är 14 px i `--ink-secondary`, utan statusfärg.
+- **Sekretess (#355).** En paragraf som omfattas av sekretess visas med kommunens rubrik och raden *Ärendet omfattas av sekretess* där beslutet annars står. Det är ingen varning och har ingen statusfärg.
+- **Paragraf utan text (#355).** Där beslutet annars står finns raden *Paragrafens text visas inte här. Den finns i kommunens protokoll.* med en länk. Den ser ut som raden om sekretess. Källraden saknar då *Sparad kopia*.
 
 ## Typografi
 
@@ -373,10 +378,10 @@ Den som är inloggad ser det som är nytt sedan förra gången via en notisikon 
 
 ## Kalendern
 
-Kalendern (`/politik/kalender`, `KalenderView.vue`, #68, #269) visar när de fem organen sammanträder. Sidan Sammanträden visar vad som beslutades, och varje sammanträde i kalendern med protokoll länkar dit.
+Kalendern (`/politik/kalender`, `KalenderView.vue`, #68, #269) visar när organen sammanträder. Sidan Sammanträden visar vad som beslutades, och varje sammanträde i kalendern med protokoll länkar dit.
 
 - **Fyra vyer:** Månad, Vecka, Dag och Lista, i en knappgrupp (`aria-pressed`) under toppraden. Månad är standard på dator och Lista under 640 px. Listan är bäst på mobil och för skärmläsare.
-- **Toppraden** har `‹ Idag ›`, periodens rubrik (H2, `aria-live`) och knapparna *‹ Föregående sammanträde* och *Nästa sammanträde ›*. Rubriken är "December 2026", "Vecka 50 · 7–13 december 2026" eller "Onsdag 9 december 2026", med veckonummer enligt ISO 8601. Pilarna stegar en period och stannar vid det första och det sista sammanträdet. Hoppknapparna går till närmaste sammanträde före och efter perioden som visas, med hänsyn till organfiltret, och har sammanträdet i `title`. Under raden står vyväljaren, organfiltret och knappen *Prenumerera* (`aria-expanded`), som fäller ut prenumerationen. Knappen visas alltid, eftersom flödena är öppna även när läsningen kräver inloggning (#291). Lista har ingen topprad, bara flikarna.
+- **Toppraden** har `‹ Idag ›`, periodens rubrik (H2, `aria-live`) och knapparna *‹ Föregående sammanträde* och *Nästa sammanträde ›*. Rubriken är "December 2026", "Vecka 50 · 7–13 december 2026" eller "Onsdag 9 december 2026", med veckonummer enligt ISO 8601. Pilarna stegar en period och stannar vid det första och det sista sammanträdet. Hoppknapparna går till närmaste sammanträde före och efter perioden som visas, med hänsyn till organfiltret, och har sammanträdet i `title`. Under raden står vyväljaren, organfiltret och knappen *Prenumerera* (`aria-expanded`), som fäller ut prenumerationen. Valnämnden publicerar ingen sammanträdesplan och har ingen egen prenumeration, och rutan säger det (#355). Knappen visas alltid, eftersom flödena är öppna även när läsningen kräver inloggning (#291). Lista har ingen topprad, bara flikarna.
 - **Teckenförklaringen** står över rutnätet i Månad, Vecka och Dag: en knapp per organ med förkortning, namn och organfärg. Ett klick filtrerar, ett nytt klick tar bort filtret.
 - **Månad** är en månad i full bredd och alltid 6 veckorader med fast radhöjd, så att den är lika hög varje månad. Dagar från grannmånaderna har `--page` som bakgrund och dagnumret i `--ink-muted`. Dagens datum har en fylld rund markering i `--accent` och `aria-current="date"`. Dagnumret är en knapp som öppnar dagvyn.
 - **Chippet** är "13:00 KF": starttid och förkortning i 12 px `--ink`, neutral bakgrund (`--page`, `--surface` på grå dagar) och en kantlinje på 3 px i organets färg till vänster. En helfärgad bakgrund används inte, eftersom vit text inte klarar 4,5:1 mot alla organfärger. Organets namn, datum, tid och status står i `title` och i text för skärmläsare. Inställda sammanträden är överstrukna i `--ink-muted`. En liten dokumentikon visar att protokollet är publicerat. Högst tre chips per dag, sedan "+N till" i accentblått, som öppnar dagvyn. Chippen, dagnumret och "+N till" är minst 24 px höga, och dagrutan är därför 136 px hög (#264).

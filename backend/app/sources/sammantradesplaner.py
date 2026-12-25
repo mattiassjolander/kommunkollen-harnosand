@@ -1,8 +1,10 @@
-"""Härnösands kommun (harnosand.se): sammanträdesplanerna på de fem organens sidor.
+"""Härnösands kommun (harnosand.se): sammanträdesplanerna på organens sidor.
 
 Varje organs sida har en tabell per år med kolumnerna Månad, Datum och Tid. Månadskolumnens rubrik
 kan vara tom. Ändringar skrivs in som fritext i tabellen, t.ex. "Inställt", "Inställd",
 "OBS tiden: 11.00" och "(8/9 ställs in)".
+Tiden kan vara ett intervall ("09.30-12.00", överförmyndarnämnden). Då läses starttiden.
+Valnämnden har ingen tabell och hoppas över (`Organ.sammantradesplan`).
 Text som inte känns igen sparas som en anmärkning på raden och ger *delvis fel*.
 Lagringen görs i `app.sammantradesplan`.
 """
@@ -102,7 +104,7 @@ def _tolka_tid(text: str) -> tuple[str | None, bool, str | None]:
         return None, False, None
     if _INSTALLT.match(text):
         return None, True, None
-    if m := re.fullmatch(r"(?:kl\.?\s*)?(\d{1,2})[.:](\d{2})", text, re.IGNORECASE):
+    if m := re.fullmatch(r"(?:kl\.?\s*)?(\d{1,2})[.:](\d{2})(?:\s*[-–—]\s*\d{1,2}[.:]\d{2})?", text, re.IGNORECASE):
         return _tid(m), False, None
     if m := _OBS_TID.match(text):
         return _tid(m), False, None
@@ -203,7 +205,7 @@ def tolka_sida(organ: str, url: str, sida: str) -> Sammantradesplan:
 
 
 class Sammantradesplaner:
-    """Sammanträdesplanerna för kommunfullmäktige, kommunstyrelsen och de tre nämnderna, med kallelserna
+    """Sammanträdesplanerna för kommunfullmäktige, kommunstyrelsen och nämnderna, med kallelserna
     som sidorna länkar till och fullmäktiges webbsändningar (se `kallelser`).
 
     `kanda_kallelser`: kallelser som redan är lästa (fylls i av insamlingen). De hämtas inte igen,
@@ -245,6 +247,8 @@ class Sammantradesplaner:
     def hamta(self, client: httpx.Client, sedan: datetime | None) -> Hamtning:
         resultat = Hamtning()
         for organ in ORGAN.values():
+            if not organ.sammantradesplan:
+                continue
             url = urljoin(BAS, organ.sida)
             try:
                 svar = client.get(url)

@@ -59,10 +59,10 @@ def test_forsta_korningen_registreras_med_resultat_per_kalla(api):
     assert status["senaste_korning"]["utlosare"] == "manuell"
     assert status["senaste_korning"]["avslutad"]
     assert status["senaste_lyckade_korning"]["id"] == status["senaste_korning"]["id"]
-    # Kolada, SCB, SKR, protokollen från fem organ, sammanträdesplanerna, Valmyndigheten, två rankningar, de styrande
+    # Kolada, SCB, SKR, protokollen från sju organ, sammanträdesplanerna, Valmyndigheten, två rankningar, de styrande
     # dokumenten, detaljplanerna, revisionen och kommunens nyheter
-    assert status["kallor_kontrollerade"] == 16
-    assert status["kallor_utan_fel"] == 16
+    assert status["kallor_kontrollerade"] == 18
+    assert status["kallor_utan_fel"] == 18
     assert status["fullstandigt_uppdaterad"] is True
 
     kolada = kalla(api, "kolada")
@@ -74,7 +74,7 @@ def test_forsta_korningen_registreras_med_resultat_per_kalla(api):
 
     [korning] = api.get("/api/insamlingar").json()
     assert {r["datakalla_id"] for r in korning["kallor"]} == {
-        "kolada", "scb", "skr-skatteunderlagsprognos", *(f"harnosand-protokoll-{o}" for o in ("kf", "ks", "sam", "soc", "skol")),
+        "kolada", "scb", "skr-skatteunderlagsprognos", *(f"harnosand-protokoll-{o}" for o in ("kf", "ks", "sam", "soc", "skol", "val", "ofn")),
         "harnosand-sammantradesplaner", "harnosand-styrande-dokument", "harnosand-detaljplaner", "harnosand-nyheter",
         "harnosand-revision", "valmyndigheten",
         "foretagsklimat", "miljobasta-kommun"}
@@ -96,7 +96,9 @@ def test_andra_korningen_utan_andringar_ar_inga_nya_uppgifter(api):
         assert rad["antal_andrade"] == 0
         if rad["datakalla_id"].startswith("harnosand-protokoll"):
             # Protokollen på organets sida hämtas igen (högst två i inspelningen), arkivets inte.
-            assert 0 < rad["antal_oforandrade"] <= 2 < fore["antal_nya"]
+            assert 0 < rad["antal_oforandrade"] <= 2
+            # Valnämnden har inget arkiv: alla protokoll ligger på dess sida (#355).
+            assert rad["datakalla_id"] == "harnosand-protokoll-val" or fore["antal_nya"] > 2
         else:
             assert rad["antal_oforandrade"] == fore["antal_nya"]
 
@@ -132,8 +134,8 @@ def test_omkorning_av_en_enskild_kalla_gor_inte_de_andra_inaktuella(api):
     assert api.post("/api/insamlingar", params={"kalla": "kolada"}).status_code == 200
 
     status = api.get("/api/status").json()
-    assert status["kallor_kontrollerade"] == 16
-    assert status["kallor_utan_fel"] == 16
+    assert status["kallor_kontrollerade"] == 18
+    assert status["kallor_utan_fel"] == 18
     assert status["fullstandigt_uppdaterad"] is True
 
 

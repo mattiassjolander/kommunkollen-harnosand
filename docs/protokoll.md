@@ -1,16 +1,18 @@
 # Protokoll: hämtning och tolkning
 
-Kravspec avsnitt 7, ticket #28 (kommunfullmäktige) och #29 (övriga organ och arkivet). Begrepp enligt [GLOSSARY.md](../GLOSSARY.md).
+Kravspec avsnitt 7, ticket #28 (kommunfullmäktige), #29 (övriga organ och arkivet) och #355 (valnämnden och överförmyndarnämnden). Begrepp enligt [GLOSSARY.md](../GLOSSARY.md).
 
 ## Organ
 
-Kommunfullmäktige (KF), kommunstyrelsen (KS), samhällsnämnden (SAM), socialnämnden (SOC) och skolnämnden (SKOL). Utskott och beredningar är egna organ och ingår inte än.
+Kommunfullmäktige (KF), kommunstyrelsen (KS), samhällsnämnden (SAM), socialnämnden (SOC), skolnämnden (SKOL), valnämnden (VAL) och överförmyndarnämnden (OFN). Utskott och beredningar är egna organ och ingår inte än.
+
+Överförmyndarnämnden är gemensam med Kramfors kommun. `Organ` i `app/sources/harnosand.py` anger vad som skiljer organen åt: `i_summor=False` för överförmyndarnämnden (se *Statistik*) och `sammantradesplan=False` för valnämnden, vars sida bara har protokoll.
 
 ## Hämtning
 
 - Varje organ är en egen datakälla, t.ex. `harnosand-protokoll-sam`, så att varje organ har en egen kontroll i vyn Datakällor och kan köras om för sig.
 - Organets sida på harnosand.se listar innevarande års protokoll som PDF-länkar. De hämtas vid varje insamling, så att ändrat innehåll under samma adress upptäcks.
-- Under rubriken "… arkiverade protokoll" finns en mapp per år. Mapparna från 2022 och framåt hämtas. En fil i arkivet hämtas bara en gång: Sitevision ger en utbytt fil en ny adress.
+- Under rubriken "… arkiverade protokoll" finns en mapp per år. Mapparna från 2022 och framåt hämtas. Valnämndens sida har alla år i samma lista utan mappar, så årsgränsen gäller också datumet i filnamnet, och 2021 hoppas över (#355). En fil i arkivet hämtas bara en gång: Sitevision ger en utbytt fil en ny adress.
 - Som protokoll räknas filer vars namn innehåller "Protokoll" och organets namn. Filer från utskott och beredningar tas inte med.
 - Varje protokoll sparas som plattformens egen kopia med SHA-256. Nytt innehåll under samma adress blir en ny version, och den tidigare finns kvar. Samma innehåll under en ny adress sparas inte igen.
 - Den första insamlingen hämtar alla protokoll sedan 2022, ungefär 270 filer och 200 MB. Med standardgränsen ett anrop per sekund tar det några minuter.
@@ -18,7 +20,7 @@ Kommunfullmäktige (KF), kommunstyrelsen (KS), samhällsnämnden (SAM), socialn�
 ## Sammanträdesplaner
 
 Datakällan "Sammanträdesplaner" (`harnosand-sammantradesplaner`, #68) läser tabellerna med sammanträdesdagar
-på de fem organens sidor. Varje tabell har kolumnerna Månad, Datum och Tid, och året står i tabellens rubrik
+på organens sidor, utom valnämndens som saknar plan. Varje tabell har kolumnerna Månad, Datum och Tid, och året står i tabellens rubrik
 eller i rubriken ovanför. Kommunstyrelsen har två tabeller (2026 och 2027).
 
 Fritexten i tabellerna tolkas:
@@ -30,6 +32,7 @@ Fritexten i tabellerna tolkas:
 | "OBS tiden: 11.00" | Ändrad starttid |
 | "(8/9 ställs in) 15, 29" | 8 september är inställt, 15 och 29 är planerade |
 | "5, 26" | Två sammanträden i månaden |
+| "09.30-12.00" i Tid (överförmyndarnämnden) | Starttiden 09.30 |
 | Annan text | Sparas som en anmärkning på raden och ger *delvis fel* |
 
 Varje rad blir ett planerat sammanträde i tabellen `sammantrade`, med plan_*-kolumnerna ifyllda och utan
@@ -85,7 +88,7 @@ Planerade sammanträden räknas inte i statistiken och listas inte bland sammant
 
 ## Kalender och ics-flöden
 
-Sidan **Kalender** (`/kalender`, #68) visar sammanträdena för de fem organen:
+Sidan **Kalender** (`/kalender`, #68) visar sammanträdena för organen:
 - kommande sammanträden i en lista, och de senaste 12 månaderna under "Tidigare sammanträden";
 - en månadsvy;
 - filter per organ;
@@ -97,8 +100,8 @@ Organ, vy, månad och valt sammanträde står i URL:en.
 
 | Adress | Innehåll |
 | --- | --- |
-| `/kalender/alla.ics` | Alla fem organen |
-| `/kalender/kommunfullmaktige.ics`, `kommunstyrelsen`, `samhallsnamnden`, `socialnamnden`, `skolnamnden` | Ett organ |
+| `/kalender/alla.ics` | Alla organ, också valnämnden och överförmyndarnämnden |
+| `/kalender/kommunfullmaktige.ics`, `kommunstyrelsen`, `samhallsnamnden`, `socialnamnden`, `skolnamnden`, `overformyndarnamnden` | Ett organ. Valnämnden har inget eget flöde, eftersom den inte publicerar någon plan (#355) |
 | `/kalender/sammantraden/<id>.ics` | Ett sammanträde, som fil att ladda ner |
 
 Flödena innehåller de kommande sammanträdena och de senaste 12 månaderna. Ett sammanträde utan datum (en
@@ -110,8 +113,8 @@ månad som bara anges som inställd) ingår inte. Händelserna:
   DTSTART och högre SEQUENCE med samma UID.
 - **Tid:** DTSTART och DTEND med `TZID=Europe/Stockholm` och en VTIMEZONE. Ett hållet sammanträde har
   protokollets start- och sluttid. Ett planerat sammanträde har planens starttid, och sluttiden är starttiden
-  plus organets standardlängd: 8 timmar för kommunstyrelsen och 4 timmar för övriga organ, enligt hur länge
-  sammanträdena normalt pågår (#304). Sluttiden går inte förbi 23.59. Beskrivningen säger då att sluttiden är
+  plus organets standardlängd: 8 timmar för kommunstyrelsen, 2,5 timmar för överförmyndarnämnden
+  (tiden i nämndens plan) och 4 timmar för övriga organ, enligt hur länge sammanträdena normalt pågår (#304). Sluttiden går inte förbi 23.59. Beskrivningen säger då att sluttiden är
   ungefärlig. Utan starttid blir det en heldag.
 - **Plats:** protokollets, annars kallelsens, annars platsen i organets senaste protokoll. I det sista fallet
   säger beskrivningen att platsen är antagen.
@@ -145,6 +148,11 @@ Datakällan Sammanträdesplaner läser också kallelserna på organens sidor och
 - **Webbsändningar:** sidan för webb-tv har en länk per sammanträde i fullmäktige ("Sammanträde
   2026-10-26"), till qcnl.tv från 2026 och play.quickchannel.com för 2024–2025. Länken kopplas till
   fullmäktiges sammanträden samma datum. Före sammanträdet länkar kalendern till sidan för webb-tv.
+
+**Överförmyndarnämndens kallelser** har ett eget format (#355): "Överförmyndarnämnden Härnösand Kramfors kallas till
+sammanträde den 18 december 2026 kl. 09.30 …". Plats och tid läses ur alla 30 kallelser som fanns i december 2026.
+Föredragningslistan läses ur kallelserna sedan 2026-05-29. De äldre har numrerade punkter utan paragrafnummer, och ur dem
+läses ingen lista. Nämndens egna diarienummer (ÖFN) är en egen serie och blandas inte med kommunstyrelsens.
 
 Ett extra sammanträde som bara finns som kallelse, utan plan eller protokoll, visas inte i kalendern än.
 
@@ -206,6 +214,31 @@ Av de 274 protokoll som fanns i november 2026 tolkas 271. Tre visas som ej tolka
 
 - Samhällsnämnden 2026-04-30 och 2026-05-28 är inskannade och saknar text. En PDF räknas som inskannad när första sidan saknar text, även om enstaka senare sidor har det.
 - Samhällsnämnden 2022-06-16: kommunens fil har bara första sidan av protokollets 58. Det står i avvikelserna ("PDF:en har 1 av protokollets 58 sidor").
+
+### Överförmyndarnämnden och valnämnden (#355)
+
+Reglerna gäller bara de här nämnderna, så de andra organens tolkning är oförändrad.
+
+- **Beslutsrubriken** i överförmyndarnämndens protokoll skrivs på flera sätt: med och utan kommunernas namn, delad på två rader och med eller utan "beslut". Alla varianter räknas som beslutsrubrik, och beslutet hamnar inte i ärendets rubrik.
+- **Närvaro**: personer under "Föredragande" och andra roller som inte är ledamöter är övriga närvarande. I formatet sedan 2026-05-29 avgör rollen vid namnet. En ersättare räknas som beslutande bara när protokollet anger vem ersättaren tjänstgör för. Saknar listan parti hanteras det som i övriga protokoll.
+- **Ersättare i vissa ärenden**: står det i texten att en ersättare tjänstgjorde bara vid vissa ärenden skrivs en avvikelse, eftersom närvaron då inte går att räkna per paragraf.
+- **Sekretess**: en paragraf som bara har en rubrik och uppgiften att ärendet omfattas av sekretess får `sekretess` i tabellen `behandling`. Den visas med kommunens rubrik och raden "Ärendet omfattas av sekretess", utan beslut och utan avvikelse. Kolumnen ingår i granskningens fingeravtryck bara när den är satt, så äldre granskningar gäller fortfarande.
+- **Hänvisningar** ("Protokollsutdrag överförmyndarnämnden 2026-04-24 § 25") till de här nämnderna läses inte än i de andra organens protokoll, eftersom det skulle ändra deras tolkning.
+- **Punkter utan beslut**, som information och övriga frågor, sparas med paragrafens text och är ingen avvikelse.
+- **Sammanslagning av personer**: protokollen sedan 2026-05-29 har fullständiga förnamn. En ledamot kan därför få en ny post i ledamotsregistret tills redaktionen har slagit ihop namnen (docs/ledamoter.md).
+
+**Uppgifter som utelämnas.** Reglerna finns i `backend/app/utelamnanden.py` och läggs på texten direkt när den har lästs ur PDF:en, före tolkningen, avvikelserna och sökindexet. Uppgifterna finns därför inte i någon annan tabell än `dokument`, som har själva PDF:en, och reglerna gäller även vid en omtolkning och för nya versioner och nya protokoll.
+
+- **Aktnummer** ersätts med "[aktnummer utelämnat]", i protokollen och i kallelsernas punkter. Rubriker utan sitt aktnummer används inte för att föreslå kopplingar mellan ärenden, eftersom samma rubrik då kan gälla olika ärenden.
+- **Praktikanter, studerande och sommarjobbare** bland de närvarande visas med sin roll, utan namn. Namnet utelämnas i hela protokollet. Tjänstepersoner i löptext visas inte i närvarolistan, som i övriga protokoll, och då står rollen bara i protokollets text i sökningen. Kan namnet inte skiljas ut utelämnas raden, och det blir en avvikelse.
+- **Paragrafer utan text**: paragraferna i `PARAGRAFER` visas med nummer, rubrik och en länk till kommunens protokoll. Behandlingen har `text_utelamnad` i API:t. Plattformens kopia av protokollet lämnas inte ut: `kopia` är null och `/api/dokument/{id}` leder till kommunens fil. Nämns paragrafen men går inte att hitta i texten används inte protokollets text alls, och det blir en avvikelse. Efter en ändring i listan behövs `python -m app.tolka_om` och `python -m app.sokindex --bygg-om`.
+
+- **Känns nämnden inte igen** på protokollets första sida, till exempel efter ett nytt format eller ett läsfel i OCR, används inte protokollets text, varken i tolkningen, sökindexet eller revisionsanalysen. Sammanträdet visas då utan tolkning, med en avvikelse. Det avgörs av dokumentets organ (`dokument.organ`).
+- **Citat i revisionsanalysen** jämförs med texten efter reglerna, både i protokoll och i nämndernas handlingar.
+
+I övrigt lämnas PDF-kopiorna ut oförändrade.
+
+**Äldre kopior.** Kommunens webbplats har kvar tre äldre filer för sammanträden som har en nyare. De länkas inte från nämndernas sidor och hämtas därför inte. Skulle en sådan fil hämtas hör den till samma sammanträde, eftersom organ, datum och starttid är desamma.
 
 Ett protokoll tolkas när det är nytt eller ändrat. Efter en förbättrad tolkning tolkas de lagrade protokollen om med `python -m app.tolka_om` (docs/drift.md). Sammanträdena behåller sina id.
 
@@ -347,7 +380,9 @@ Typen läses ut med regler ur rubrik och beslut (`behandlingstyper.py`), i den h
 | Beslut | Annars, när beslutstexten säger att organet beslutar |
 | Kunde inte klassas | Ingen regel passar och beslutstext saknas |
 
-Typen räknas fram när behandlingen läses, ur rubrik och beslut efter eventuella rättelser, och kan själv rättas. Underlaget redovisas bredvid siffrorna: antalet sammanträden, protokoll som inte gick att tolka (deras behandlingar saknas), sammanträden som bara finns som paragrafprotokoll och protokoll utan datum. Finns sådana visas "Ofullständigt underlag".
+Typen räknas fram när behandlingen läses, ur rubrik och beslut efter eventuella rättelser, och kan själv rättas. **Överförmyndarnämnden räknas inte in när alla organ räknas** (#355), eftersom den är gemensam med Kramfors kommun. Det gäller Statistik (även motioner och återkommande ärenden), Topplistor och Voteringar. API:t anger det i `utanfor`, och sidan säger det. Nämnden går att välja för sig, utom i Topplistor som inte har något val av organ. Listorna Avvikelser och Protokollavvikelser har kvar nämnden, eftersom de visar enskilda protokoll och inte jämför organ. En paragraf med sekretess blir "Kunde inte klassas" när rubriken inte räcker.
+
+Underlaget redovisas bredvid siffrorna: antalet sammanträden, protokoll som inte gick att tolka (deras behandlingar saknas), sammanträden som bara finns som paragrafprotokoll och protokoll utan datum. Finns sådana visas "Ofullständigt underlag".
 
 Varje typ i nyckeltalen och teckenförklaringen går att välja. Då listas behandlingarna bakom siffran, med länk till varje behandling, och typen speglas i adressen (`typ=motion`).
 
@@ -379,4 +414,4 @@ Vyn Politik och beslut filtrerar sammanträdena på organ och år och söker bla
 
 ## Inspelningar och test
 
-Inspelningarna har två protokoll per sida och årsmapp (`PROTOKOLL_URVAL=2`), så att de hålls små. Testerna och utvecklingsservern med `--inspelningar` sätter samma urval. Testerna av kommunfullmäktiges protokoll för 2026 läser hela organets sida utan arkivet.
+Inspelningarna har två protokoll per sida och årsmapp (`PROTOKOLL_URVAL=2`), så att de hålls små. Testerna och utvecklingsservern med `--inspelningar` sätter samma urval. I överförmyndarnämndens och valnämndens inspelade sidor är listorna nedkortade till de protokoll och kallelser som finns inspelade (#355). Protokoll där en enskild kan pekas ut, till exempel med aktnummer, används inte som inspelning eller fixtur. Testerna av kommunfullmäktiges protokoll för 2026 läser hela organets sida utan arkivet.

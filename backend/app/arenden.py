@@ -44,7 +44,7 @@ from datetime import date, datetime, timezone
 
 import psycopg
 
-from . import behandlingar
+from . import behandlingar, utelamnanden
 from .gallande_uppgifter import satt_rubriker
 from .protokolltolkning import beslutets_delar
 from .sources.harnosand import NIVA, organ_ref
@@ -148,12 +148,18 @@ _ATERKOMMANDE_RUBRIK = re.compile(
     r"|sammanträdestider|sammanträdesdagar|grundläggande granskning|ej verkställda (?:\w+ )?beslut|\bval av\b"
     r"|ansvarsfrihet|medarbetarenkät|planeringsförutsättningar|tillsyn"
     # Rubriker som inte säger vilket ärende det är.
-    r"|^ärendet publiceras inte$|^inkomna motioner$", re.I)
+    r"|^ärendet publiceras inte$|^inkomna motioner$"
+    # Överförmyndarnämnden och valnämnden (#355).
+    r"|\bomfattas av sekretess\b|^sekretess$|^(?:information\w*\s*/\s*)?övriga frågor$", re.I)
 RUBRIK_MANADER = 12
 
 
 def rubriknyckel(rubrik: str | None) -> str:
-    """Rubriken för jämförelse (#347): utan skillnad mellan versaler och gemener, mellanslag och avslutande punkt."""
+    """Rubriken för jämförelse (#347): utan skillnad mellan versaler och gemener, mellanslag och avslutande punkt.
+
+    Tom för en rubrik där aktnumret är utelämnat (#355): samma rubrik kan då gälla olika ärenden."""
+    if utelamnanden.AKTNUMMER in (rubrik or ""):
+        return ""
     return " ".join((rubrik or "").split()).rstrip(". ").casefold()
 
 

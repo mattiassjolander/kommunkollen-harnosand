@@ -109,6 +109,11 @@ const voteringsrubrik = (v: Votering, antal: number) => (antal > 1 ? `Votering $
       <p v-if="b.rubrik_ur_arendelistan" class="ingress" data-testid="rubrik-ur-arendelistan">
         Rubriken hämtad ur ärendelistan. Den hittades inte i paragrafen.
       </p>
+      <p v-if="b.sekretess && b.rubrik !== 'Ärendet omfattas av sekretess'" class="ingress" data-testid="sekretess">Ärendet omfattas av sekretess</p>
+      <p v-if="b.text_utelamnad" class="ingress" data-testid="text-utelamnad">
+        Paragrafens text visas inte här. Den finns i
+        <a :href="(b.kalla ?? b.sammantrade.protokoll).url" target="_blank" rel="noopener">kommunens protokoll</a>.
+      </p>
       <p v-if="b.rattelser?.rubrik" class="rattelserad">
         <Rattelsemarkering :rattelse="b.rattelser.rubrik" falt="rubrik" />
       </p>

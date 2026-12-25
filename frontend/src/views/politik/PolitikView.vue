@@ -14,6 +14,7 @@ import {
 } from '../../api'
 import { sammantradesdatum } from '../../format'
 import { organfarg } from '../../organ'
+import GemensamNamnd from '../../components/GemensamNamnd.vue'
 import Tolkningsmarkering from '../../components/Tolkningsmarkering.vue'
 import Felaktighetsmarkering from '../../components/Felaktighetsmarkering.vue'
 import Markningsfilter from '../../components/Markningsfilter.vue'
@@ -166,6 +167,8 @@ function talen(s: Sammantradesrad) {
       <button type="submit">Sök</button>
     </form>
   </div>
+
+  <GemensamNamnd :organ="valtOrgan" />
 
   <section v-if="sokresultat" class="kort" aria-labelledby="sokrubrik" data-testid="sokresultat">
     <h2 id="sokrubrik">

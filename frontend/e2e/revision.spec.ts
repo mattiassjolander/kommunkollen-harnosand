@@ -83,7 +83,6 @@ test('listan visar granskningarna med typ och datum, och går att filtrera', asy
 
   await page.getByTestId('ar').selectOption('alla')
   await expect(page).toHaveURL(/ar=alla/)
-  // Organ vars protokoll plattformen inte läser finns också i filtret.
   await page.getByTestId('organ').selectOption({ label: 'Överförmyndarnämnden' })
   await expect(page.getByTestId('granskning')).toHaveCount(2)
   await page.getByTestId('typ').selectOption({ label: 'Uppföljande granskning' })
@@ -112,8 +111,9 @@ test('granskningens sida visar uppgifterna ur följebrevet och organ utan svar',
 
   await page.goto('/politik/revision?ar=2025')
   await page.getByRole('link', { name: 'Granskning av styrning och ledning av överförmyndarnämnden' }).click()
-  await expect(page.locator('[data-testid=organrad][data-organ=OFN]')).toContainText('Kommunkollen läser inte organets protokoll')
-  await expect(page.getByTestId('svar-anteckning')).toContainText('Kommunkollen läser inte överförmyndarnämndens protokoll.')
+  await expect(page.locator('[data-testid=organrad][data-organ=OFN]')).toContainText('Inget svar hittat i protokollen')
+  // Överförmyndarnämndens protokoll läses sedan #355.
+  await expect(page.getByTestId('svar-anteckning')).not.toContainText('läser inte')
 })
 
 test('lista → granskning → paragraf → tillbaka, när redaktören har bekräftat svaret', async ({ page, browser }) => {

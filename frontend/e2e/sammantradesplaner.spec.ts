@@ -5,7 +5,7 @@ const api = `http://127.0.0.1:${API_PORT}`
 
 test.beforeAll(async ({ request }) => {
   test.setTimeout(300_000) // insamlingen tolkar fullmäktiges protokoll
-  // Förbered data: fullmäktiges protokoll och de fem organens sammanträdesplaner (#68).
+  // Förbered data: fullmäktiges protokoll och organens sammanträdesplaner (#68).
   expect((await request.post(`${api}/api/auth/test/redaktor`)).ok()).toBeTruthy()
   for (const kalla of ['harnosand-protokoll-kf', 'harnosand-sammantradesplaner']) {
     expect((await request.post(`${api}/api/insamlingar?kalla=${kalla}`)).ok()).toBeTruthy()
@@ -25,7 +25,7 @@ test('redaktören ser sammanträdesplanerna med inställda möten, ändrade tide
   await expect(page).toHaveURL(/\/redaktion\/sammantradesplaner$/)
 
   const planer = page.getByTestId('sammantradesplan')
-  await expect(planer).toHaveCount(6) // KF, KS 2026 och 2027, och de tre nämnderna
+  await expect(planer).toHaveCount(7) // KF, KS 2026 och 2027, tre nämnder och överförmyndarnämnden 2027
 
   await page.getByTestId('organfilter').selectOption('KF')
   await expect(page).toHaveURL(/organ=KF/)

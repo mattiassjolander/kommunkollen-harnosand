@@ -28,6 +28,10 @@ class Organ:
     sida: str  # sökväg på harnosand.se
     # Organets namn som det står i protokollens filnamn, i gemener ("skolnämnd" täcker "skolnämnden").
     filnamn: str
+    # Sidan har en tabell med sammanträdesdagar, och kallelserna läses in. Valnämnden har ingen (#355).
+    sammantradesplan: bool = True
+    # Organet räknas in i topplistor, statistik och andra summor för alla organ (#355).
+    i_summor: bool = True
 
 
 ORGAN = {
@@ -38,17 +42,31 @@ ORGAN = {
         Organ("SAM", "Samhällsnämnden", f"{POLITIK}/namnder/samhallsnamnden.html", "samhällsnämnden"),
         Organ("SOC", "Socialnämnden", f"{POLITIK}/namnder/socialnamnden.html", "socialnämnden"),
         Organ("SKOL", "Skolnämnden", f"{POLITIK}/namnder/skolnamnden.html", "skolnämnd"),
+        Organ("VAL", "Valnämnden", f"{POLITIK}/namnder/valnamnden.html", "valnämnd", sammantradesplan=False),
+        # Gemensam med Kramfors kommun. Räknas inte in i summorna för alla organ, men går att välja för sig (#355).
+        Organ("OFN", "Överförmyndarnämnden", f"{POLITIK}/namnder/overformyndarnamnden.html", "överförmyndarnämnd",
+              i_summor=False),
     )
 }
 
+# Organen som inte räknas in i summorna för alla organ (#355).
+UTANFOR_SUMMOR = tuple(o.id for o in ORGAN.values() if not o.i_summor)
+
 # Beslutsnivå: nämnderna bereder åt kommunstyrelsen, som bereder åt kommunfullmäktige.
-NIVA = {"SAM": 0, "SOC": 0, "SKOL": 0, "KS": 1, "KF": 2}
+NIVA = {"SAM": 0, "SOC": 0, "SKOL": 0, "VAL": 0, "OFN": 0, "KS": 1, "KF": 2}
 
 
 def organ_ref(organ_id: str) -> dict:
     """Organet som det visas i API:t: {"id", "namn"}. Ett okänt organ får sitt id som namn."""
     o = ORGAN.get(organ_id)
     return {"id": organ_id, "namn": o.namn if o else organ_id}
+
+
+
+def utanfor_summor(organ: str | None = None) -> list[str]:
+    """Organen som inte räknas in när alla organ räknas. Tom när ett organ är valt: då räknas det alltid."""
+    return [] if organ else list(UTANFOR_SUMMOR)
+
 
 # Utskott och beredningar är egna organ och ingår inte (kravspec avsnitt 18).
 _ANNAT_ORGAN = re.compile(r"utskott|beredning", re.IGNORECASE)
@@ -75,6 +93,12 @@ def _filer(avsnitt: str, organ: Organ) -> list[tuple[str, str, str]]:
             url = urljoin(BAS, href)
             sett.setdefault(url, (url, filnamn, typ))
     return list(sett.values())
+
+
+def _fore(filnamn: str, ar: int) -> bool:
+    """Protokollet är från ett år före `ar`, enligt datumet i filnamnet. Utan datum: False."""
+    m = re.search(r"\b(20\d{2})[-_ ]?\d{2}[-_ ]?\d{2}\b", filnamn)
+    return bool(m) and int(m[1]) < ar
 
 
 def _portlet(sida: str, portlet_id: str) -> str:
@@ -109,7 +133,8 @@ def arkivmappar(sida: str) -> list[tuple[int, str]]:
 class Protokollkalla:
     """Protokoll från ett organ. En instans per organ, så att varje organ har en egen kontroll.
 
-    `arkiv_fran`: första året i arkivet som hämtas (None = bara innevarande år på organets sida).
+    `arkiv_fran`: första året som hämtas (None = bara innevarande år på organets sida). Gränsen gäller även äldre
+    protokoll som ligger direkt på organets sida (valnämnden 2021, #355).
     `urval`: högst så många protokoll per sida och årsmapp (för inspelningar och test, None = alla).
     `kanda_dokument`: adresser som redan är hämtade (fylls i av insamlingen). Arkivets filer hämtas
     bara en gång, eftersom Sitevision ger en fil en ny adress när den byts ut. Protokollen på
@@ -136,8 +161,10 @@ class Protokollkalla:
         svar = client.get(self.url)
         svar.raise_for_status()
         sida = svar.text
-        aktuella = _filer(re.split(r"arkiverade protokoll", sida, maxsplit=1, flags=re.IGNORECASE)[0],
-                          self.organ)[: self.urval]
+        aktuella = _filer(re.split(r"arkiverade protokoll", sida, maxsplit=1, flags=re.IGNORECASE)[0], self.organ)
+        if self.arkiv_fran is not None:
+            aktuella = [f for f in aktuella if not _fore(f[1], self.arkiv_fran)]
+        aktuella = aktuella[: self.urval]
         filer = list(aktuella)
         fel: list[str] = []
         if self.arkiv_fran is not None:

@@ -22,8 +22,10 @@ const flera = computed(() => (props.dokument?.length ?? 0) > 1)
     Källa:
     <a :href="protokoll.url" target="_blank" rel="noopener" data-testid="original">{{ protokoll.filnamn }}</a>
     <template v-if="paragraf"> § {{ paragraf }}</template>
-    (harnosand.se) ·
-    <a :href="protokoll.kopia" target="_blank" rel="noopener" data-testid="kopia">Sparad kopia</a>
+    (harnosand.se)
+    <template v-if="protokoll.kopia">
+      · <a :href="protokoll.kopia" target="_blank" rel="noopener" data-testid="kopia">Sparad kopia</a>
+    </template>
     <template v-if="protokoll.version > 1"> · Version {{ protokoll.version }}</template>
     · Hämtad {{ datum(protokoll.hamtad) }}
     <span class="hash" :title="`SHA-256 ${protokoll.sha256}`">· SHA-256 {{ protokoll.sha256.slice(0, 12) }}…</span>
@@ -32,8 +34,8 @@ const flera = computed(() => (props.dokument?.length ?? 0) > 1)
     Dokument:
     <template v-for="(d, i) in dokument" :key="d.dokument_id"
       ><template v-if="i"> · </template
-      ><a :href="d.url" target="_blank" rel="noopener" data-testid="dokumentlank">{{ d.text }}</a>
-      (<a :href="d.kopia" target="_blank" rel="noopener">sparad kopia</a>)</template
+      ><a :href="d.url" target="_blank" rel="noopener" data-testid="dokumentlank">{{ d.text }}</a
+      ><template v-if="d.kopia"> (<a :href="d.kopia" target="_blank" rel="noopener">sparad kopia</a>)</template></template
     >
   </p>
   <p v-if="urParagrafprotokoll" class="kallrad" data-testid="ur-paragrafprotokoll">

@@ -17,6 +17,8 @@ import {
   type Statistikbehandling,
 } from '../../api'
 import { sammantradesdatum, tal } from '../../format'
+import GemensamNamnd from '../../components/GemensamNamnd.vue'
+import UtanforSummor from '../../components/UtanforSummor.vue'
 import AterkommandeArenden from '../../components/AterkommandeArenden.vue'
 import MotionerOchForslag from '../../components/MotionerOchForslag.vue'
 
@@ -196,6 +198,8 @@ const ofullstandigt = computed(
   <p v-else-if="fel" class="fel" role="alert">{{ fel }}</p>
   <p v-else-if="laddar && !s">Hämtar statistik…</p>
   <template v-else-if="s">
+    <UtanforSummor :organ="s.utanfor" valj />
+    <GemensamNamnd :organ="valtOrgan" />
     <p class="markering" role="note" data-testid="automatiskt-tolkad">
       <span class="ikon" aria-hidden="true">⚙</span>
       Automatiskt tolkad, ej granskad. Typen avgörs med regler utifrån rubrik och beslut.

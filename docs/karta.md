@@ -98,7 +98,7 @@ Reglerna står i [design.md](design.md). Här står bara var de finns.
 
 - **Tokens:** `frontend/src/styles/tokens.css`, ljust och mörkt läge (`data-theme` på `<html>`, satt av `frontend/src/components/Temavaljare.vue`). Rollerna heter till exempel `--accent`, `--ink` och `--line`. Se [Färger](design.md#färger).
 - **Gemensamma CSS-regler** i `frontend/src/styles/tokens.css`: `.tal` och chipsens målstorlek (`.chip`, `.tidningsartikelchip`). Behållaren `.behallare` står i `frontend/src/App.vue`. Se [Layout](design.md#layout).
-- **Organfärger:** tokens `--organ-kf`, `--organ-ks`, `--organ-sam`, `--organ-skol`, `--organ-soc`, och förkortningarna i `frontend/src/organ.ts`. Se [Organfärger](design.md#organfärger).
+- **Organfärger:** tokens `--organ-kf`, `--organ-ks`, `--organ-sam`, `--organ-skol`, `--organ-soc`, `--organ-val`, `--organ-ofn`, och förkortningarna i `frontend/src/organ.ts`. Se [Organfärger](design.md#organfärger).
 - **Partifärger:** tokens `--parti-*`, används bara av `frontend/src/components/Partimarkering.vue`. Se [Partifärger](design.md#partifärger).
 - **Diagramfärger:** tokens `--series-1`…`--series-8`, `--seq-1`…`--seq-4`, `--diverg-hogre`, `--diverg-lagre`. Se [Diagram under Färger](design.md#diagram).
 - **Diagram:** `frontend/src/components/Linjediagram.vue`, `frontend/src/components/Stapeldiagram.vue`, `frontend/src/components/Sankey.vue`, `frontend/src/components/Brodiagram.vue` och de divergerande `frontend/src/components/Forandringsdiagram.vue`, `frontend/src/components/Avvikelsediagram.vue`, `frontend/src/components/Drivkraftsdiagram.vue`, `frontend/src/components/Tvaseriediagram.vue`. Processdiagrammet: `frontend/src/components/Processdiagram.vue`. Analys och CSV-export: `frontend/src/analys.ts`. Se [Diagram](design.md#diagram-1).
@@ -125,7 +125,7 @@ Reglerna står i [design.md](design.md). Här står bara var de finns.
 ## 3. Datakällor och insamling
 
 - **Källorna:** en adapter per källa i `backend/app/sources/`, gränssnittet i `backend/app/sources/base.py`. Listan över källor som körs står i `backend/app/main.py`. Organen och deras sidor står i `backend/app/sources/harnosand.py`.
-  - Protokoll: `backend/app/sources/harnosand.py`, tolkningen i `backend/app/protokolltolkning.py`, OCR i `backend/app/ocr.py`, lagringen i `backend/app/protokoll.py`. Se [protokoll.md](protokoll.md).
+  - Protokoll: `backend/app/sources/harnosand.py`, tolkningen i `backend/app/protokolltolkning.py`, OCR i `backend/app/ocr.py`, uppgifter som utelämnas i `backend/app/utelamnanden.py`, lagringen i `backend/app/protokoll.py`. Se [protokoll.md](protokoll.md).
   - Sammanträdesplaner, kallelser och webbsändningar: `backend/app/sources/sammantradesplaner.py`, `backend/app/sources/kallelser.py`. Föredragningslistan: `backend/app/sources/foredragningslista.py`.
   - Kolada, SCB och SKR: `backend/app/sources/kolada.py`, `backend/app/sources/scb.py`, `backend/app/sources/skr.py`. Vilka mått som hämtas står i `backend/app/ekonomi.py`, `backend/app/floden.py` och `backend/app/undersokningar.py`. Se [tackning-ekonomi.md](tackning-ekonomi.md) och [skatteunderlag.md](skatteunderlag.md).
   - Rankningar: `backend/app/sources/foretagsklimat.py`, `backend/app/sources/miljobarometern.py`. Valmyndigheten: `backend/app/sources/valmyndigheten.py`.

@@ -1,6 +1,6 @@
 """Läsarens val (#307, #308): följda organ, bevakade ärenden och notisinställningar, på sidan Mitt konto.
 
-- **Följda organ.** Läsaren väljer bland de fem organen. Med minst ett valt organ visar Översikten, Nytt sedan
+- **Följda organ.** Läsaren väljer bland organen. Med minst ett valt organ visar Översikten, Nytt sedan
   senast, kalendern och notisikonen bara de organen. Utan val visas allt. Det som inte hör till något organ, som
   nyheterna från kommunen, visas alltid.
 - **Bevakade ärenden.** Ett ärende pekas ut med sina diarienummer, i ärendespårningens diarieserie

@@ -6,6 +6,7 @@ import { computed, inject, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { EjInloggad, hamtaTopplistor, type Partirad, type Topplistor } from '../../api'
 import { datum, sammantradesdatum, tal } from '../../format'
+import UtanforSummor from '../../components/UtanforSummor.vue'
 import Partimarkering from '../../components/Partimarkering.vue'
 import Raknade from '../../components/Raknade.vue'
 
@@ -109,6 +110,7 @@ const fler = (totalt: number, visade: number) => (totalt > visade ? `De ${visade
   <p v-if="fel" class="fel" role="alert">Kunde inte hämta topplistorna: {{ fel }}</p>
   <p v-else-if="laddar && !t" class="saknas">Hämtar topplistorna …</p>
   <template v-else-if="t">
+    <UtanforSummor :organ="t.utanfor" />
     <p v-if="ofullstandigt" class="ofullstandigt" data-testid="ofullstandigt">
       Ofullständigt underlag, se <a href="#underlag-rubrik">Underlag</a>
     </p>

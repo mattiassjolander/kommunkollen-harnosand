@@ -48,8 +48,8 @@ TYPER = {
 }
 ANMALAN = {"ny": "Ny", "anmald": "Anmäld till kommunen", "atgardad": "Åtgärdad av kommunen"}
 
-# Skillens omfång: reglementena och delegationsordningarna, utom överförmyndarnämndens (organet ligger utanför
-# plattformen, kravspec avsnitt 18).
+# Skillens omfång: reglementena och delegationsordningarna, utom överförmyndarnämndens (nämnden är gemensam med
+# Kramfors kommun, kravspec avsnitt 18).
 OMFANG = ("Reglementen, ägardirektiv och bolagsordning", "Delegationer")
 UTANFOR = re.compile(r"överförmyndar", re.IGNORECASE)
 

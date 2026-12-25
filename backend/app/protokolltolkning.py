@@ -4,8 +4,10 @@ Tolkningen är reglerbaserad (ADR-0002: ingen AI här). Den gissar aldrig. Det s
 att läsa ut lämnas tomt, och allt som avviker från det förväntade samlas i `avvikelser`.
 Ett protokoll som saknar sammanträdesdatum eller behandlingar räknas som ej tolkat.
 
-Närvarolistan finns i två former:
-- en lista på första sidan, "Namn (Parti)  Roll  Tjänstgörande för …/Jäv § N", eller
+Närvarolistan finns i tre former:
+- en lista på första sidan, "Namn (Parti)  Roll  Tjänstgörande för …/Jäv § N",
+- en lista på första sidan där alla närvarande står tillsammans och rollen avgör vem som var beslutande
+  (överförmyndarnämnden sedan maj 2026, #355), eller
 - tabeller på egna sidor, "Närvaro- och voteringslista, ledamöter" och
   "Närvaro- och tjänstgöringslista, ersättare".
 Närvarolistan läses med layout bevarad (kolumnerna betyder något), paragraferna som löptext.
@@ -24,7 +26,7 @@ from datetime import date
 
 from pypdf import PdfReader
 
-from . import tabeller
+from . import tabeller, utelamnanden
 from .aterremiss import MONSTER as ATERREMISS, ar_aterremiss
 
 PARTILOS = "-"  # "(-)" i protokollet. None betyder att protokollet inte anger parti.
@@ -163,6 +165,9 @@ class Behandling:
     # Sidorna i PDF:en (från 1) med en tabell i beslutet som inte kunde läsas ut säkert (#321). Beslutet har då
     # tabellens rader som i dag, och webbplatsen visar en reservruta med en länk till sidan.
     olasta_tabeller: list[int] = field(default_factory=list)
+    # Paragrafen har bara kommunens rubrik och uppgiften att ärendet omfattas av sekretess (#355). Beslutet saknas
+    # då i protokollet, och det är ingen avvikelse.
+    sekretess: bool = False
 
 
 @dataclass
@@ -257,6 +262,18 @@ def las_sidtexter(pdf: bytes, layout: bool = True) -> tuple[list[str], list[str]
     if not lop or not lop[0].strip():
         raise EjLasbar("PDF:en saknar text (inskannad?)")
     return lop, lay, True
+
+
+def las_protokolltexter(pdf: bytes, layout: bool = True, organ: str | None = None) -> tuple[list[str], list[str], bool]:
+    """Ett protokolls sidtexter utan uppgifterna som plattformen utelämnar (#355, `utelamnanden`).
+
+    All läsning av protokollens text går hit, så att uppgifterna inte finns någon annanstans. `organ` är dokumentets
+    organ (`dokument.organ`). Den som har det ska ange det: då används inte texten om nämnden inte känns igen."""
+    lop, lay, ocr = las_sidtexter(pdf, layout)
+    try:
+        return *utelamnanden.protokolltext(lop, lay, organ), ocr
+    except utelamnanden.KanInteUtelamnas as e:
+        raise EjLasbar(str(e)) from e
 
 
 # Hjälpare
@@ -430,6 +447,77 @@ def _person(text: str, kategori: str, standardroll: str | None) -> tuple[Narvaro
     if m["rest"]:
         _anteckning(n, m["rest"])
     return n, m["rest"] or ""
+
+
+# Överförmyndarnämndens lista sedan maj 2026 (#355): alla närvarande under etiketten "Beslutande", med namn, roll,
+# ibland en tid ("09:30 - 12:00") och utan parti. Rollen avgör vem som var beslutande.
+_ROLL_BESLUTANDE = re.compile(r"(?:\d:[ae]\s+)?(?:vice\s+)?ordförande|ledamot", re.IGNORECASE)
+_ROLL_OVRIG = re.compile(r"föredragande|\w*chef|\w*sekreterare", re.IGNORECASE)
+_TIDSINTERVALL = re.compile(r"\d{1,2}[.:]\d{2}\s*[-–]\s*\d{1,2}[.:]\d{2}")
+
+
+def _narvaro_med_roller(t: Tolkning, layout: str) -> bool:
+    """Närvarolistan där alla närvarande står tillsammans med sin roll. En ersättare är beslutande bara när listan
+    anger vem hen tjänstgör för ("Tjänstgörande ersättare för Namn", eller "Ersätter Namn (S)" på raden under).
+    Föredragande och tjänstepersoner är övriga närvarande. En roll som inte känns igen ger en avvikelse."""
+    rader = layout.splitlines()
+    start = next((i for i, r in enumerate(rader) if re.match(r"\s*Beslutande\s{2,}", r)), None)
+    if start is None:
+        return False
+    personer: list[Narvaro] = []
+    bara_roll: list[Narvaro] = []
+    tider: set[str] = set()
+    namnkolumn: int | None = None
+    for i, rad in enumerate(rader[start:]):
+        falt = _falt(rad)
+        if i == 0:
+            falt = falt[1:]
+        elif falt and falt[0][0] < 10:
+            break  # nästa etikett, "Ordförande" eller "Justerare"
+        if not falt:
+            continue
+        if namnkolumn is None:
+            namnkolumn = falt[0][0]
+        tider |= {" ".join(text.split()) for _, text in falt if _TIDSINTERVALL.fullmatch(text)}
+        falt = [(kol, text) for kol, text in falt if not _TIDSINTERVALL.fullmatch(text)]
+        if not falt:
+            continue
+        kol, forsta = falt[0]
+        if kol > namnkolumn + 15:
+            if personer:  # "ordförande" under "1:e vice"
+                personer[-1].roll = " ".join([personer[-1].roll or "", *(text for _, text in falt)]).strip()
+            continue
+        if personer and re.match(r"(?:ersätter|tjänstgörande)\s", forsta, re.IGNORECASE):
+            _anteckning(personer[-1], forsta)
+            continue
+        if forsta == utelamnanden.NAMN and len(falt) > 1:
+            personer.append(Narvaro(namn=falt[1][1], parti=None, roll=None, kategori="ovrig"))  # bara rollen visas
+            bara_roll.append(personer[-1])
+            continue
+        namn, parti = _namn_parti(forsta)
+        n = Narvaro(namn=namn, parti=parti, roll=falt[1][1] if len(falt) > 1 else None, kategori="ovrig")
+        for _, text in falt[2:]:
+            _anteckning(n, text)
+        personer.append(n)
+    for n in personer:
+        if any(n is x for x in bara_roll):
+            continue
+        if _ROLL_BESLUTANDE.fullmatch(n.roll or ""):
+            n.kategori = "beslutande"
+        elif (n.roll or "").lower() == "ersättare":
+            n.kategori = "beslutande" if n.tjanstgor_for else "ej_tjanstgorande"
+        elif not _ROLL_OVRIG.fullmatch(n.roll or ""):
+            t.avvikelser.append(f'{n.namn} har rollen "{n.roll}" i närvarolistan, som inte känns igen' if n.roll
+                                else f"{n.namn} saknar roll i närvarolistan")
+    if len(tider) > 1:
+        t.avvikelser.append("Närvarolistan anger olika tider för de närvarande. Tiderna läses inte in")
+    t.narvaro.extend(personer)
+    return bool(personer)
+
+
+def _har_roller(layout: str) -> bool:
+    """Raden "Beslutande" har ett namn utan parti och rollen Ordförande i en egen kolumn."""
+    return bool(re.search(r"^\s*Beslutande\s{2,}[^()\n]+?\s{2,}Ordförande\b", layout, re.MULTILINE))
 
 
 def _narvaro_forsta_sidan(t: Tolkning, layout: str) -> bool:
@@ -863,20 +951,56 @@ _RUBRIKER = (
 )
 
 
+# Överförmyndarnämnden är gemensam med Kramfors och skriver ut båda kommunerna (#355): "Härnösand-Kramfors",
+# "Härnösand Kramfors", "Härnösand- Kramfors" och "Härnösands-Kramfors".
+_OFN_NAMN = r"[Öö]verförmyndarnämnden Härnösands?\s?-?\s?Kramfors"
+_OFN_KOMMUNER = re.compile(r"^([Öö]verförmyndarnämndens?) Härnösands?\s?-?\s?Kramfors(?= )")
+
+
+def _kort_organnamn(rad: str) -> str:
+    """'Överförmyndarnämnden Härnösand-Kramfors beslutar' → 'Överförmyndarnämnden beslutar'. Bara för att känna igen
+    rubriker: texten som sparas ändras inte."""
+    return _OFN_KOMMUNER.sub(r"\1", rad)
+
+
 def _beslutsrubrik(rad: str) -> bool:
     """'Kommunfullmäktiges beslut', 'Kommunfullmäktige beslut', 'Samhällsnämndens beslut' osv."""
-    return bool(re.fullmatch(r"[A-ZÅÄÖ][\wåäöé-]+ beslut", rad))
+    return bool(re.fullmatch(r"[A-ZÅÄÖ][\wåäöé-]+ beslut", _kort_organnamn(rad)))
 
 
 def _beslutar(rad: str) -> bool:
     """'Kommunfullmäktige beslutar' inleder beslutet och hör till beslutstexten."""
-    return bool(re.fullmatch(r"[A-ZÅÄÖ][\wåäöé-]+ beslutar", rad))
+    return bool(re.fullmatch(r"[A-ZÅÄÖ][\wåäöé-]+ beslutar", _kort_organnamn(rad)))
 
 
 def _foreslas(rad: str) -> bool:
     """'Skolnämnden föreslås besluta' inleder ett förslag till beslut och avslutar paragrafens rubrik (#164).
     Förslaget är inget beslut: beslutet läses bara ur 'Skolnämnden beslutar' och 'Skolnämndens beslut'."""
-    return bool(re.fullmatch(r"[A-ZÅÄÖ][\wåäöé-]+ föreslås besluta", rad))
+    return bool(re.fullmatch(r"[A-ZÅÄÖ][\wåäöé-]+ föreslås besluta", _kort_organnamn(rad)))
+
+
+# En sekretessbelagd paragraf (#355): "Ärendet omfattas av sekretess", "Överförmyndarnämndens ärende § 29 omfattas av
+# sekretess." efter kommunens rubrik, eller bara "Sekretess". "Omsattas" är felskrivet i protokollet.
+_SEKRETESS = re.compile(
+    r"(?:(?:Ärende[tn]\s+|Överförmyndarnämndens\s+ärende\s+§\s*\d+\s+)?(?:omfattas|omsattas)\s+av\s+sekretess"
+    r"|Sekretess)\s*\.?", re.IGNORECASE)
+
+
+# Paragrafens hela innehåll i en mening direkt under rubriken i överförmyndarnämndens protokoll (#355):
+# "Inga ledamöter anmäler jäv", "Ingen i nämnden anmäler sig jävig", "Inga övriga frågor finns att ta upp …".
+_INGET_ATT_TA_UPP = re.compile(r"(?:Inga|Ingen)\b.*\bjäv|Inga övriga frågor finns\b", re.IGNORECASE)
+
+
+def _sekretess(kropp: list[str]) -> int | None:
+    """Antalet rader i paragrafens rubrik när paragrafen är sekretessbelagd, annars None. Rubriken är raderna före
+    uppgiften om sekretess, eller själva uppgiften när den är det enda som står. En paragraf med ett beslut räknas
+    inte: där är det bara en del av texten som omfattas."""
+    if any(_beslutsrubrik(r) or _beslutar(r) or r == "Beslut" for r in kropp):
+        return None
+    rad = next((i for i, r in enumerate(kropp[:5]) if _SEKRETESS.fullmatch(r)), None)
+    if rad is None or any(_ar_rubrik(r) for r in kropp[:rad]):
+        return None
+    return max(rad, 1)
 
 
 # Rubriker inom en behandling som har ett nummer eller ordningstal: "Propositionsordning 2",
@@ -912,6 +1036,12 @@ def _sidmobler(sida: str) -> list[str]:
     return ut
 
 
+def _innehallssida(sidrader: list[str]) -> bool:
+    """Sidan med ärendelistan. I överförmyndarnämndens protokoll kan slutet av anslaget stå före den (#355)."""
+    return (any(r in _INNEHALL for r in sidrader[:4])
+            or "Ärendelista" in sidrader[:8] and "Nummer Sida" in sidrader[:9])
+
+
 def _organrad(rader: list[str]) -> str | None:
     # Organets namn står ensamt överst på varje sida (före "SAMMANTRÄDESPROTOKOLL" i löptexten).
     return rader[0] if rader else None
@@ -925,8 +1055,13 @@ def _sidnummer(sida: str, index: int) -> int:
 
 def _sidans_intervall(sida: str) -> list[int]:
     """Paragraferna enligt ett försättsblad ("Paragrafer 144–168"), eller en tom lista."""
-    m = re.search(r"Paragrafer\s+(?:§+\s*)?([\d\s\-–,]+)", " ".join(sida.split()))
-    return paragraflista(m[1]) if m else []
+    text = " ".join(sida.split())
+    m = re.search(r"Paragrafer\s+(?:§+\s*)?([\d\s\-–,]+)", text)
+    if m:
+        return paragraflista(m[1])
+    # Första och sista paragrafen efter sekreterarens namn, "§48 §56" eller "39§ 47§" (#355).
+    m = re.search(r"Sekreterare [^§\d]{3,60}(?:§ ?(\d+) § ?(\d+)|(\d+) ?§ (\d+) ?§)(?= |$)", text)
+    return paragraflista(f"{m[1] or m[3]}-{m[2] or m[4]}") if m else []
 
 
 def _sittningssidor(layout: list[str]) -> list[int]:
@@ -949,13 +1084,32 @@ def innehallsforteckning(lop: list[str]) -> dict[int, int]:
     text = ""
     for sida in lop:
         sidrader = _sidmobler(sida)
-        if any(r in _INNEHALL for r in sidrader[:4]):
+        if _innehallssida(sidrader):
             text += " " + " ".join(sidrader)
     text = re.sub(r"\.{3,}", " ", text)
     return {int(m[1]): int(m[2]) for m in re.finditer(r"§\s*(\d+)\s.*?\s(\d+)\s*(?=§|$)", text)}
 
 
-def arendelista(lop: list[str]) -> dict[int, str]:
+def _tabell_arendelista(layoutsida: str) -> dict[int, str]:
+    """Ärendelistan "Nummer  Rubrik  Sida" ur layouttexten (#355). I löptexten står numren och rubrikerna för sig.
+    En rubrik på flera rader går inte att föra till rätt paragraf, och då används listan inte."""
+    ut: dict[int, str] = {}
+    rader = iter(layoutsida.splitlines())
+    if not any(re.fullmatch(r"\s*Nummer\s+Rubrik\s+Sida\s*", r) for r in rader):
+        return {}
+    for r in rader:
+        if not r.strip():
+            continue
+        if r.strip().startswith(("Justerandes sign", "Utdragsbestyrkande")):
+            break
+        m = re.fullmatch(r"\s*§\s*(\d+)\s{2,}(\S.*?)\s{2,}\d+\s*", r)
+        if not m:
+            return {}
+        ut[int(m[1])] = " ".join(m[2].split())
+    return ut
+
+
+def arendelista(lop: list[str], layout: list[str] | None = None) -> dict[int, str]:
     """Paragraf → rubrik enligt ärendelistan eller innehållsförteckningen, om protokollet har en (#88).
 
     Två former: "§ 1 Dnr 34746 4" med rubriken och sidan ("Val av justerare ....... 4") på raderna under,
@@ -963,9 +1117,13 @@ def arendelista(lop: list[str]) -> dict[int, str]:
     """
     poster: dict[int, list[str]] = {}
     aktuell: list[str] | None = None
-    for sida in lop:
+    tabell: dict[int, str] = {}
+    for index, sida in enumerate(lop):
         sidrader = _sidmobler(sida)
-        if not any(r in _INNEHALL for r in sidrader[:4]):
+        if not _innehallssida(sidrader):
+            continue
+        if "Nummer Sida" in sidrader and "Rubrik" in sidrader:
+            tabell |= _tabell_arendelista(layout[index]) if layout and index < len(layout) else {}
             continue
         for r in sidrader:
             if r in _INNEHALL:
@@ -982,7 +1140,7 @@ def arendelista(lop: list[str]) -> dict[int, str]:
         text = re.sub(r"\s+\d+$", "", " ".join(text.split()))  # sidnumret
         if re.search(r"[^\W\d_]", text):  # en rubrik har bokstäver
             ut[nr] = text
-    return ut
+    return ut | tabell
 
 
 def _jamforbar(rubrik: str) -> str:
@@ -1075,20 +1233,23 @@ def _ratta_lasordning(sidrader: list[str], layoutsida: str | None) -> list[str]:
 
 
 def _behandlingar(t: Tolkning, lop: list[str], layout: list[str] | None = None) -> None:
+    ofn = _ar_ofn(lop)
+    ny_namnd = ofn or _ar_val(lop)
     intervall = paragrafintervall(layout or [])
     forteckning = innehallsforteckning(lop)
     # OCR-text läser ofta "§ 45" som "845", så ärendelistan blir fel. Där görs ingen motkontroll (#88).
-    lista = {} if t.ocr else arendelista(lop)
+    lista = {} if t.ocr else arendelista(lop, layout)
     rader: list[str] = []
     sidor: list[int] = []
     sidindex: list[int] = []  # radens sida i PDF:en, för layouttexten
     for index, sida in enumerate(lop):
         sidrader = _sidmobler(sida)
-        if any(r in _INNEHALL for r in sidrader[:4]):
+        if _innehallssida(sidrader):
             continue
         if sidrader and not sidrader[0].startswith("§") and len(sidrader[0].split()) <= 3 and not _ar_rubrik(sidrader[0]):
             organ = sidrader[0]
-            sidrader = [r for r in sidrader if r != organ]
+            # "Överförmyndarnämnden Härnösand-Kramfors" kan också vara en del av ärendets rubrik (#355).
+            sidrader = sidrader[1:] if ofn else [r for r in sidrader if r != organ]
         sidrader = _ratta_lasordning(sidrader, layout[index] if layout and index < len(layout) else None)
         if _SIGNERING in sida:
             sidrader = sidrader[: next((i for i, r in enumerate(sidrader) if r.startswith("Signering")), len(sidrader))]
@@ -1131,6 +1292,10 @@ def _behandlingar(t: Tolkning, lop: list[str], layout: list[str] | None = None) 
     for k, (i, nr, dnr) in enumerate(starter):
         slut = starter[k + 1][0] if k + 1 < len(starter) else len(rader)
         kropp = rader[i + 1 : slut]
+        if ofn and intervall and nr not in intervall and all(re.fullmatch(r"_*", r) for r in kropp):
+            t.avvikelser.append(f"§ {nr} står utan innehåll och utanför protokollets paragrafintervall, "
+                                "och läses inte in")
+            continue
         rubrik_rader: list[str] = []
         j = 0
         while j < len(kropp) and not _ar_rubrik(kropp[j]) and len(rubrik_rader) < 4:
@@ -1149,6 +1314,15 @@ def _behandlingar(t: Tolkning, lop: list[str], layout: list[str] | None = None) 
             rubrik_rader, j = kropp[:k], k
             if not any(_ar_rubrik(r) for r in kropp[k:]):
                 paragraftext = _stycke([r for r in kropp[k:] if not re.fullmatch(r"_+", r)]) or None
+        if ny_namnd and utan_underrubrik and paragraftext is None:
+            # Texten under en punkt utan beslut, till exempel "Informationsärenden" (#355).
+            if (k := next((k for k, r in enumerate(kropp[:4]) if k and _INGET_ATT_TA_UPP.match(r)), None)):
+                rubrik_rader, j = kropp[:k], k
+            if j < len(kropp) and not any(_ar_rubrik(r) for r in kropp[j:]):
+                paragraftext = _stycke([r for r in kropp[j:] if not re.fullmatch(r"_+", r)]).rstrip("_ ") or None
+        sekretess = _sekretess(kropp) if ofn else None
+        if sekretess is not None:
+            rubrik_rader, j, paragraftext = kropp[:sekretess], len(kropp), None
         rubrik = " ".join(rubrik_rader).strip()
         beslut = _beslutstext(kropp[j:])
         olasta: list[int] = []
@@ -1170,6 +1344,8 @@ def _behandlingar(t: Tolkning, lop: list[str], layout: list[str] | None = None) 
             t.avvikelser.append(f"§ {nr}: rubriken hittades inte i paragrafen och är hämtad ur ärendelistan")
         elif not rubrik:
             t.avvikelser.append(f"§ {nr}: rubriken hittades inte")
+        elif sekretess is not None and _SEKRETESS.fullmatch(rubrik):
+            pass  # ärendelistan kan ha ärendets rubrik, men paragrafen har bara uppgiften om sekretess
         elif nr in lista and (avvikelse := _motkontroll(nr, rubrik, lista[nr])) and avvikelse not in t.avvikelser:
             t.avvikelser.append(avvikelse)
         if beslut is None and any(_beslutsrubrik(r) or _beslutar(r) for r in kropp):
@@ -1198,6 +1374,7 @@ def _behandlingar(t: Tolkning, lop: list[str], layout: list[str] | None = None) 
             paragraftext=paragraftext,
             sida=sidor[i],
             olasta_tabeller=olasta,
+            sekretess=sekretess is not None,
         ))
 
 
@@ -1272,6 +1449,7 @@ _HANV_ORGAN = (
     ("SAM", r"samhällsnämnden|samhällsnämnd"),
     ("SOC", r"socialnämnden|socialnämnd"),
     ("SKOL", r"skolnämnden|skolnämnd"),
+    # Valnämnden och överförmyndarnämnden läses inte: det skulle ändra tolkningen av de övriga organens protokoll (#355).
 )
 _HANV_GENITIV = {"kommunfullmäktiges": "KF", "kommunstyrelsens": "KS", "samhällsnämndens": "SAM",
                  "socialnämndens": "SOC", "skolnämndens": "SKOL"}
@@ -2412,28 +2590,97 @@ def _protokollets_sidor(lop: list[str], layout: list[str]) -> tuple[list[str], l
     return lop[start:slut], layout[start:slut]
 
 
-def tolka(pdf: bytes) -> Tolkning:
-    """Samma innehåll ger alltid samma tolkning, så resultatet återanvänds inom processen."""
-    return copy.deepcopy(_tolka(pdf))
+def _tjanstgoring_i_arende(t: Tolkning) -> None:
+    """"tjänstgörande ersättare för Namn i ärende: rubriker" (överförmyndarnämnden 2025-11-21, #355). Protokollet anger
+    ärendena med rubrik och inte paragraf, så begränsningen blir en avvikelse i stället för en gissning."""
+    for n in t.narvaro:
+        if n.tjanstgor_for and (m := re.match(r"(.+?) i ärende\b", n.tjanstgor_for)):
+            n.tjanstgor_for = m[1]
+            t.avvikelser.append(f"{n.namn} tjänstgjorde för {m[1]} bara i vissa ärenden, som protokollet anger med "
+                                "rubrik. Begränsningen läses inte in")
+
+
+def _ar_ofn(lop: list[str]) -> bool:
+    """Protokollet är överförmyndarnämndens: namnet med båda kommunerna står ensamt överst på första sidan."""
+    return any(re.fullmatch(_OFN_NAMN, r.strip()) for r in (lop[0] if lop else "").splitlines()[:12])
+
+
+def _ar_val(lop: list[str]) -> bool:
+    return any(r.strip() == "Valnämnden" for r in (lop[0] if lop else "").splitlines()[:12])
+
+
+def _utan_bilagor(lop: list[str], layout: list[str]) -> tuple[list[str], list[str]]:
+    """Sidorna till och med protokollets sista, "12(12)" (#355). Bilagorna ligger efter den i samma PDF, och deras text
+    hör inte till den sista paragrafen."""
+    sidnummer = [re.search(r"\b(\d+)\((\d+)\)", s) for s in lop]
+    sista = next((i for i, m in enumerate(sidnummer) if m and m[1] == m[2] and i + 1 == int(m[1])), None)
+    return (lop, layout) if sista is None else (lop[: sista + 1], layout[: sista + 1])
+
+
+def _rattad_forsta_sida(lop: str, layout: str) -> str:
+    """Första sidans layouttext i de former som överförmyndarnämnden och valnämnden har (#355):
+
+    - Layouttexten delar ibland ord ("Birgitta W  iklander ( KD)", valnämnden 2026-04-22). I en lista med en person per
+      rad har löptexten samma rad hel, och den används när bokstäverna är desamma.
+    - Tiden under "Plats och tid" kan stå på nästa rad ("kl 09.30-" / "09.55").
+    - "Tjänstgörande ersättare Namn (S)" utan "för" (överförmyndarnämnden 2024-08-30).
+    """
+    rader = layout.splitlines()
+    if any(re.search(r"\sLedamöter\s*$", r) for r in rader):
+        hela = {}
+        for r in lop.splitlines():
+            r = " ".join(r.split())
+            for text in (r, r.removeprefix("Plats och tid ")):
+                hela.setdefault(re.sub(r"\s", "", text), text)
+        for i, r in enumerate(rader):
+            falt = _falt(r)
+            if falt and falt[0][0] < 10:
+                falt = falt[1:]
+            if falt and (hel := hela.get(re.sub(r"\s", "", r[falt[0][0]:]))):
+                rader[i] = r[: falt[0][0]] + hel
+    rader = [re.sub(r"(Tjänstgörande ersättare) (?!för\b)(?=[A-ZÅÄÖ])", r"\1 för ", r, flags=0) for r in rader]
+    i = next((i for i, r in enumerate(rader) if "Plats och tid" in r), None)
+    if i is not None:
+        j = next((j for j in range(i + 1, len(rader)) if rader[j].strip()), None)
+        if (j is not None and rader[j].startswith(" " * 10)
+                and (re.search(r"\d[.:]\d{2}\s*[-–]\s*$", rader[i]) and re.match(r"\s*\d{1,2}[.:]\d{2}\b", rader[j])
+                     or not re.search(r"\bkl\b", rader[i]) and re.match(r"\s*kl\b", rader[j]))):
+            rader[i] = f"{rader[i].rstrip()} {rader[j].strip()}"
+    return "\n".join(rader)
+
+
+def tolka(pdf: bytes, organ: str | None = None) -> Tolkning:
+    """Samma innehåll och organ ger alltid samma tolkning, så resultatet återanvänds inom processen."""
+    return copy.deepcopy(_tolka(pdf, organ))
 
 
 @lru_cache(maxsize=64)
-def _tolka(pdf: bytes) -> Tolkning:
+def _tolka(pdf: bytes, organ: str | None = None) -> Tolkning:
     t = Tolkning()
     try:
-        lop, layout, t.ocr = las_sidtexter(pdf)
+        lop, layout, t.ocr = las_protokolltexter(pdf, organ=organ)
     except EjLasbar as e:
         t.avvikelser.append(str(e))
         return t
     if t.ocr:
         t.avvikelser.append("PDF:en saknar text och har lästs med OCR")
+    if lop and utelamnanden.OSAKER_RAD in lop[0]:
+        t.avvikelser.append("En rad i närvarolistan har utelämnats, eftersom namnet inte kunde skiljas från rollen")
     alla_sidor = len(lop)
     lop, layout = _protokollets_sidor(lop, layout)
+    if (ofn := _ar_ofn(lop)) or _ar_val(lop):
+        lop, layout = _utan_bilagor(lop, layout)
+        if layout:
+            layout = [_rattad_forsta_sida(lop[0], layout[0]), *layout[1:]]
     _sammantrade(t, lop, layout)
-    if not _narvaro_forsta_sidan(t, layout[0] if layout else ""):
+    if ofn and layout and _har_roller(layout[0]):
+        _narvaro_med_roller(t, layout[0])
+    elif not _narvaro_forsta_sidan(t, layout[0] if layout else ""):
         t.narvaro = []
         if not _narvarotabeller(t, layout[:6]):
             t.avvikelser.append("Närvarolistan hittades inte")
+    if ofn:
+        _tjanstgoring_i_arende(t)
     _rensa_narvaro(t)
     _behandlingar(t, lop, layout)
     _sittningar(t, layout)

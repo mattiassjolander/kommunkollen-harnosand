@@ -32,7 +32,7 @@ from . import behandlingar, ledamoter
 from .arenden import LIKHETSGRANS, NIVA, forslag_till, likhet
 from .aterremiss import ar_aterremiss
 from .partitillhorighet import Gallande
-from .sources.harnosand import organ_ref
+from .sources.harnosand import organ_ref, utanfor_summor
 
 ETT_AR = 365
 UTFALL = {"bifall": "Bifall", "avslag": "Avslag", "besvarad": "Besvarad", "delvis": "Delvis bifall",
@@ -167,7 +167,8 @@ def _i_urvalet(f: dict, fran: int, till: int, organ: str | None) -> bool:
 
 def motioner_och_forslag(conn: psycopg.Connection, fran: int, till: int, organ: str | None = None,
                          idag: date | None = None) -> dict:
-    rader = daterade(conn)
+    # Överförmyndarnämnden räknas bara när den är vald (#355, statistik.py).
+    rader = [r for r in daterade(conn) if r["organ"] not in utanfor_summor(organ)]
     # Fastställda partitillhörigheter (#100) gäller tolkningens motionärer vid sammanträdet där motionen väcktes.
     gal = Gallande(conn, [p["namn"] for r in rader for p in r["motionarer"] or []])
     ut = berakna(rader, fran, till, organ, idag or date.today(), gal)
@@ -177,6 +178,7 @@ def motioner_och_forslag(conn: psycopg.Connection, fran: int, till: int, organ: 
                                             if p["namn"] and p.get("person_id") is None])
     for m in lista:
         m["motionarer"] = [p | {"person_id": p.get("person_id") or personer.get(p["namn"] or "")} for p in m["motionarer"]]
+    ut["utanfor"] = [organ_ref(o) for o in utanfor_summor(organ)]
     # Mer än ett år är en lagvarning (#243) och visas bara för redaktionen, inte i den öppna statistiken.
     for f in [*lista, *ut["medborgarforslag"]["lista"]]:
         f.pop("over_ett_ar", None)

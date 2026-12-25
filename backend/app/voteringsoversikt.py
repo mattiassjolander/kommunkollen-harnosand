@@ -16,7 +16,7 @@ partitillhörigheter (gallande_uppgifter.py). En röst från en partilös ledamo
 
 Urvalet är ett kalenderår eller en mandatperiod, som Topplistor, och ett organ eller alla organ. Standard är
 kommunfullmäktige och den pågående mandatperioden. Partierna står i bokstavsordning efter förkortning, och kolumnerna är de partier som
-har röstat i urvalet.
+har röstat i urvalet. Överförmyndarnämnden räknas inte in i alla organ men går att välja för sig (#355).
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ import psycopg
 from . import behandlingar, gallande_uppgifter, topplistor
 from .arenden import NIVA
 from .sammansattning import PERIODER, periodnamn
-from .sources.harnosand import ORGAN, organ_ref
+from .sources.harnosand import ORGAN, organ_ref, utanfor_summor
 from .statistik import tillgangliga_ar
 
 STANDARDORGAN = "KF"
@@ -101,8 +101,9 @@ def roster_lika(voteringar: list[dict], partier: list[str]) -> list[dict]:
 
 def berakna(conn: psycopg.Connection, valt: dict) -> dict:
     fran, till = valt["fran"], valt["till"]
+    ett_organ = None if valt["organ"] == ALLA else valt["organ"]
     rader = [b for b in behandlingar.las(conn, fran=fran.year, till=till.year,
-                                             organ=None if valt["organ"] == ALLA else valt["organ"])
+                                             organ=ett_organ, utom=utanfor_summor(ett_organ))
              if b["datum"] is not None and fran <= b["datum"] <= till]
     ids = {b["id"]: b for b in rader}
     voteringar = conn.execute(
@@ -153,6 +154,7 @@ def berakna(conn: psycopg.Connection, valt: dict) -> dict:
         "val": {"ar": tillgangliga_ar(conn),
                 "perioder": [{"valar": p, "namn": periodnamn(p)} for p in sorted(PERIODER, reverse=True)],
                 "organ": [ALLA_ORGAN, *(organ_ref(o) for o in ORGAN)]},
+        "utanfor": [organ_ref(o) for o in utanfor_summor(ett_organ)],
         "partier": partier,
         "voteringar": med_lista,
         "roster_lika": roster_lika(med_lista, partier),

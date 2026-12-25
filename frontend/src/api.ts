@@ -674,8 +674,8 @@ export interface Protokollkalla {
   dokument_id: number
   /** Originalet på kommunens webbplats. */
   url: string
-  /** Plattformens egen kopia. */
-  kopia: string
+  /** Plattformens egen kopia, null när den inte lämnas ut. */
+  kopia: string | null
   filnamn: string
   /** Ett 'paragrafprotokoll' är huvudkälla tills hela protokollet publiceras (#229). */
   typ: 'protokoll' | 'paragrafprotokoll'
@@ -923,6 +923,10 @@ export interface Behandlingsrad extends Beslutsdelar {
   rubrik: string
   /** Satt när rubriken inte hittades i paragrafen och är hämtad ur protokollets ärendelista. */
   rubrik_ur_arendelistan?: boolean
+  /** Satt när protokollet anger att ärendet omfattas av sekretess och därför saknar beslut (#355). */
+  sekretess?: boolean
+  /** Satt när paragrafens text inte visas här. Den finns i kommunens protokoll (#355). */
+  text_utelamnad?: boolean
   diarienummer: string[]
   /** Satt när diarienumret står i kallelsen men inte i protokollet. */
   diarienummer_kallelse?: Diarienummerkallelse | null
@@ -988,6 +992,8 @@ export interface Behandlingsstatistik {
   }[]
   summa: { sammantraden: number; behandlingar: number; antal: Record<Behandlingstyp | 'okand', number> }
   underlag: { ej_tolkade: Kortsammantrade[]; paragrafprotokoll: Kortsammantrade[]; utan_datum: number }
+  /** Organen som inte räknas in i alla organ, tom när ett organ är valt (#355). */
+  utanfor: Organ[]
   tillgangliga_ar: number[]
 }
 
@@ -2432,7 +2438,8 @@ export async function hamtaSammantradesplaner(): Promise<Sammantradesplan[]> {
 export interface Kalenderhandelse {
   id: number
   uid: string
-  organ: { id: string; namn: string; flode: string }
+  /** flode är null när organet inte har något eget flöde (valnämnden, #355). */
+  organ: { id: string; namn: string; flode: string | null }
   datum: string
   starttid: string | null
   sluttid: string | null
@@ -2458,7 +2465,7 @@ export interface Kalenderhandelse {
 
 export interface Kalender {
   idag: string
-  floden: { organ: string; namn: string; flode: string }[]
+  floden: { organ: string; namn: string; flode: string | null }[]
   handelser: Kalenderhandelse[]
   /** Organen som visas (#307): de som kontot följer, eller null för alla. */
   urval: string[] | null
@@ -3334,7 +3341,7 @@ export type Granskningstyp =
   | 'forstudie'
 
 export interface Revisionsorgan extends Organ {
-  /** false: plattformen läser inte organets protokoll, till exempel överförmyndarnämndens. */
+  /** false: plattformen läser inte organets protokoll, till exempel arbetslivsnämndens. */
   protokoll: boolean
 }
 
@@ -3720,6 +3727,8 @@ export interface Topplista<T> {
 }
 
 export interface Topplistor {
+  /** Organen som inte räknas in i alla organ, tom när ett organ är valt (#355). */
+  utanfor: Organ[]
   urval: { ar: number | null; period: number | null; namn: string; fran: string; till: string }
   val: { ar: number[]; perioder: { valar: number; namn: string }[] }
   idag: string
@@ -3888,6 +3897,8 @@ export interface Voteringsrad {
 }
 
 export interface Voteringsoversikt {
+  /** Organen som inte räknas in i alla organ, tom när ett organ är valt (#355). */
+  utanfor: Organ[]
   urval: { ar: number | null; period: number | null; namn: string; fran: string; till: string; organ: Organ }
   val: { ar: number[]; perioder: { valar: number; namn: string }[]; organ: Organ[] }
   /** Partierna som röstade i urvalet, i bokstavsordning. */
