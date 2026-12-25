@@ -7,6 +7,8 @@ const FARG: Record<string, string> = {
   SAM: 'var(--organ-sam)',
   SOC: 'var(--organ-soc)',
   SKOL: 'var(--organ-skol)',
+  VAL: 'var(--organ-val)',
+  OFN: 'var(--organ-ofn)',
 }
 
 /** Organets färg som CSS-värde, `--ink-muted` för ett okänt organ. */
@@ -14,7 +16,7 @@ export function organfarg(id: string): string {
   return FARG[id.toUpperCase()] ?? 'var(--ink-muted)'
 }
 
-/** Organets förkortning: KF, KS, SAM, SOC och SKOL, annars id:t i versaler. */
+/** Organets förkortning: KF, KS, SAM, SOC, SKOL, VAL och OFN, annars id:t i versaler. */
 export function organforkortning(id: string): string {
   return id.toUpperCase()
 }

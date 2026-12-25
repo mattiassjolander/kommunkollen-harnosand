@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Kalendern över sammanträden (#68, #269) för de fem organen, i fyra vyer: Månad, Vecka, Dag och Lista. Månad är
+// Kalendern över sammanträden (#68, #269) för organen, i fyra vyer: Månad, Vecka, Dag och Lista. Månad är
 // standard på dator och Lista på mobil. Toppraden har pilarna och Idag, periodens rubrik och knappar som hoppar till
 // föregående och nästa sammanträde med hänsyn till organfiltret. Ett klick på ett sammanträde öppnar en
 // detaljpanel. Inställda sammanträden är överstrukna. Flödena går att prenumerera på i telefonen, i Google Kalender
@@ -152,7 +152,7 @@ watch(
 // Prenumerationen
 const flode = computed(() => (valtOrgan.value ? k.value?.floden.find((f) => f.organ === valtOrgan.value)?.flode : 'alla'))
 const flodesnamn = computed(() =>
-  valtOrgan.value ? k.value?.floden.find((f) => f.organ === valtOrgan.value)?.namn : 'alla fem organen',
+  valtOrgan.value ? k.value?.floden.find((f) => f.organ === valtOrgan.value)?.namn : 'alla organ',
 )
 const httpsUrl = computed(() => `${window.location.origin}/kalender/${flode.value}.ics`)
 const webcalUrl = computed(() => httpsUrl.value.replace(/^https?:/, 'webcal:'))
@@ -283,7 +283,11 @@ function vaxla(organ: string) {
       :data-flode="flode"
     >
       <h2 id="pren-rubrik">Prenumerera på {{ flodesnamn }}</h2>
-      <ul class="alternativ">
+      <p v-if="!flode" class="anteckning" data-testid="inget-flode">
+        {{ flodesnamn }} har ingen egen prenumeration, eftersom nämnden inte publicerar någon sammanträdesplan.
+        Nämndens hållna sammanträden finns i prenumerationen på alla organ.
+      </p>
+      <ul v-else class="alternativ">
         <li>
           <a class="knapp primar" :href="webcalUrl" data-testid="webcal">Prenumerera i telefonen</a>
           <span class="instruktion">Öppnar kalendern i iPhone och de flesta Android-telefoner. Bekräfta prenumerationen.</span>
@@ -300,7 +304,7 @@ function vaxla(organ: string) {
           </span>
         </li>
       </ul>
-      <p class="anteckning">
+      <p v-if="flode" class="anteckning">
         Kalendern uppdateras automatiskt. Sluttiden är ungefärlig före sammanträdet. Platsen kommer från kallelsen
         när den står där, annars från organets senaste protokoll. Kommunfullmäktige webbsänds.
       </p>

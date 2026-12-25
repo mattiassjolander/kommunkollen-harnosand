@@ -148,7 +148,9 @@ _ATERKOMMANDE_RUBRIK = re.compile(
     r"|sammanträdestider|sammanträdesdagar|grundläggande granskning|ej verkställda (?:\w+ )?beslut|\bval av\b"
     r"|ansvarsfrihet|medarbetarenkät|planeringsförutsättningar|tillsyn"
     # Rubriker som inte säger vilket ärende det är.
-    r"|^ärendet publiceras inte$|^inkomna motioner$", re.I)
+    r"|^ärendet publiceras inte$|^inkomna motioner$"
+    # Överförmyndarnämnden och valnämnden (#355).
+    r"|\bomfattas av sekretess\b|^sekretess$|^(?:information\w*\s*/\s*)?övriga frågor$", re.I)
 RUBRIK_MANADER = 12
 
 

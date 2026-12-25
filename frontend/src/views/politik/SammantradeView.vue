@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, nextTick, ref, watch, type Ref } from 'vue'
+import GemensamNamnd from '../../components/GemensamNamnd.vue'
 import Artikellankar from '../../components/Artikellankar.vue'
 import AttSatser from '../../components/AttSatser.vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -180,6 +181,7 @@ const delegation = computed(
         <Tolkningsmarkering :ej-tolkad="s.tolkning === 'ej_tolkad'" :ocr="s.ocr" :granskad="s.granskad" />
         <Felaktighetsmarkering :sammantrade="s" />
       </p>
+      <GemensamNamnd :organ="s.organ.id" />
       <Protokollkalla :protokoll="s.protokoll" :dokument="s.dokument" />
     </header>
 
@@ -274,6 +276,7 @@ const delegation = computed(
           <span v-if="b.rattelser && Object.keys(b.rattelser).length" class="etikett" data-testid="har-rattelse">
             Rättad av redaktionen
           </span>
+          <p v-if="b.sekretess && b.rubrik !== 'Ärendet omfattas av sekretess'" class="beslut" data-testid="sekretess">Ärendet omfattas av sekretess</p>
           <!-- Punktlista från två att-satser, annars löptext (#296). -->
           <AttSatser v-if="b.beslut" class="beslut" data-testid="beslutstext" :inledning="b.inledning"
             :att-satser="b.att_satser" :lista-fran="2" :tabelletikett="`Tabell i beslutet § ${b.paragraf}`"

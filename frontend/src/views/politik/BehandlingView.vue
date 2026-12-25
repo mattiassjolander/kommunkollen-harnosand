@@ -109,6 +109,7 @@ const voteringsrubrik = (v: Votering, antal: number) => (antal > 1 ? `Votering $
       <p v-if="b.rubrik_ur_arendelistan" class="ingress" data-testid="rubrik-ur-arendelistan">
         Rubriken hämtad ur ärendelistan. Den hittades inte i paragrafen.
       </p>
+      <p v-if="b.sekretess && b.rubrik !== 'Ärendet omfattas av sekretess'" class="ingress" data-testid="sekretess">Ärendet omfattas av sekretess</p>
       <p v-if="b.rattelser?.rubrik" class="rattelserad">
         <Rattelsemarkering :rattelse="b.rattelser.rubrik" falt="rubrik" />
       </p>

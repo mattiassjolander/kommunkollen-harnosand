@@ -19,7 +19,7 @@ En utgången giltighet är ingen motstridighet. Den syns som giltigheten på dok
 - **Insamlingen** tar fram kandidater till flera gällande versioner bland alla gällande styrande dokument: dokument med samma diarienummer i dokumentinformationen (`KS/2022-000209` och `2022-000209` räknas som samma), och titlar som bara skiljer sig i skiljetecken eller årtal. Typen kräver ett omdöme, så kandidaterna blir utkast och publiceras aldrig direkt.
 - **Skillen** `harnosandskollen-styrande-dokument` läser reglementena och delegationsordningarna tillsammans och föreslår motstridigheter av alla tre typerna. Backend anropar ingen AI (ADR-0009).
 
-Skillens omfång är dokumenten under rubrikerna *Reglementen, ägardirektiv och bolagsordning* och *Delegationer*, utom delegationsordningen för Överförmyndarnämnden (organet ligger utanför plattformen, kravspec avsnitt 18). Inläsningen avvisar ett förslag som hänvisar till ett dokument utanför omfånget.
+Skillens omfång är dokumenten under rubrikerna *Reglementen, ägardirektiv och bolagsordning* och *Delegationer*, utom delegationsordningen för Överförmyndarnämnden (nämnden är gemensam med Kramfors kommun, kravspec avsnitt 18). Inläsningen avvisar ett förslag som hänvisar till ett dokument utanför omfånget.
 
 Ett förslag som redan finns, i vilken status som helst, läses inte in igen. Två förslag om flera gällande versioner med samma dokument är samma förslag, oavsett om det kom från insamlingen eller skillen.
 

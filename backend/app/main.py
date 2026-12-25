@@ -573,7 +573,7 @@ def create_app(
         """Åren fran–till, som standard alla år med protokoll."""
         if organ is not None and organ not in ORGAN:
             raise HTTPException(422, f"Organet {organ} finns inte")
-        ar = statistik.tillgangliga_ar(conn)
+        ar = statistik.tillgangliga_ar(conn, organ)
         fran = fran if fran is not None else (ar[0] if ar else date.today().year)
         till = till if till is not None else (ar[-1] if ar else fran)
         if fran > till:
@@ -784,7 +784,7 @@ def create_app(
             handelser = [h for h in handelser if h["organ"]["id"] in urval]
         return {
             "idag": kalender.idag().isoformat(),
-            "floden": [{"organ": o, "namn": ORGAN[o].namn, "flode": s} for o, s in kalender.SLUG.items()],
+            "floden": [{"organ": o, "namn": ORGAN[o].namn, "flode": kalender.SLUG.get(o)} for o in ORGAN],
             "handelser": handelser,
             "urval": urval,
         }
@@ -815,7 +815,7 @@ def create_app(
         innehall = kalender.ics(handelser, kalender.flodesnamn(h["organ"]["id"]), _bas(request))
         return Response(innehall, media_type="text/calendar; charset=utf-8",
                         headers={"Content-Disposition":
-                                 f'attachment; filename="{h["organ"]["flode"]}-{h["datum"]}.ics"'})
+                                 f'attachment; filename="{h["organ"]["flode"] or h["organ"]["id"].lower()}-{h["datum"]}.ics"'})
 
     @app.get("/api/sammantradesplaner", dependencies=[Depends(krav_roll("redaktor"))])
     def sammantradesplaner() -> list[dict]:

@@ -375,12 +375,12 @@ def _lagra_behandling(conn: psycopg.Connection, sammantrade_id: int, ordning: in
     behandling_id = conn.execute(
         """
         INSERT INTO behandling (sammantrade_id, ordning, paragraf, rubrik, rubrik_ur_arendelistan, diarienummer, beslut,
-                                paragraftext, propositionsordning, motionarer, dokument_id, olasta_tabeller)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id
+                                paragraftext, propositionsordning, motionarer, dokument_id, olasta_tabeller, sekretess)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id
         """,
         (sammantrade_id, ordning, b.paragraf, b.rubrik, b.rubrik_ur_arendelistan, b.diarienummer, b.beslut,
          b.paragraftext, b.propositionsordning, Jsonb([{"namn": n, "parti": p} for n, p in b.motionarer]),
-         dokument_id, b.olasta_tabeller),
+         dokument_id, b.olasta_tabeller, b.sekretess),
     ).fetchone()["id"]
     with conn.cursor() as cur:
         cur.executemany(
@@ -623,6 +623,8 @@ def _behandling(r: dict) -> dict:
         ut["rubrik_ur_arendelistan"] = True
     if r.get("paragraftext"):
         ut["paragraftext"] = r["paragraftext"]
+    if r.get("sekretess"):
+        ut["sekretess"] = True  # beslutet saknas i protokollet eftersom ärendet omfattas av sekretess (#355)
     for k in ("antal_voteringar", "antal_reservationer"):
         if k in r:
             ut[k] = r[k]

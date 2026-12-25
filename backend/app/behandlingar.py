@@ -44,12 +44,14 @@ def las(
     arenden: list[int] | None = None,
     rubrik: str | None = None,
     sammantraden: list[int] | None = None,
+    utom: list[str] | None = None,
 ) -> list[dict]:
     """Behandlingarna med publicerade rättelser.
 
     fran och till är år (båda inräknade) och utesluter sammanträden utan datum. organ är organets id,
     arende ett ärendes id, arenden en lista med ärendens id, rubrik ett reguljärt uttryck (skiftlägesokänsligt) för den
-    rättade eller den tolkade rubriken och sammantraden en lista med sammanträdens id.
+    rättade eller den tolkade rubriken och sammantraden en lista med sammanträdens id. utom är organ som inte tas med
+    (harnosand.utanfor_summor).
     """
     villkor = []
     if sammantraden is not None:
@@ -60,6 +62,8 @@ def las(
         villkor.append("s.datum < make_date(%(till)s + 1, 1, 1)")
     if organ is not None:
         villkor.append("s.organ = %(organ)s")
+    if utom:
+        villkor.append("s.organ <> ALL(%(utom)s)")
     if arende is not None:
         villkor.append("a.arende_id = %(arende)s")
     if arenden is not None:
@@ -78,7 +82,7 @@ def las(
         ORDER BY b.sammantrade_id, b.paragraf, b.ordning
         """,
         {"fran": fran, "till": till, "organ": organ, "arende": arende, "arenden": arenden, "rubrik": rubrik,
-         "sammantraden": sammantraden},
+         "sammantraden": sammantraden, "utom": utom},
     ).fetchall()
     sammantraden = list({r["sammantrade_id"] for r in rader})
     pub, kn = Publicerade(conn, sammantraden), Kallelsenummer(conn, sammantraden)

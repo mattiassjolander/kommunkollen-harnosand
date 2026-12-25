@@ -67,7 +67,8 @@ def test_floden_per_organ_och_gemensamt_ar_oppna_och_giltiga_med_anonym_lasning(
 
     alla = kalenderfil(api, "/kalender/alla.ics")
     organ = {str(e["SUMMARY"]).split(": ")[-1].split(" – ")[0] for e in alla.walk("VEVENT")}
-    assert organ == {"Kommunfullmäktige", "Kommunstyrelsen", "Samhällsnämnden", "Socialnämnden", "Skolnämnden"}
+    assert organ == {"Kommunfullmäktige", "Kommunstyrelsen", "Samhällsnämnden", "Socialnämnden", "Skolnämnden",
+                     "Överförmyndarnämnden"}
     assert api.get("/kalender/okant.ics").status_code == 404
 
 
@@ -190,7 +191,7 @@ def test_kalender_api_for_sidan(api):
     assert api.post("/api/auth/test/lasare").status_code == 200
     k = api.get("/api/kalender").json()
     assert k["idag"] == "2026-11-20"
-    assert [f["flode"] for f in k["floden"]] == list(kalender.SLUG.values())
+    assert {f["organ"]: f["flode"] for f in k["floden"]} == {**kalender.SLUG, "VAL": None}
     [okt] = [h for h in k["handelser"] if h["organ"]["id"] == "KF" and h["datum"] == "2026-10-26"
              and h["starttid"] == "11:10"]
     assert (okt["status"], okt["protokoll"], okt["sluttid_ungefarlig"]) == ("hallet", True, False)

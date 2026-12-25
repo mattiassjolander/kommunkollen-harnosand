@@ -23,6 +23,9 @@ För ett kalenderår gäller den mandatperiod som omfattar större delen av åre
 Listor per ledamot räknar bara personer som finns i ledamotsregistret. En reservation från en hel partigrupp
 ("Sverigedemokraterna reserverar sig") räknas för partiet men inte för någon enskild ledamot.
 
+Överförmyndarnämnden är gemensam med Kramfors kommun och räknas inte in i någon lista (#355). Svaret anger det i
+`utanfor`.
+
 Det finns ingen lista över närvaro per person: frånvaro kan bero på sjukdom eller föräldraledighet.
 """
 
@@ -38,7 +41,7 @@ from .arenden import NIVA, SAMLING, slutligt_beslut
 from .aterkommande import handelse
 from .partitillhorighet import Gallande
 from .sammansattning import PERIODER, periodnamn
-from .sources.harnosand import organ_ref
+from .sources.harnosand import organ_ref, utanfor_summor
 from .statistik import tillgangliga_ar
 
 TOPP = 10
@@ -104,9 +107,9 @@ def _underlag(conn: psycopg.Connection, fran: date, till: date) -> dict:
         """
         SELECT s.id, s.organ, s.datum, s.tolkning, d.typ AS dokument_typ
         FROM sammantrade s JOIN dokument d ON d.id = s.dokument_id
-        WHERE s.datum BETWEEN %s AND %s ORDER BY s.datum, s.id
+        WHERE s.datum BETWEEN %s AND %s AND s.organ <> ALL(%s) ORDER BY s.datum, s.id
         """,
-        (fran, till),
+        (fran, till, utanfor_summor()),
     ).fetchall()
 
     def kort(s: dict) -> dict:
@@ -119,7 +122,8 @@ def _underlag(conn: psycopg.Connection, fran: date, till: date) -> dict:
         # Sammanträden som bara finns som paragrafprotokoll: bara en del av behandlingarna.
         "paragrafprotokoll": [kort(s) for s in sammantraden if s["dokument_typ"] == "paragrafprotokoll"],
         "utan_datum": conn.execute(
-            "SELECT count(*) AS n FROM sammantrade WHERE datum IS NULL AND dokument_id IS NOT NULL").fetchone()["n"],
+            "SELECT count(*) AS n FROM sammantrade WHERE datum IS NULL AND dokument_id IS NOT NULL AND organ <> ALL(%s)",
+            (utanfor_summor(),)).fetchone()["n"],
     }
 
 
@@ -178,7 +182,7 @@ def berakna(conn: psycopg.Connection, valt: dict, idag: date | None = None) -> d
     idag = idag or date.today()
     fran, till = valt["fran"], valt["till"]
     inom = lambda d: d is not None and fran <= d <= till  # noqa: E731
-    rader = markningar.satt(conn, motioner.daterade(conn))
+    rader = markningar.satt(conn, [r for r in motioner.daterade(conn) if r["organ"] not in utanfor_summor()])
     i_urvalet = [r for r in rader if inom(r["datum"])]
     per_arende: dict[int, list[dict]] = defaultdict(list)
     for r in rader:
@@ -293,6 +297,7 @@ def berakna(conn: psycopg.Connection, valt: dict, idag: date | None = None) -> d
         "urval": {k: valt[k] for k in ("ar", "period", "namn", "fran", "till")},
         "val": {"ar": tillgangliga_ar(conn),
                 "perioder": [{"valar": p, "namn": periodnamn(p)} for p in sorted(PERIODER, reverse=True)]},
+        "utanfor": [organ_ref(o) for o in utanfor_summor()],
         "idag": idag,
         "mandat": mandatet,
         "underlag": _underlag(conn, fran, till),

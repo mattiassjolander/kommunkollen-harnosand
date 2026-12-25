@@ -157,7 +157,7 @@ watch(() => props.valt, visaValt)
             <a
               v-if="!installt(h) && flik === 'kommande'"
               :href="`/kalender/sammantraden/${h.id}.ics`"
-              :download="`${h.organ.flode}-${h.datum}.ics`"
+              :download="`${h.organ.flode ?? h.organ.id.toLowerCase()}-${h.datum}.ics`"
               data-testid="ladda-ner-ics"
             >
               Lägg till i kalendern

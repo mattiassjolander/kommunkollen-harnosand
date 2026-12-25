@@ -181,8 +181,8 @@ def test_rapporterna_och_svaret_samlas_in(database_url, google):
         "uppfoljande", "Uppföljande granskning", "2026-04-09", "2026-08-14", "2026-04-22")
     assert (it["utford_av"], it["har_foljebrev"], it["avvikelser"]) == ("Azets Revision & Rådgivning", True, [])
     assert it["organ"] == [{"id": "KS", "namn": "Kommunstyrelsen", "protokoll": True, "granskas": False}]
-    # Organ vars protokoll plattformen inte läser visas också, och är märkta.
-    assert [(o["id"], o["protokoll"]) for o in rapportsida(a, OFN)["organ"]] == [("OFN", False), ("KS", True)]
+    # Överförmyndarnämndens protokoll läses sedan #355.
+    assert [(o["id"], o["protokoll"]) for o in rapportsida(a, OFN)["organ"]] == [("OFN", True), ("KS", True)]
 
     # Det publicerade svaret hör till sin rapport.
     [svar] = rapportsida(a, INVEST)["publicerade_svar"]

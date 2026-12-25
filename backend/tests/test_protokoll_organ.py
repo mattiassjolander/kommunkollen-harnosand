@@ -14,7 +14,9 @@ from fastapi.testclient import TestClient
 from app.main import standardkallor
 from app.recorded import InspeladTransport
 
-ORGAN = ("KF", "KS", "SAM", "SOC", "SKOL")
+ORGAN = ("KF", "KS", "SAM", "SOC", "SKOL", "VAL", "OFN")
+# Överförmyndarnämnden har inga protokoll från 2022 på webbplatsen, och valnämndens sida är nedkortad (#355).
+AR = {"OFN": {"2023", "2024", "2025", "2026"}, "VAL": {"2022", "2026"}}
 
 
 def protokollkallor():
@@ -78,7 +80,7 @@ def test_varje_organ_ar_en_egen_kalla_med_protokoll_fran_sidan_och_arkivet(datab
     for organ in ORGAN:
         ar = {s["datum"][:4] for s in lista if s["organ"]["id"] == organ}
         # Innevarande år från organets sida, 2022–2025 ur arkivet. Äldre år hämtas inte.
-        assert ar == {"2022", "2023", "2024", "2025", "2026"}, organ
+        assert ar == AR.get(organ, {"2022", "2023", "2024", "2025", "2026"}), organ
     assert all(s["tolkning"] == "tolkad" for s in lista)
 
 
@@ -166,9 +168,9 @@ def test_arkivets_protokoll_hamtas_bara_en_gang(database_url, google):
 
     pdf_forsta = {u for u in forsta.anrop if u.endswith(".pdf")}
     pdf_andra = {u for u in andra.anrop if u.endswith(".pdf")}
-    assert len(pdf_forsta) == 50  # 2 per sida och årsmapp, 5 organ
+    assert len(pdf_forsta) == 60  # 2 per sida och årsmapp: 5 organ med 10, OFN 8 och VAL 2
     # Andra gången hämtas bara protokollen på organens sidor, där innehållet kan bytas ut.
-    assert len(pdf_andra) == 10
+    assert len(pdf_andra) == 14
     assert pdf_andra < pdf_forsta
 
 

@@ -78,7 +78,7 @@ _FORSLAG_INLEDNING_SLUT = re.compile(r"(?:besluta|beslutar|beslut|:)$", re.I)
 
 # Organens egna serier: "KS 2025-000475" i en kallelse från kommunstyrelsen skrivs som protokollen,
 # "2025-000475", och tillhör då organets serie (arenden.serie).
-_EGEN_SERIE = {"KS": "KS", "KF": "KS", "SAM": "SAM", "SOC": "SOC", "SKOL": "SKN"}
+_EGEN_SERIE = {"KS": "KS", "KF": "KS", "SAM": "SAM", "SOC": "SOC", "SKOL": "SKN", "OFN": "ÖFN"}
 
 
 @dataclass(frozen=True)
@@ -366,6 +366,9 @@ def las(pdf: bytes | str | Path, organ: str) -> Foredragningslista:
         if langd is None and (m := _SIDA_1.search(" ".join(rader))):
             langd = int(m[1])
         start = _tabellrubrik(rader)
+        if start is None and organ == "OFN" and _tabellrubrik(lrader := layout(i)) is not None:
+            # Löptexten har "Paragraf Sida", numren och sedan rubrikerna för sig (#355). Layoutläget håller ihop raderna.
+            rader, start = lrader, _tabellrubrik(lrader)
         i += 1
         if start is not None:
             med_sida = start[1]
@@ -482,7 +485,8 @@ def las(pdf: bytes | str | Path, organ: str) -> Foredragningslista:
         t = para_pa_rubrik(rubrik, sist, lambda x: x.pdf_sida is None and not x.dnr)
         if t is None:
             continue
-        t.dnr, t.pdf_sida, t.sidrubrik, t.forslag = dnr, sida, rubrik, forslag
+        # Överförmyndarnämndens tjänsteskrivelser har mottagarens andra rad direkt före rubriken (#355): tabellens gäller.
+        t.dnr, t.pdf_sida, t.sidrubrik, t.forslag = dnr, sida, None if organ == "OFN" else rubrik, forslag
         kanda |= set(dnr)
         sist = tabell.index(t)
 

@@ -152,9 +152,9 @@ def test_lasta_kallelser_hamtas_inte_igen(database_url, google):
     [forsta] = kor(app)["kallor"]
     assert forsta["status"] == "lyckad", forsta["fel"]
     pdf_forsta = [a for a in transport.adresser if a.endswith(".pdf")]
-    # Åtta kungörelser, två små kallelser från skolnämnden och fullmäktiges små handlingar 2026-10-26 kl. 11
+    # Åtta kungörelser, två små kallelser från skolnämnden, tre från överförmyndarnämnden (#355) och fullmäktiges små handlingar 2026-10-26 kl. 11
     # (för föredragningslistan, #109). Varje fil hämtas en gång, också när både platsen och listan läses.
-    assert len(pdf_forsta) == len(set(pdf_forsta)) == 11
+    assert len(pdf_forsta) == len(set(pdf_forsta)) == 14
 
     transport.adresser.clear()
     [andra] = kor(app)["kallor"]

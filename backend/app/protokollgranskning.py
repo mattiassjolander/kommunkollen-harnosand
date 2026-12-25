@@ -53,7 +53,9 @@ _DELAR = {
     "narvaro": "SELECT to_jsonb(x) - 'id' - 'sammantrade_id' AS rad FROM narvaro x WHERE sammantrade_id = %(s)s "
                "ORDER BY ordning",
     # Sidorna med olästa tabeller (#321) är ingen uppgift ur protokollet. Beslutets text ingår.
-    "behandling": "SELECT to_jsonb(x) - 'id' - 'sammantrade_id' - 'olasta_tabeller' AS rad FROM behandling x "
+    # Sekretess (#355) ingår bara när den är satt, så att granskningar från före kolumnen fortsätter att gälla.
+    "behandling": "SELECT to_jsonb(x) - 'id' - 'sammantrade_id' - 'olasta_tabeller' - 'sekretess' "
+                  "|| CASE WHEN x.sekretess THEN '{\"sekretess\": true}'::jsonb ELSE '{}'::jsonb END AS rad FROM behandling x "
                   "WHERE sammantrade_id = %(s)s ORDER BY ordning",
     **{
         tabell: f"""

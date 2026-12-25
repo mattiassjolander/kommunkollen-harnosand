@@ -78,7 +78,7 @@ const tidigare = () => props.h.datum < props.idag
         </a>
       </li>
       <li v-if="!installt(h)">
-        <a :href="`/kalender/sammantraden/${h.id}.ics`" :download="`${h.organ.flode}-${h.datum}.ics`" data-testid="ladda-ner-ics">
+        <a :href="`/kalender/sammantraden/${h.id}.ics`" :download="`${h.organ.flode ?? h.organ.id.toLowerCase()}-${h.datum}.ics`" data-testid="ladda-ner-ics">
           Lägg till i kalendern (.ics)
         </a>
       </li>

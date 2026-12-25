@@ -9,7 +9,7 @@ test.use({ permissions: ['clipboard-read', 'clipboard-write'] })
 
 test.beforeAll(async ({ request }) => {
   test.setTimeout(300_000) // insamlingen tolkar fullmäktiges protokoll
-  // Förbered data: fullmäktiges protokoll och de fem organens sammanträdesplaner (#68).
+  // Förbered data: fullmäktiges protokoll och organens sammanträdesplaner (#68).
   expect((await request.post(`${api}/api/auth/test/redaktor`)).ok()).toBeTruthy()
   for (const kalla of ['harnosand-protokoll-kf', 'harnosand-sammantradesplaner']) {
     expect((await request.post(`${api}/api/insamlingar?kalla=${kalla}`)).ok()).toBeTruthy()
@@ -403,6 +403,8 @@ test('teckenförklaringen filtrerar och speglar organ i URL:en (#166)', async ({
     'SAM Samhällsnämnden',
     'SOC Socialnämnden',
     'SKOL Skolnämnden',
+    'VAL Valnämnden',
+    'OFN Överförmyndarnämnden',
   ])
   const organ = new Set(await page.getByTestId('chip').evaluateAll((l) => l.map((e) => e.dataset.organ)))
   expect(organ.size).toBeGreaterThan(1)

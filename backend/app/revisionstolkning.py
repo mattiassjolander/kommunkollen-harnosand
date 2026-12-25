@@ -34,7 +34,7 @@ TYPNAMN = {
 }
 
 # Organ som revisionen granskar men vars protokoll plattformen inte läser (beslut 1 i #337).
-ANDRA_ORGAN = {"OFN": "Överförmyndarnämnden", "ALN": "Arbetslivsnämnden"}
+ANDRA_ORGAN = {"ALN": "Arbetslivsnämnden"}
 ORGANNAMN = {**{o.id: o.namn for o in ORGAN.values()}, **ANDRA_ORGAN}
 
 _TYPER = (

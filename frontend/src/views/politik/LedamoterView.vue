@@ -3,6 +3,7 @@ import { computed, inject, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { EjInloggad, hamtaLedamoter, hamtaOrgan, type Ledamotsrad, type Organ } from '../../api'
 import { parti as partitext } from '../../format'
+import GemensamNamnd from '../../components/GemensamNamnd.vue'
 import Partimarkering from '../../components/Partimarkering.vue'
 
 const route = useRoute()
@@ -82,6 +83,8 @@ const urval = computed(() => {
       </select>
     </label>
   </div>
+
+  <GemensamNamnd :organ="valtOrgan" />
 
   <p v-if="laddar">Hämtar uppgifter…</p>
   <p v-else-if="fel" class="fel">Kunde inte hämta uppgifter: {{ fel }}</p>

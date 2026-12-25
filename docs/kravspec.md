@@ -339,6 +339,8 @@ Samla politiska beslut från kommunens nämnder, kommunstyrelsen och kommunfullm
 - Samhällsnämnden.
 - Socialnämnden.
 - Skolnämnden.
+- Valnämnden (#355).
+- Överförmyndarnämnden, gemensam med Kramfors kommun (#355).
 - Kommunstyrelsen.
 - Kommunfullmäktige.
 
@@ -438,6 +440,8 @@ AI-genererade bedömningar ska markeras som analys och inte presenteras som fast
 - [Samhällsnämnden](https://harnosand.se/kommun--styrning/politik-och-demokrati/namnder/samhallsnamnden.html)
 - [Socialnämnden](https://harnosand.se/kommun--styrning/politik-och-demokrati/namnder/socialnamnden.html)
 - [Skolnämnden](https://harnosand.se/kommun--styrning/politik-och-demokrati/namnder/skolnamnden.html)
+- [Valnämnden](https://harnosand.se/kommun--styrning/politik-och-demokrati/namnder/valnamnden.html) (#355).
+- [Överförmyndarnämnden](https://harnosand.se/kommun--styrning/politik-och-demokrati/namnder/overformyndarnamnden.html) (#355).
 - [Kommunstyrelsen](https://harnosand.se/kommun--styrning/politik-och-demokrati/kommunstyrelse.html)
 - [Revisionen](https://harnosand.se/kommun--styrning/politik-och-demokrati/revisionen.html) (#337).
 - Kommunfullmäktiges protokoll och handlingar.
@@ -732,7 +736,8 @@ Beslut fattade 2026-11-13, efter att specen skrevs:
 - **AI-analys:** körs på alla nya dokument vid varje insamling, och på historiken endast för utvalda dokumenttyper. Ändrat: analysen körs som en skill som en redaktör startar, inte i insamlingen (ADR-0009). Budgettak i normaldrift är cirka 200–500 kr per månad, plus en separat engångsbudget för historiken. AI föreslår, och en människa bekräftar. Se ADR-0002.
 - **Partisymboler:** partifärger och förkortningar används i stället för logotyper (varumärken).
 - **Grafisk profil:** egen neutral profil, se [design.md](design.md). Partifärger används bara för att märka ut partier.
-- **Organ som ingår:** kommunfullmäktige, kommunstyrelsen, samhällsnämnden, socialnämnden och skolnämnden. Utanför: KSAU, vars protokoll inte publiceras rutinmässigt, samt Överförmyndarnämnden och Valnämnden. De kommunala bolagen ingår bara genom koncernsiffrorna i årsredovisningen.
+- **Organ som ingår:** kommunfullmäktige, kommunstyrelsen, samhällsnämnden, socialnämnden, skolnämnden, valnämnden och överförmyndarnämnden. De två sista kom till med #355. Utanför: KSAU, vars protokoll inte publiceras rutinmässigt, arbetslivsnämnden, råden och presidieberedningen. De kommunala bolagen ingår bara genom koncernsiffrorna i årsredovisningen.
+- **Valnämnden och överförmyndarnämnden (#355):** protokoll från 2022, och för överförmyndarnämnden även kallelser och sammanträdesdagar. Överförmyndarnämnden är gemensam med Kramfors kommun, och det står där nämnden visas. Den går att välja för sig men räknas inte in i topplistor och summor för alla organ. Valnämnden räknas in. Paragrafer som omfattas av sekretess visas med kommunens rubrik och uppgiften om sekretess, utan beslut, och räknas inte som tolkningsfel. Rubrikerna visas så som kommunen har publicerat dem. Den som har valt organ att följa behåller sitt val, och den som följer allt får även de nya nämnderna. Överförmyndarnämndens delegationsordning ingår inte i motstridighetsanalysen.
 - **Historiskt djup:** dokument (protokoll, handlingar, årsplaner, årsredovisningar, delårsrapporter, revisionsrapporter, budgetförslag) hämtas från och med 2022. Det täcker mandatperioderna 2022–2026 och 2026–2030.
 - **Ärenden:** ett ärende kan ha flera diarienummer. Behandlingar kopplas via hänvisningar i beslutsunderlaget, och osäkra kopplingar görs manuellt. Se ADR-0003.
 - **Återremisser och kopplingar (#347):** skälen för en återremiss visas direkt under beslutet men skilda från det. Förslag under Överläggning är yrkanden när rubriken Yrkanden saknas. Samma rubrik ger bara ett kopplingsförslag, som en redaktör bekräftar. En redaktör kan koppla behandlingar för hand, med motivering och historik.

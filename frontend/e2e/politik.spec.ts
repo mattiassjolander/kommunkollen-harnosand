@@ -4,7 +4,7 @@ import { API_PORT } from '../playwright.config'
 test.beforeAll(async ({ request }) => {
   test.setTimeout(180_000) // insamlingen tolkar ett femtiotal protokoll
   // Kör insamlingen mot de inspelade svaren från harnosand.se: två protokoll per sida och årsmapp
-  // för vart och ett av de fem organen.
+  // för vart och ett av de sju organen.
   const api = `http://127.0.0.1:${API_PORT}`
   expect((await request.post(`${api}/api/auth/test/redaktor`)).ok()).toBeTruthy()
   expect((await request.post(`${api}/api/insamlingar`)).ok()).toBeTruthy()
@@ -18,9 +18,9 @@ test('från sammanträdeslistan till ett sammanträde och en behandling, med kä
   // Läsning är öppen utan inloggning.
   await expect(page.getByTestId('anvandare').getByRole('button', { name: 'Logga in' })).toBeVisible()
 
-  // Fem organ, 2026 från organens sidor och 2022–2025 ur arkiven.
+  // Sju organ, 2026 från organens sidor och 2022–2025 ur arkiven.
   // Samhällsnämndens två protokoll på sidan är samma sammanträde (hela protokollet och § 145).
-  await expect(page.getByTestId('sammantrade')).toHaveCount(49)
+  await expect(page.getByTestId('sammantrade')).toHaveCount(59)
   await expect(page.getByRole('heading', { level: 2 })).toHaveText(['2026', '2025', '2024', '2023', '2022'])
 
   await page.getByTestId('organ').selectOption('KF')
