@@ -61,7 +61,7 @@ def lagra_dokument(
         (datakalla_id, d.url, version, d.filnamn, d.typ, d.organ, sha, len(d.innehall), d.innehall, hamtad, korning_id),
     ).fetchone()["id"]
 
-    t = tolka(d.innehall)
+    t = tolka(d.innehall, d.organ)
     _lagra_tolkning(conn, d, dokument_id, t, hamtad)
     sammanslagning.varna(conn, hamtad)
     fel = None
@@ -100,7 +100,7 @@ def tolka_om(conn: psycopg.Connection, tolkad: datetime) -> dict[str, int]:
     tolkade = []
     for r in rader:
         d = Dokument(url=r["url"], filnamn=r["filnamn"], typ=r["typ"], organ=r["organ"], innehall=bytes(r["innehall"]))
-        t = tolka(d.innehall)
+        t = tolka(d.innehall, d.organ)
         roll = _roll(d, t)
         if roll == "protokoll" and r["id"] is None and not _ar_bidokument(conn, r["dokument_id"]):
             continue  # ett protokoll som har ersatts
@@ -238,7 +238,7 @@ def _bidokument(conn: psycopg.Connection, sammantrade_id: int) -> None:
     conn.execute("DELETE FROM dokumentnarvaro WHERE sammantrade_id = %s", (sammantrade_id,))
     rader = conn.execute(
         """
-        SELECT d.id, d.innehall FROM sammantradesdokument sd
+        SELECT d.id, d.innehall, d.organ FROM sammantradesdokument sd
         JOIN dokument d ON d.id = sd.dokument_id JOIN sammantrade s ON s.id = sd.sammantrade_id
         WHERE sd.sammantrade_id = %s AND sd.roll = 'paragrafprotokoll' AND sd.dokument_id <> s.dokument_id
         ORDER BY d.id
@@ -252,7 +252,7 @@ def _bidokument(conn: psycopg.Connection, sammantrade_id: int) -> None:
             "SELECT id, paragraf FROM behandling WHERE sammantrade_id = %s ORDER BY ordning", (sammantrade_id,))]
     har = {p for p, *_ in ordning}
     for r in rader:
-        t = tolka(bytes(r["innehall"]))
+        t = tolka(bytes(r["innehall"]), r["organ"])
         egna = [b for b in t.behandlingar if b.paragraf not in har]
         if not egna:
             continue

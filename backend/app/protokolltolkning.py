@@ -264,13 +264,14 @@ def las_sidtexter(pdf: bytes, layout: bool = True) -> tuple[list[str], list[str]
     return lop, lay, True
 
 
-def las_protokolltexter(pdf: bytes, layout: bool = True) -> tuple[list[str], list[str], bool]:
+def las_protokolltexter(pdf: bytes, layout: bool = True, organ: str | None = None) -> tuple[list[str], list[str], bool]:
     """Ett protokolls sidtexter utan uppgifterna som plattformen utelämnar (#355, `utelamnanden`).
 
-    Tolkningen och sökindexet läser protokollen här, så att uppgifterna inte finns i någon av dem."""
+    All läsning av protokollens text går hit, så att uppgifterna inte finns någon annanstans. `organ` är dokumentets
+    organ (`dokument.organ`). Den som har det ska ange det: då används inte texten om nämnden inte känns igen."""
     lop, lay, ocr = las_sidtexter(pdf, layout)
     try:
-        return *utelamnanden.protokolltext(lop, lay), ocr
+        return *utelamnanden.protokolltext(lop, lay, organ), ocr
     except utelamnanden.KanInteUtelamnas as e:
         raise EjLasbar(str(e)) from e
 
@@ -2648,16 +2649,16 @@ def _rattad_forsta_sida(lop: str, layout: str) -> str:
     return "\n".join(rader)
 
 
-def tolka(pdf: bytes) -> Tolkning:
-    """Samma innehåll ger alltid samma tolkning, så resultatet återanvänds inom processen."""
-    return copy.deepcopy(_tolka(pdf))
+def tolka(pdf: bytes, organ: str | None = None) -> Tolkning:
+    """Samma innehåll och organ ger alltid samma tolkning, så resultatet återanvänds inom processen."""
+    return copy.deepcopy(_tolka(pdf, organ))
 
 
 @lru_cache(maxsize=64)
-def _tolka(pdf: bytes) -> Tolkning:
+def _tolka(pdf: bytes, organ: str | None = None) -> Tolkning:
     t = Tolkning()
     try:
-        lop, layout, t.ocr = las_protokolltexter(pdf)
+        lop, layout, t.ocr = las_protokolltexter(pdf, organ=organ)
     except EjLasbar as e:
         t.avvikelser.append(str(e))
         return t

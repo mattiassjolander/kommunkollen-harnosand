@@ -34,7 +34,7 @@ OSAKER_RAD = "[uppgift utelämnad]"
 
 
 class KanInteUtelamnas(Exception):
-    """Paragrafen som ska utelämnas nämns men hittades inte, så protokollets text används inte."""
+    """Reglerna kan inte läggas säkert på protokollets text, så texten används inte."""
 
 
 def _organ(forsta_sidan: str) -> str | None:
@@ -183,9 +183,15 @@ def _utan_paragraf(sidor: list[str], nr: int, rubrik: str) -> list[str]:
 
 # Protokollets text
 
-def protokolltext(lop: list[str], layout: list[str]) -> tuple[list[str], list[str]]:
-    """Protokollets (löptext, layouttext) per sida utan uppgifterna som utelämnas."""
-    organ = _organ(lop[0]) if lop else None
+def protokolltext(lop: list[str], layout: list[str], organ: str | None = None) -> tuple[list[str], list[str]]:
+    """Protokollets (löptext, layouttext) per sida utan uppgifterna som utelämnas.
+
+    `organ` är dokumentets organ. Är det en av nämnderna men första sidan inte går att känna igen som nämndens, till
+    exempel efter ett nytt format eller ett läsfel i OCR, är det osäkert om reglerna fungerar, och texten används inte."""
+    last = _organ(lop[0]) if lop else None
+    if organ in ORGAN and last != organ:
+        raise KanInteUtelamnas("Protokollets första sida känns inte igen som nämndens, så texten används inte")
+    organ = last
     if organ is None:
         return lop, layout
     for nr, rubrik in _protokollets(organ, lop[0]).items():

@@ -135,8 +135,8 @@ def _dokumenttext(conn: psycopg.Connection, dokument_id: int, korning_id: int, o
         return rad
     if omf.extrahera is False or (omf.extrahera is not True and omf.extrahera != korning_id):
         return rad
-    pdf = conn.execute("SELECT innehall FROM dokument WHERE id = %s", (dokument_id,)).fetchone()["innehall"]
-    sidor, ocr, fel = _las_pdf(bytes(pdf))
+    d = conn.execute("SELECT innehall, organ FROM dokument WHERE id = %s", (dokument_id,)).fetchone()
+    sidor, ocr, fel = _las_pdf(bytes(d["innehall"]), d["organ"])
     conn.execute(
         """
         INSERT INTO dokumenttext (dokument_id, sidor, ocr, fel, last) VALUES (%s, %s, %s, %s, now())
@@ -148,9 +148,9 @@ def _dokumenttext(conn: psycopg.Connection, dokument_id: int, korning_id: int, o
     return {"sidor": sidor, "ocr": ocr}
 
 
-def _las_pdf(pdf: bytes) -> tuple[list[str], bool, str | None]:
+def _las_pdf(pdf: bytes, organ: str | None = None) -> tuple[list[str], bool, str | None]:
     try:
-        lop, _, ocr = protokolltolkning.las_protokolltexter(pdf, layout=False)
+        lop, _, ocr = protokolltolkning.las_protokolltexter(pdf, layout=False, organ=organ)
     except protokolltolkning.EjLasbar as e:
         return [], False, str(e)
     return [_rensa(s) for s in lop], ocr, None

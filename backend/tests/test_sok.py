@@ -213,11 +213,11 @@ def test_ombyggnaden_kan_avbrytas_och_aterupptas(api, database_url, monkeypatch)
     lasta = []
     las_pdf = sokindex._las_pdf
 
-    def raknad(pdf: bytes):
+    def raknad(pdf: bytes, organ: str | None = None):
         lasta.append(len(pdf))
         if len(lasta) == 1:
             raise KeyboardInterrupt  # avbruten mitt i
-        return las_pdf(pdf)
+        return las_pdf(pdf, organ)
 
     monkeypatch.setattr(sokindex, "_las_pdf", raknad)
     with db.connect(database_url) as conn:

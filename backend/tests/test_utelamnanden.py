@@ -6,11 +6,13 @@ from datetime import date, datetime, timezone
 
 import psycopg
 import pytest
+from test_behandlingar import sammantrade
 from test_ofn_val import api, inspelad  # noqa: F401  (fixturen api)
 
-from app import protokoll, protokolltolkning, sokindex, utelamnanden
+from app import db, protokoll, protokolltolkning, revisionsanalys, sokindex, utelamnanden
 from app.arenden import rubriknyckel
 from app.protokolltolkning import EjLasbar, _narvaro_med_roller, Tolkning, las_protokolltexter, tolka
+from app.publicering import Ogiltig
 from app.sources.base import Dokument
 from app.utelamnanden import AKTNUMMER, NAMN, OSAKER_RAD, kallelsetext, protokolltext, utan_aktnummer
 
@@ -125,6 +127,84 @@ def test_utan_kand_plats_anvands_inte_protokollets_text(monkeypatch, paragraf_57
         lambda lop, lay, ocr: ([lop[0], "§ 57 ........ 5\n§ 58 ........ 6"], [], ocr))(*las(p, layout)))
     with pytest.raises(EjLasbar):
         las_protokolltexter(pdf())
+
+
+# En nämnd som inte känns igen
+
+
+@pytest.fixture
+def okant_huvud(monkeypatch):
+    """Sidorna som `las_sidtexter` ger: ett protokoll vars första sida inte går att känna igen som nämndens."""
+    sidor = [forsta_sidan("Pim Påhitt, praktikant").replace("Överförmyndarnämnden Härnösand-Kramfors", "Ofvermyndamamnden"),
+             "§ 1\nUttag (Akt 99001)\n"]
+    monkeypatch.setattr(protokolltolkning, "las_sidtexter",
+                        lambda p, layout=True: (list(sidor), list(sidor) if layout else [], False))
+    protokolltolkning._tolka.cache_clear()
+    yield
+    protokolltolkning._tolka.cache_clear()
+
+
+@pytest.mark.parametrize("organ", ["OFN", "VAL"])
+def test_tolkningen_anvander_inte_texten_nar_namnden_inte_kanns_igen(okant_huvud, organ):
+    tolka(b"x")  # utan organ, för att cachen inte får blanda ihop dem
+    t = tolka(b"x", organ)
+    assert not t.tolkad and t.behandlingar == [] and t.narvaro == []
+    [avvikelse] = t.avvikelser
+    assert "känns inte igen" in avvikelse and "Påhitt" not in avvikelse
+
+
+def test_andra_organ_paverkas_inte_av_organet(okant_huvud):
+    assert las_protokolltexter(b"x", organ="SAM") == protokolltolkning.las_sidtexter(b"x")
+
+
+def test_sokindexet_anvander_inte_texten_nar_namnden_inte_kanns_igen(api, database_url, okant_huvud):  # noqa: F811
+    with psycopg.connect(database_url, row_factory=psycopg.rows.dict_row) as conn:
+        [s, *_] = api.get("/api/sammantraden", params={"organ": "OFN"}).json()
+        dokument_id = s["protokoll"]["dokument_id"]
+        conn.execute("DELETE FROM dokumenttext WHERE dokument_id = %s", (dokument_id,))
+        sokindex.bygg(conn)
+        rad = conn.execute("SELECT sidor, fel FROM dokumenttext WHERE dokument_id = %s", (dokument_id,)).fetchone()
+        assert rad["sidor"] == [] and "känns inte igen" in rad["fel"]
+        assert conn.execute("SELECT count(*) AS n FROM sokenhet WHERE typ = 'protokollsida' AND sammantrade_id = %s",
+                            (s["id"],)).fetchone()["n"] == 0
+
+
+# Citat i revisionsanalysen
+
+
+def test_revisionsanalysen_laser_protokollet_utan_uppgifterna(api, database_url, monkeypatch):  # noqa: F811
+    sidor = [forsta_sidan("Pim Påhitt, praktikant"), "§ 1\nUttag (Akt 99001)\n"]
+    monkeypatch.setattr(protokolltolkning, "las_sidtexter", lambda p, layout=True: (list(sidor), [], False))
+    with db.connect(database_url) as conn:
+        conn.execute("DELETE FROM dokumenttext")  # sidtexten är inte indexerad
+        kalla = {"organ": "OFN", "datum": "2025-09-26"}
+        text = "\n".join(revisionsanalys._protokollet(conn, kalla, "källan")["sidor"])
+        assert AKTNUMMER in text and "99001" not in text and "Påhitt" not in text
+        sidor[0] = "Ofvermyndamamnden"
+        with pytest.raises(Ogiltig, match="känns inte igen"):
+            revisionsanalys._protokollet(conn, kalla, "källan")
+
+
+def test_revisionsanalysen_laser_handlingarna_utan_aktnummer(database_url):
+    db.migrate(database_url)
+    url, nu = "https://harnosand.se/h.pdf", datetime.now(timezone.utc)
+    with db.connect(database_url) as conn:
+        gid = conn.execute(
+            "INSERT INTO revisionsgranskning (titel, ar, kalla, typ, organ, skapad) VALUES "
+            "('Prov', 2031, 'rapport', 'fordjupad', '{OFN}', %s) RETURNING id", (nu,)).fetchone()["id"]
+        sid = sammantrade(conn, "OFN", date(2031, 1, 17))
+        conn.execute("INSERT INTO revision_koppling (granskning_id, sammantrade_id, paragraf, grund, underlag, status) "
+                     "VALUES (%s, %s, 1, 'rubrik', 'prov', 'bekraftad')", (gid, sid))
+        conn.execute("INSERT INTO kallelse (organ, datum, typ, titel, url, forst_sedd, senast_sedd) VALUES "
+                     "('OFN', '2031-01-17', 'handlingar', 'Handlingar', %s, %s, %s)", (url, nu, nu))
+
+        def kalla(text: str) -> dict:
+            v = {"typ": "handlingar", "url": url, "sida": 1, "text": text}
+            return revisionsanalys._kalla(conn, v, "svaret", "OFN", gid, {}, lambda u, s: ["Uttag för akt 99001 är klart."])
+
+        assert kalla(f"Uttag för {AKTNUMMER} är klart.")["citat"] == f"Uttag för {AKTNUMMER} är klart."
+        with pytest.raises(Ogiltig, match="ordagrant"):
+            kalla("Uttag för akt 99001 är klart.")
 
 
 def test_paragrafen_i_api_sokning_och_kopia(paragraf_57, api, database_url):  # noqa: F811

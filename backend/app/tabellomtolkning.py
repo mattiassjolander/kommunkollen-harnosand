@@ -69,7 +69,7 @@ def protokollen(conn, fran: date) -> list[Andring]:
     ut: list[Andring] = []
     dokument = conn.execute(
         """
-        SELECT DISTINCT ON (d.url) d.id, d.innehall FROM dokument d
+        SELECT DISTINCT ON (d.url) d.id, d.innehall, d.organ FROM dokument d
         WHERE d.typ IN ('protokoll', 'paragrafprotokoll')
           AND EXISTS (SELECT 1 FROM behandling b JOIN sammantrade s ON s.id = b.sammantrade_id
                       WHERE (b.dokument_id = d.id OR (b.dokument_id IS NULL AND s.dokument_id = d.id))
@@ -79,7 +79,7 @@ def protokollen(conn, fran: date) -> list[Andring]:
         (fran,),
     ).fetchall()
     for d in dokument:
-        t = tolka(bytes(d["innehall"]))
+        t = tolka(bytes(d["innehall"]), d["organ"])
         lagrade = conn.execute(
             """
             SELECT b.id, b.paragraf, b.beslut, b.olasta_tabeller, s.organ, s.datum FROM behandling b

@@ -233,6 +233,9 @@ Reglerna gäller bara de här nämnderna, så de andra organens tolkning är of�
 - **Praktikanter, studerande och sommarjobbare** bland de närvarande visas med sin roll, utan namn. Namnet utelämnas i hela protokollet. Tjänstepersoner i löptext visas inte i närvarolistan, som i övriga protokoll, och då står rollen bara i protokollets text i sökningen. Kan namnet inte skiljas ut utelämnas raden, och det blir en avvikelse.
 - **Paragrafer utan text**: paragraferna i `PARAGRAFER` visas med nummer, rubrik och en länk till kommunens protokoll. Behandlingen har `text_utelamnad` i API:t. Plattformens kopia av protokollet lämnas inte ut: `kopia` är null och `/api/dokument/{id}` leder till kommunens fil. Nämns paragrafen men går inte att hitta i texten används inte protokollets text alls, och det blir en avvikelse. Efter en ändring i listan behövs `python -m app.tolka_om` och `python -m app.sokindex --bygg-om`.
 
+- **Känns nämnden inte igen** på protokollets första sida, till exempel efter ett nytt format eller ett läsfel i OCR, används inte protokollets text, varken i tolkningen, sökindexet eller revisionsanalysen. Sammanträdet visas då utan tolkning, med en avvikelse. Det avgörs av dokumentets organ (`dokument.organ`).
+- **Citat i revisionsanalysen** jämförs med texten efter reglerna, både i protokoll och i nämndernas handlingar.
+
 I övrigt lämnas PDF-kopiorna ut oförändrade.
 
 **Äldre kopior.** Kommunens webbplats har kvar tre äldre filer för sammanträden som har en nyare. De länkas inte från nämndernas sidor och hämtas därför inte. Skulle en sådan fil hämtas hör den till samma sammanträde, eftersom organ, datum och starttid är desamma.

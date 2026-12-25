@@ -105,8 +105,8 @@ def test_paragraftexten_sparas_och_visas(api, database_url, monkeypatch):  # noq
     paragraf = behandling(api, "2026-06-15", 109)["paragraf"]
     riktig = protokoll.tolka
 
-    def med_text(pdf: bytes):
-        t = riktig(pdf)
+    def med_text(pdf: bytes, organ: str | None = None):
+        t = riktig(pdf, organ)
         for b in t.behandlingar:
             if b.paragraf == paragraf:
                 b.beslut, b.paragraftext = None, "Inga frågor har inkommit."

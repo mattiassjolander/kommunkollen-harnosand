@@ -140,8 +140,8 @@ def test_rubriken_ur_arendelistan_sparas_och_visas(api, database_url, monkeypatc
     paragraf = behandling(api, "2026-06-15", 109)["paragraf"]
     riktig = protokoll.tolka
 
-    def med_markering(pdf: bytes):
-        t = riktig(pdf)
+    def med_markering(pdf: bytes, organ: str | None = None):
+        t = riktig(pdf, organ)
         for b in t.behandlingar:
             if b.paragraf == paragraf:
                 b.rubrik, b.rubrik_ur_arendelistan = "Rubrik ur listan", True
