@@ -477,6 +477,10 @@ _Avoid_: Användare, tillåtelselista (om tabellen)
 Ett **konto** utan rollen redaktör eller utgivare. Med `LASARKONTON=true` får varje Google-konto som klarar inloggningen ett läsarkonto vid första inloggningen. Det sparar bara e-postadress, namn, när kontot skapades och när det senast loggade in, och läsarens val: **följda organ** och **bevakningar** (#307). Läsaren tar själv bort det på sidan **Mitt konto**, och det gallras efter 12 månader utan inloggning. Redaktionen ser bara antalet läsarkonton (#306).
 _Avoid_: Användarkonto, prenumerant
 
+**Öppen startsida**:
+Sidan som den som inte är inloggad ser när läsningen kräver inloggning, också på en länk till en stängd sida. Den beskriver Kommunkollen och har inloggningen, men inga uppgifter ur protokollen (#367).
+_Avoid_: Startsida (om Översikt), inloggningssida
+
 **Jävsdeklaration**:
 Det som varje redaktör och utgivare redovisar på Om-sidan: partimedlemskap, politiska uppdrag och anställning eller uppdrag i kommunen. Inga fält får vara tomma, och "Inga" är ett giltigt svar.
 

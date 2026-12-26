@@ -84,7 +84,7 @@ const epostIfylld = computed(() => !arPlatshallare(u.epost))
         <strong>Automatiskt med axe.</strong> Verktyget axe kontrollerar huvudvyerna mot WCAG 2.2 nivå AA, i både
         ljust och mörkt läge. Det är ett högre mål än WCAG 2.1 och tar bland annat med målstorleken: knappar, chips och
         andra klickbara mål är minst 24 × 24 pixlar eller har lika stort avstånd till nästa mål. Kontrollerna körs vid varje ändring av webbplatsen, och en ändring som ger ett fel
-        kan inte publiceras. Huvudvyerna är Översikt, Sammanträden, ett sammanträde, en paragraf, Sök, Ledamöter,
+        kan inte publiceras. Huvudvyerna är startsidan före inloggningen, Översikt, Sammanträden, ett sammanträde, en paragraf, Sök, Ledamöter,
         Ekonomi, Kalender och sidorna under Om Kommunkollen, och dessutom Kommande ärenden, Statistik,
         Skatteunderlagsprognos och Ekonomiska flöden. Översikt kontrolleras också med vart och ett av högtidstemana,
         och Kalender i alla sina vyer och med detaljpanelen öppen, på dator och mobil. Målstorleken kontrolleras också i

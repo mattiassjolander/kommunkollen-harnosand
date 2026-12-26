@@ -144,11 +144,12 @@ const router = createRouter({
     ...Object.entries(FLYTTADE).map(
       ([fran, till]): RouteRecordRaw => ({ path: fran, redirect: (to) => ({ path: till, query: to.query, hash: to.hash }) }),
     ),
-    // Om Kommunkollen (#197), Integritet (#198) och Tillgänglighet (#199).
-    { path: '/om', component: OmView, meta: { titel: 'Om Kommunkollen' } },
+    // Om Kommunkollen (#197), Integritet (#198) och Tillgänglighet (#199). Med `oppen` går sidan att läsa utan
+    // inloggning också när läsningen kräver den (#367). Det sidan hämtar ur API:t måste då vara öppet där.
+    { path: '/om', component: OmView, meta: { titel: 'Om Kommunkollen', oppen: true } },
     { path: '/datakallor', component: DatakallorView, meta: { titel: 'Datakällor' } },
-    { path: '/integritet', component: IntegritetView, meta: { titel: 'Integritet' } },
-    { path: '/tillganglighet', component: TillganglighetView, meta: { titel: 'Tillgänglighet' } },
+    { path: '/integritet', component: IntegritetView, meta: { titel: 'Integritet', oppen: true } },
+    { path: '/tillganglighet', component: TillganglighetView, meta: { titel: 'Tillgänglighet', oppen: true } },
     { path: '/sok', component: SokView, meta: { titel: 'Sök' } },
     { path: '/nytt', component: NyttView, meta: { titel: 'Nytt sedan senast' } },
     // Mitt konto (#306): det som sparas om kontot, och läsaren tar bort sitt läsarkonto. Länken finns i användarrutan.

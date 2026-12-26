@@ -90,15 +90,15 @@ Hur SKR:s skatteunderlagsprognos hämtas och räknas om för Härnösand står i
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google-inloggning. Utan klient-id är den avstängd. |
 | `AUTH_ANVANDARE` | Kontona att börja med: `epost=roll+roll; epost=roll`. Roller: `lasare`, `redaktor`, `utgivare`. Läses in en gång, när tabellen med konton är tom. Sedan hanterar utgivaren kontona på sidan Redaktionen (#270). |
 | `PUBLIK_URL` | Adressen användarna når appen på, om den skiljer sig från förfrågans (styr Googles redirect-adress). Med en https-adress lägger nginx också in delningstaggarna för sociala medier (se docs/drift.md). |
-| `LASARKONTON` | Standard `false`: bara kontona i tabellen släpps in. `true` ger varje Google-konto som klarar inloggningen och saknar konto ett läsarkonto med rollen `lasare` (#306). Vilka som klarar inloggningen styrs då av testanvändarna i Google Cloud Console, se [docs/drift.md](docs/drift.md#sluten-testlansering). |
-| `ANONYM_LASNING` | Standard `true`: läsning är öppen utan inloggning. `false` stänger allt läsande bakom inloggning, även `/api/kalender` och `/api/status`. Bara inloggningen, `/api/halsa` och kalenderflödena (`/kalender/*.ics`, #291) är öppna. nginx skickar då `X-Robots-Tag: noindex, nofollow` och `robots.txt` med `Disallow: /`. Skrivning kräver alltid inloggning. |
+| `LASARKONTON` | Standard `false`: bara kontona i tabellen släpps in. `true` ger varje Google-konto som klarar inloggningen och saknar konto ett läsarkonto med rollen `lasare` (#306). Alla med ett Google-konto kan då logga in, se [docs/drift.md](docs/drift.md#öppna-för-alla-med-google-konto). |
+| `ANONYM_LASNING` | Standard `true`: läsning är öppen utan inloggning. `false` stänger allt läsande bakom inloggning, även `/api/kalender` och `/api/status`. Bara inloggningen, `/api/halsa`, jävsdeklarationen (`/api/redaktionen`, #367) och kalenderflödena (`/kalender/*.ics`, #291) är öppna, och startsidan, Om, Integritet och Tillgänglighet går att läsa. nginx skickar då `X-Robots-Tag: noindex, nofollow` och `robots.txt` med `Disallow: /`. Skrivning kräver alltid inloggning. |
 | `TESTENV` | `true` ger testinloggning utan lösenord. På som standard i `npm run dev`, aldrig på en publik server. |
 | `BACKUP_MAL` | Plats utanför servern för den dagliga säkerhetskopian: monterad katalog eller `värd:katalog` över SSH. Se [docs/drift.md](docs/drift.md). |
 | `BACKUP_KATALOG`, `BACKUP_DAGAR`, `BACKUP_SSH_NYCKEL` | Lokal katalog för dumparna (standard `/opt/kommunkollen/backup`), antal dagar de sparas (standard 14) och SSH-nyckel för `BACKUP_MAL`. |
 
 ## Inloggning
 
-Under den slutna testlanseringen på `https://kommunkollen.mattiastech.se` är läsningen stängd (`ANONYM_LASNING=false`), och bara inbjudna Google-konton kan logga in. Lanseringen steg för steg står i [docs/drift.md](docs/drift.md#sluten-testlansering).
+På `https://kommunkollen.mattiastech.se` kräver läsningen inloggning med ett Google-konto (`ANONYM_LASNING=false`). Med `LASARKONTON=true` får alla nya läsare ett läsarkonto. Stegen för att öppna står i [docs/drift.md](docs/drift.md#öppna-för-alla-med-google-konto).
 
 Som standard är läsning öppen för alla. Inloggning krävs för att skriva, till exempel starta insamling, och bara Google-konton som finns bland kontona släpps in. Kontona står i databasen. Vid den första starten, när tabellen är tom, läses de in från `AUTH_ANVANDARE`. Sedan lägger utgivaren till, ändrar och tar bort konton under Redaktion › Redaktionen. Rollerna läses vid varje förfrågan, så en ändring gäller direkt och en borttagen person loggas ut vid nästa anrop. `AUTH_ANVANDARE` finns kvar som reserv: töms tabellen läses listan in igen vid nästa start.
 
@@ -110,7 +110,7 @@ Som standard är läsning öppen för alla. Inloggning krävs för att skriva, t
 
 Så skapas Google-klienten:
 
-1. I [Google Cloud Console](https://console.cloud.google.com/apis/credentials): skapa ett projekt och konfigurera OAuth-samtyckesskärmen (Extern, testläge räcker; lägg till kontona som testanvändare).
+1. I [Google Cloud Console](https://console.cloud.google.com/apis/credentials): skapa ett projekt och konfigurera OAuth-samtyckesskärmen (*External*, bara `openid`, `email` och `profile`).
 2. Skapa ett OAuth-klient-id av typen *Webbapplikation*.
 3. Lägg till den auktoriserade omdirigerings-URI:n där appen nås, följt av `/api/auth/google/callback`, till exempel:
    - `http://localhost:5173/api/auth/google/callback` (`npm run dev`)

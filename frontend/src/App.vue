@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import {
   hamtaInloggningsmetod,
   hamtaJag,
@@ -17,18 +17,23 @@ import Sokruta from './components/Sokruta.vue'
 import Statusindikator from './components/Statusindikator.vue'
 import Hogtidsrad from './components/Hogtidsrad.vue'
 import Notisikon from './components/Notisikon.vue'
+import OppenRam from './components/OppenRam.vue'
 import { aterstallUrval } from './lasarval'
 import Hogtidssymbol from './components/Hogtidssymbol.vue'
 import Temavaljare from './components/Temavaljare.vue'
 import Tomteluva from './components/Tomteluva.vue'
 import { useHogtidstema } from './hogtidstema'
-import { LANKRAD } from './navigering'
+import { malEfterInloggning } from './inloggning'
+import { dokumenttitel, LANKRAD } from './navigering'
 import LoggaIn from './views/LoggaIn.vue'
+import OppenStartsida from './views/OppenStartsida.vue'
 
 const jag = ref<Jag | null>(null)
 const metod = ref<Inloggningsmetod | null>(null)
-// Inloggningssidan visas när läsning kräver inloggning, när man klickat "Logga in",
-// eller när Google-inloggningen kom tillbaka med ett fel.
+const route = useRoute()
+const router = useRouter()
+// Med öppen läsning visas inloggningssidan när man klickat "Logga in", eller när Google-inloggningen kom tillbaka med
+// ett fel.
 const visaInloggning = ref(new URLSearchParams(window.location.search).has('fel'))
 
 async function kontrollera() {
@@ -37,7 +42,15 @@ async function kontrollera() {
 }
 
 const oppenLasning = computed(() => metod.value?.anonym_lasning ?? false)
-const kraverInloggning = computed(() => !jag.value && (!oppenLasning.value || visaInloggning.value))
+// Kräver läsningen inloggning ser den som inte är inloggad bara de öppna sidorna (`oppen` i main.ts). På alla andra
+// adresser visas den öppna startsidan, och adressen är kvar så att läsaren kommer dit efter inloggningen (#367).
+const stangd = computed(() => !!metod.value && !jag.value && !oppenLasning.value)
+const visaStartsida = computed(() => stangd.value && !route.meta.oppen)
+watch([visaStartsida, () => route.path], ([visas], [visades]) => {
+  if (visas) document.title = 'Kommunkollen Härnösand'
+  else if (visades) document.title = dokumenttitel(route.path, route.meta.titel as string | undefined)
+  if (stangd.value && !route.hash) window.scrollTo(0, 0)
+}, { flush: 'post' })
 
 /** Anropas av vyer som får 401 (t.ex. när sessionen gått ut). */
 function utloggad() {
@@ -58,11 +71,12 @@ const { tema: hogtid, visaTeman, sattVisaTeman } = useHogtidstema()
 async function loggaUtOchStanna() {
   await loggaUt()
   jag.value = null
+  if (stangd.value) await router.push('/')
 }
 
 function avbrytInloggning() {
   visaInloggning.value = false
-  history.replaceState(null, '', window.location.pathname)
+  void router.replace(malEfterInloggning(route.fullPath))
 }
 
 // Antal som väntar i Redaktion: rättelser som inte är publicerade, kopplingsförslag och namnförslag.
@@ -92,7 +106,6 @@ async function raknaVantande() {
 }
 
 // Smal skärm (design.md *Navigering*): navigeringen fälls ihop till en menyknapp i sidhuvudet.
-const route = useRoute()
 const menyOppen = ref(false)
 const menyknapp = ref<HTMLButtonElement | null>(null)
 const meny = ref<HTMLElement | null>(null)
@@ -129,13 +142,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tangent))
 
 <template>
   <template v-if="metod">
-    <LoggaIn
-      v-if="kraverInloggning"
-      :metod="metod"
-      :kan-avbryta="oppenLasning"
-      @inloggad="kontrollera"
-      @avbryt="avbrytInloggning"
-    />
+    <OppenRam v-if="stangd" :startsida="visaStartsida">
+      <OppenStartsida v-if="visaStartsida" :metod="metod" @inloggad="kontrollera" />
+      <RouterView v-else />
+    </OppenRam>
+    <LoggaIn v-else-if="!jag && visaInloggning" :metod="metod" @inloggad="kontrollera" @avbryt="avbrytInloggning" />
     <div v-else class="ram" :class="{ 'meny-oppen': menyOppen }">
       <a class="hoppa" href="#innehall" data-testid="hoppa-till-innehall">Hoppa till innehållet</a>
       <aside id="navigering" ref="meny" class="nav" aria-label="Navigering">

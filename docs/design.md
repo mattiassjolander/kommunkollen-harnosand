@@ -7,7 +7,7 @@ Ramen runt datan hämtar accentens blå, logotyperna och bilden på Översikt ur
 ## Principer
 
 1. **Neutral avsändare.** Ingen partifärg används som profilfärg, accent eller dekor. Partifärger förekommer bara där de märker ut ett parti (se *Partifärger*). Accenten är platsvarumärkets blå, som ligger nära Liberalernas och Moderaternas färger. Därför står ett parti alltid med förkortning, och partifärg visas aldrig i samma roll som accenten (länk, knapp, vald flik).
-2. **Data före dekor.** Inga gradienter eller illustrationer. Ytor är plana, linjer tunna, och färg används bara när den bär information. Undantaget är en bild ur platsvarumärket som sidhuvud på Översikt, med fotokredit.
+2. **Data före dekor.** Inga gradienter eller illustrationer. Ytor är plana, linjer tunna, och färg används bara när den bär information. Undantaget är en bild ur platsvarumärket som sidhuvud på Översikt och på den öppna startsidan, med fotokredit.
 3. **Källan syns alltid.** Varje värde, diagram och tabell har en synlig källrad (källa, avsedd period, hämtad). Källhänvisningen är en del av designen, inte en fotnot som göms.
 4. **Osäkerhet syns visuellt.** Det ska gå att se på ett ögonkast om något är belagt, uppskattat eller AI-analys (se *Säkerhetsmarkeringar*).
 5. **Desktop-first och informationstät**, men aldrig trång: tydlig hierarki, generösa marginaler runt sektioner och kompakt inuti tabeller.
@@ -411,6 +411,14 @@ Startsidan (`/`, `OversiktView.vue`) är en översikt över hela plattformen, in
 - **Rutnätet** är 4 × 2 på dator, två kolumner under 1200 px och en kolumn under 600 px.
 - **Nyckeltalen** har en egen ingress: "Senaste värdet för de viktigaste nyckeltalen och förändringen mot året före, i löpande priser." Under korten står länken *Se hur pengarna fördelas i Ekonomiska flöden*.
 - **Datainsamling** är en panel med länken *Status per datakälla*. Det finns ingen separat genvägsrad: Ekonomi är ett kort i katalogen, Ekonomiska flöden en länk under nyckeltalen och Datakällor länken i panelen.
+
+## Den öppna startsidan
+
+Den som inte är inloggad möter den öppna startsidan (`OppenStartsida.vue`) när läsningen kräver inloggning (#367), också på en länk till en stängd sida.
+
+- **Ramen** (`OppenRam.vue`) är gemensam med Om, Integritet och Tillgänglighet före inloggningen: det blå sidhuvudet med namnet, *Logga in* (inte på startsidan) och temaknappen, innehållet i högst 1120 px, och sidfoten med avsändartexten och länkarna till de tre sidorna. Den har ingen meny, sökruta eller statusrad, eftersom de leder till stängda sidor.
+- **Ordningen** är bilden ur platsvarumärket, rubriken och ingressen, rutan *Logga in för att läsa*, *Det här kan du göra* och tre kort: *Vem står bakom?*, *Varför behöver jag logga in?* och *Vad sparas om mig?* Rutan står till höger på dator, och under 900 px direkt efter ingressen.
+- **Inga uppgifter ur protokollen** visas, varken på sidan eller i dokumentets titel. På en länk till en stängd sida säger rutan att läsaren kommer dit efter inloggningen.
 
 ## Nyhetslistan
 

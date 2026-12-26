@@ -36,7 +36,10 @@ def kontorad(database_url, epost: str) -> dict | None:
 
 def test_en_ny_google_anvandare_far_ett_lasarkonto_med_lasarkonton_true(database_url, google):
     api = app_med_lasarkonton(database_url, google)
-    assert logga_in_med_google(api, google, email="Eva@Example.se", name="Eva Ek") == "/"
+    assert api.get("/api/auth/metod").json()["lasarkonton"] is True
+    # Den nya läsaren kommer direkt till sidan i djuplänken (#367).
+    mal = "/politik/arenden/7"
+    assert logga_in_med_google(api, google, mal=mal, email="Eva@Example.se", name="Eva Ek") == mal
     assert api.get("/api/auth/jag").json() == {"epost": EVA, "namn": "Eva Ek", "roller": ["lasare"]}
     assert api.get(SERIE).status_code in (200, 404)  # läsare: släpps in
     assert api.post("/api/insamlingar").status_code == 403

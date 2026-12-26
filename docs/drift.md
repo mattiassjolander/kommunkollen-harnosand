@@ -41,30 +41,33 @@ ssh kommunkollen "cd /opt/kommunkollen && TAG=\$(docker inspect kommunkollen-bac
 
 `TAG` måste anges när tjänsterna skapas på nytt med `docker compose up`. Utan den letar compose efter taggen `latest`, som inte finns på servern, och försöker bygga från källkod som inte heller finns där. Kommandot ovan hämtar taggen från den backend som körs. `docker compose restart` och `stop` behöver ingen tagg.
 
-## Sluten testlansering
+## Läsning efter inloggning
 
-Inbjudna testpersoner når appen på `https://kommunkollen.mattiastech.se` via en Cloudflare-tunnel (#220). Tunneln körs redan på en annan maskin i hemnätverket och pekar på servern via `http://192.168.1.11:80`. Ingen port öppnas i routern, och ingen tunnel körs i appens compose-fil. Bara Google-konton som finns bland kontona kan logga in (de läses in från `AUTH_ANVANDARE` vid första starten och hanteras sedan under Redaktion › Redaktionen, #270), och ingenting går att läsa utan inloggning, förutom inloggningen och `/api/halsa`.
+Appen nås på `https://kommunkollen.mattiastech.se` via en Cloudflare-tunnel (#220). Tunneln körs redan på en annan maskin i hemnätverket och pekar på servern via `http://192.168.1.11:80`. Ingen port öppnas i routern, och ingen tunnel körs i appens compose-fil.
+
+Beslut 2026-12-26 (#367): alla ska kunna använda Kommunkollen, men läsaren loggar in med sitt Google-konto. Läsningen är alltså stängd utan inloggning (`ANONYM_LASNING=false`), och nya läsare får ett läsarkonto (`LASARKONTON=true`). Tills öppningen är gjord är `LASARKONTON=false`, och då kan bara den som har ett konto logga in. Stegen står under *Öppna för alla med Google-konto*.
 
 **Hur det fungerar**
 
-- Med `ANONYM_LASNING=false` kräver alla läsande endpoints inloggning, även `/api/kalender` och `/api/status`. Undantaget är kalenderflödena `/kalender/{flöde}.ics` och ics-filen för ett sammanträde, `/kalender/sammantraden/{id}.ics`, som är öppna oavsett `ANONYM_LASNING` (#291). Kalenderappar kan inte logga in, och flödena innehåller bara uppgifter som kommunen själv publicerar. Adresserna har ingen personlig token. Prenumerationen visas alltid på sidan Kalender. Testet `backend/tests/test_oppna_routes.py` anropar varje route utan inloggning och fallerar om någon annan route än de som står i listan är öppen.
+- Med `ANONYM_LASNING=false` kräver alla läsande endpoints inloggning, även `/api/kalender` och `/api/status`. Undantaget är kalenderflödena `/kalender/{flöde}.ics` och ics-filen för ett sammanträde, `/kalender/sammantraden/{id}.ics`, som är öppna oavsett `ANONYM_LASNING` (#291). Kalenderappar kan inte logga in, och flödena innehåller bara uppgifter som kommunen själv publicerar. Adresserna har ingen personlig token. Prenumerationen visas alltid på sidan Kalender. Jävsdeklarationen, `/api/redaktionen`, är också öppen (#367), eftersom Om-sidan visar den. Den har inga e-postadresser. Testet `backend/tests/test_oppna_routes.py` anropar varje route utan inloggning och fallerar om någon annan route än de som står i listan är öppen.
 - nginx skickar `X-Robots-Tag: noindex, nofollow` och `robots.txt` med `Disallow: /` medan läsningen är stängd. Värdet kommer från `ANONYM_LASNING`, som compose ger både backend och frontend. Tjänsterna som hämtar förhandsvisningar av delade länkar får ändå hämta sidorna och delningsbilden, men inte `/api` (se Delning i sociala medier nedan).
-- Inloggningssidan säger: "Testversion för inbjudna. Vi sparar din e-postadress och ditt namn från Google för inloggningen."
-- Testpersonerna får rollen `lasare`, antingen genom tillåtelselistan eller som läsarkonton (se Läsarkonton nedan). Redaktionsarbetet kräver två olika Google-konton, ett med rollen `redaktor` och ett med `utgivare` (ADR-0002). E-postadresserna står bara i `.env` på servern.
+- Den som inte är inloggad ser den öppna startsidan, som beskriver Kommunkollen och har inloggningen. Om, Integritet och Tillgänglighet går också att läsa utan inloggning (`oppen` i `frontend/src/main.ts`). En djuplänk till en annan sida visar startsidan.
+- Efter inloggningen kommer läsaren till sidan i djuplänken. Målet skickas med till `/api/auth/google/start?mal=…`, kontrolleras på servern (bara en sökväg på den egna webbplatsen godtas) och sparas i sessionskakan tills inloggningen är klar. nginx loggar inte den adressen, eftersom målet kan vara en sökning.
+- Redaktionsarbetet kräver två olika Google-konton, ett med rollen `redaktor` och ett med `utgivare` (ADR-0002). E-postadresserna står bara i `.env` på servern.
 
 **Läsarkonton (#306)**
 
 Med `LASARKONTON=true` får varje Google-konto som klarar inloggningen och inte redan har ett konto ett läsarkonto med rollen `lasare`. Läsaren behöver då inte stå bland kontona. Standard är `false`, och då släpps bara kontona i tabellen in, som förut.
 
-- **Vem som släpps in styrs av Google.** Så länge OAuth-appen i Google Cloud Console har publiceringsstatusen *Testing* kan bara de Google-konton som står bland testanvändarna (Google Auth Platform → Audience → Test users) logga in. Bjud in en läsare genom att lägga till hens Google-konto där. Google tillåter högst 100 testanvändare. Ta bort en läsare därifrån för att stoppa nya inloggningar. Ett läsarkonto som redan finns tar läsaren själv bort på sidan Mitt konto, och det gallras annars efter 12 månader utan inloggning.
-- **Publicera inte appen i Google med `LASARKONTON=true`.** När appen publiceras (*In production*) klarar alla Google-konton inloggningen, och alla skulle få ett läsarkonto. Sätt först `LASARKONTON=false`, eller låt det vara så, om appen ska publiceras utan att läsningen öppnas för alla.
+- **Testanvändarna i Google stoppar ingen.** Listan över testanvändare gäller inte appar som bara begär `openid`, `email` och `profile`, och det är allt Kommunkollen begär. Det står i [Googles hjälp](https://support.google.com/cloud/answer/15549945) (läst 2026-12-26, inte provat). Räkna därför med att `LASARKONTON=true` släpper in alla med ett Google-konto direkt, också medan appen har publiceringsstatusen *Testing*. Det är `LASARKONTON` och kontona i tabellen som styr vem som kommer in, inte Google.
+- **Stoppa nya läsare** med `LASARKONTON=false` och en omstart. Läsarkonton som redan finns kan fortfarande logga in. Ett läsarkonto tar läsaren själv bort på sidan Mitt konto, och det gallras annars efter 12 månader utan inloggning.
 - Läsningen kräver fortfarande inloggning (`ANONYM_LASNING=false`).
 - Om ett läsarkonto sparas e-postadressen och namnet från Google, när kontot skapades och när det senast loggade in (datum). Läsaren tar bort kontot på sidan Mitt konto (`/konto`), och då raderas kontot och läsmarkeringen direkt. Inloggningsloggen behåller sina rader med den pseudonyma koden och gallras efter 3 månader.
 - Schemaläggaren gallrar läsarkonton som inte har loggat in på 12 månader, också när schemat för insamlingen är avstängt.
 - Följda organ, bevakade ärenden (#307) och notisinställningar (#308, tabellen `avstangd_notis`) sparas med kontots pseudonyma kod och raderas med kontot, också när det gallras. Schemaläggaren tar dessutom bort val vars kod inte hör till något konto, till exempel efter en ändrad e-postadress eller ett nytt `SESSION_SECRET`. Ett nytt `SESSION_SECRET` raderar alltså alla val. Valen står i anropens innehåll, inte i adressen, så de hamnar inte i serverloggen.
 - Sidan Redaktionen visar bara redaktionens konton och antalet läsarkonton, aldrig läsarnas e-postadresser eller val. Utgivaren ger en läsare rollen redaktör genom att lägga till ett konto med läsarens e-postadress. Läsarkontot blir då redaktionens och räknas inte längre som läsarkonto. Med `LASARKONTON=false` syns läsarna på sidan Redaktionen som förut, eftersom utgivaren själv hanterar dem där.
 
-**Före lanseringen (i Cloudflare och Google)**
+**Grundinstallationen (i Cloudflare och Google)**
 
 1. Cloudflare Zero Trust → Networks → Tunnels: lägg till det publika hostnamnet `kommunkollen.mattiastech.se` i den befintliga tunneln, med tjänsten `http://192.168.1.11:80`.
 2. Cloudflare → `mattiastech.se` → SSL/TLS → Edge Certificates: slå på *Always Use HTTPS* och HSTS.
@@ -86,7 +89,7 @@ Med `LASARKONTON=true` får varje Google-konto som klarar inloggningen och inte 
    PUBLIK_URL=https://kommunkollen.mattiastech.se
    SESSION_HTTPS_ONLY=true
    ANONYM_LASNING=false
-   LASARKONTON=true   # om läsarna ska släppas in via testanvändarna i Google, se Läsarkonton ovan
+   LASARKONTON=false   # true släpper in alla med Google-konto, se Öppna för alla med Google-konto nedan
    TESTENV=false
    BACKUP_MAL=<plats utanför servern>
    ```
@@ -100,14 +103,33 @@ Med `LASARKONTON=true` får varje Google-konto som klarar inloggningen och inte 
 
 4. Kontrollera:
    - `https://kommunkollen.mattiastech.se/api/halsa` svarar via tunneln.
-   - Inloggning med Google fungerar, och ett konto som inte står i listan får beskedet att det saknar åtkomst.
-   - Utan inloggning: `curl -s -o /dev/null -w '%{http_code}\n' https://kommunkollen.mattiastech.se/api/status` ger 401. `/api/halsa` och `/kalender/alla.ics` ger 200.
+   - Inloggning med Google fungerar, och med `LASARKONTON=false` får ett konto som inte står i listan beskedet att det saknar åtkomst.
+   - Utan inloggning: `curl -s -o /dev/null -w '%{http_code}\n' https://kommunkollen.mattiastech.se/api/status` ger 401. `/api/halsa`, `/api/redaktionen` och `/kalender/alla.ics` ger 200.
    - `curl -sI https://kommunkollen.mattiastech.se/ | grep -i x-robots-tag` ger `noindex, nofollow`, och `/robots.txt` innehåller `Disallow: /` för `User-agent: *`.
    - Säkerhetsheaders: `curl -sI https://kommunkollen.mattiastech.se/` har bland annat `content-security-policy` och `strict-transport-security` (från Cloudflare).
    - Testinloggningen finns inte: `curl -s -o /dev/null -w '%{http_code}\n' -X POST https://kommunkollen.mattiastech.se/api/auth/test/lasare` ger 404.
    - Säkerhetskopian körs och går att läsa tillbaka (se nedan).
 
-**Öppna sidan för alla:** sätt `ANONYM_LASNING=true` och starta om. Om-sidan och integritetspolicyn (#197–#199) ska finnas innan dess.
+### Öppna för alla med Google-konto
+
+Görs i den här ordningen (#200, #367). Steg 2–5 gör användaren själv eller säger ja till.
+
+1. Personnummer i protokollstext (#360) och den öppna startsidan (#367) är driftsatta. Kontrollera i ett privat fönster att `/`, `/om`, `/integritet` och `/tillganglighet` går att läsa utan inloggning, och att `/politik` visar startsidan.
+2. Ta en säkerhetskopia: `ssh kommunkollen "systemctl start kommunkollen-backup"`.
+3. Publicera OAuth-appen i [Google Cloud Console](https://console.cloud.google.com/auth/branding):
+   - *Branding*: appens namn, supportadress, startsidan `https://kommunkollen.mattiastech.se/`, integritetspolicyn `https://kommunkollen.mattiastech.se/integritet` och den auktoriserade domänen `mattiastech.se`.
+   - *Data access*: bara `openid`, `email` och `profile`. Med fler scopes gäller Googles krav på granskning och varningar.
+   - *Audience*: *External*, och *Publish app* så att statusen blir *In production*.
+   - Ska Google visa appens namn och logotyp krävs varumärkesverifiering. Då ska domänen vara verifierad i Google Search Console med samma Google-konto, och startsidan ska gå att nå utan inloggning, beskriva appen och länka till integritetspolicyn ([Googles krav](https://developers.google.com/identity/protocols/oauth2/production-readiness/brand-verification)). Inloggningen fungerar utan verifieringen, men då visar Google domänen i stället för namnet.
+4. Sätt `LASARKONTON=true` i `/opt/kommunkollen/.env`, låt `ANONYM_LASNING=false` stå kvar och starta om backend (kommandot under Inloggning på servern).
+5. Prova med ett Google-konto som inte har något konto i Kommunkollen. Öppna en djuplänk, till exempel `/politik/kalender`, i ett privat fönster och logga in. Du ska komma till kalendern med rollen läsare, och sidan Redaktionen ska räkna ett läsarkonto till. Ta sedan bort kontot på Mitt konto.
+6. Följ larmen om nekade inloggningar första dagarna. Höj `LARM_NEKADE_PER_TIMME` om vanliga avbrutna inloggningar ger larm.
+
+**Tillbaka:** sätt `LASARKONTON=false` och starta om backend.
+
+Sökmotorerna ska fortfarande inte indexera sajten. `noindex` och `robots.txt` följer `ANONYM_LASNING=false` och ligger kvar.
+
+**Läsning helt utan inloggning** (`ANONYM_LASNING=true`) finns kvar i koden men används inte. Den skulle också ta bort `noindex`.
 
 ## Besöksstatistik
 

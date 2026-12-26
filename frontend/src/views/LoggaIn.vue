@@ -1,34 +1,10 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { testinloggning, type Inloggningsmetod } from '../api'
+// Inloggningssidan när läsningen är öppen, för redaktionen. Kräver läsningen inloggning visas OppenStartsida.vue.
+import type { Inloggningsmetod } from '../api'
+import Inloggningsval from '../components/Inloggningsval.vue'
 
-const props = defineProps<{ metod: Inloggningsmetod; kanAvbryta: boolean }>()
+defineProps<{ metod: Inloggningsmetod }>()
 const emit = defineEmits<{ inloggad: []; avbryt: [] }>()
-
-const testroller = computed(() =>
-  // Med öppen läsning finns inget skäl att logga in som läsare.
-  [
-    { roll: 'lasare', namn: 'läsare' },
-    { roll: 'redaktor', namn: 'redaktör' },
-    { roll: 'utgivare', namn: 'utgivare' },
-  ].filter((r) => !(props.metod.anonym_lasning && r.roll === 'lasare')),
-)
-const felkod = new URLSearchParams(window.location.search).get('fel')
-// Läsaren har tagit bort sitt konto på sidan Mitt konto (#306).
-const kontoBorttaget = new URLSearchParams(window.location.search).get('konto') === 'borttaget'
-
-const felmeddelande = computed(() => {
-  if (felkod === 'ej-behorig')
-    return 'Det Google-kontot har inte åtkomst till Kommunkollen. Kontakta den som administrerar plattformen om du behöver åtkomst.'
-  if (felkod === 'inloggning-misslyckades') return 'Inloggningen misslyckades. Försök igen.'
-  return null
-})
-
-async function loggaInSom(roll: string) {
-  await testinloggning(roll)
-  history.replaceState(null, '', window.location.pathname)
-  emit('inloggad')
-}
 </script>
 
 <template>
@@ -38,29 +14,13 @@ async function loggaInSom(roll: string) {
         <span class="namn">Kommunkollen</span>
         <span class="ort">Härnösand</span>
       </div>
-      <p v-if="metod.anonym_lasning" class="text">
+      <p class="text">
         Allt innehåll går att läsa utan inloggning. Inloggning behövs bara för redaktörer och utgivare.
       </p>
-      <p v-else class="text" data-testid="inloggningstext">
-        Testversion för inbjudna. Vi sparar din e-postadress och ditt namn från Google för inloggningen.
-      </p>
 
-      <p v-if="felmeddelande" class="fel" role="alert" data-testid="inloggningsfel">{{ felmeddelande }}</p>
-      <p v-if="kontoBorttaget" class="text" role="status" data-testid="konto-borttaget">
-        Ditt konto är borttaget, och allt som hörde till det.
-      </p>
+      <Inloggningsval :metod="metod" @inloggad="emit('inloggad')" />
 
-      <a v-if="metod.google" class="knapp primar" href="/api/auth/google/start">Logga in med Google</a>
-      <p v-else-if="!metod.test" class="text">Ingen inloggningsmetod är konfigurerad.</p>
-
-      <div v-if="metod.test" class="test">
-        <p class="testetikett">Testmiljö</p>
-        <button v-for="r in testroller" :key="r.roll" class="knapp" type="button" @click="loggaInSom(r.roll)">
-          Logga in som {{ r.namn }} (test)
-        </button>
-      </div>
-
-      <button v-if="kanAvbryta" class="knapp" type="button" @click="emit('avbryt')">
+      <button class="knapp" type="button" @click="emit('avbryt')">
         Fortsätt utan att logga in
       </button>
     </section>
@@ -101,12 +61,6 @@ async function loggaInSom(roll: string) {
   color: var(--ink-secondary);
   margin: 0;
 }
-.fel {
-  margin: 0;
-  color: var(--ink);
-  border-left: 3px solid var(--status-critical);
-  padding-left: 12px;
-}
 .knapp {
   display: block;
   text-align: center;
@@ -121,29 +75,5 @@ async function loggaInSom(roll: string) {
 }
 .knapp:hover {
   background: var(--accent-wash);
-}
-.primar {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--surface-raised);
-  font-weight: 600;
-}
-.primar:hover {
-  background: var(--accent);
-  opacity: 0.9;
-}
-.test {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  border-top: 1px solid var(--line);
-  padding-top: 12px;
-}
-.testetikett {
-  margin: 0;
-  font-size: 12px;
-  color: var(--ink-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 </style>

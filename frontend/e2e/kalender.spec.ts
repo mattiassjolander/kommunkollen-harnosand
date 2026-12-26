@@ -445,22 +445,13 @@ test('ett okänt organ får neutral markering och sitt id i versaler (#166)', as
   expect(kant).toBe(muted)
 })
 
-// Sluten testlansering (#220): med ANONYM_LASNING=false kräver allt inloggning. Backend i e2e har öppen läsning,
+// Med ANONYM_LASNING=false kräver läsningen inloggning (#220). Startsidan då testas i oppen-startsida.spec.ts. Backend i e2e har öppen läsning,
 // så svaret från /api/auth/metod byts ut.
 async function stangdLasning(page: Page) {
   await page.route('**/api/auth/metod', (route) =>
     route.fulfill({ json: { google: true, test: true, anonym_lasning: false } }),
   )
 }
-
-test('inloggningssidan säger att det är en testversion när läsningen är stängd (#220)', async ({ page }) => {
-  await stangdLasning(page)
-  await page.goto('/politik/kalender')
-  await expect(page.getByTestId('inloggningstext')).toHaveText(
-    'Testversion för inbjudna. Vi sparar din e-postadress och ditt namn från Google för inloggningen.',
-  )
-  await expect(page.getByRole('link', { name: 'Logga in med Google' })).toBeVisible()
-})
 
 test('prenumerationen visas och fungerar även när läsningen är stängd (#291)', async ({ page }) => {
   await stangdLasning(page)

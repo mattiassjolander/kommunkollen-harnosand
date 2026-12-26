@@ -4,8 +4,9 @@
 - Kontona i tabellen `konto` anger vilka Google-konton som släpps in och deras roller (#270, konton.py).
   Tillåtelselistan AUTH_ANVANDARE läses in i tabellen en gång, när tabellen är tom, och finns sedan kvar som reserv.
 - Läsarkonton (#306): med LASARKONTON=true får varje Google-konto som klarar inloggningen och saknar konto ett
-  läsarkonto. Vilka som klarar inloggningen styrs då av testanvändarna i Google Cloud Console (docs/drift.md).
-  Standard är false, och då släpps bara kontona i tabellen in.
+  läsarkonto. Listan över testanvändare i Google stoppar ingen, eftersom appen bara begär openid, email och profile
+  (docs/drift.md). Standard är false, och då släpps bara kontona i tabellen in.
+- Efter inloggningen kommer läsaren till sidan i djuplänken (#367). Bara en sökväg på den egna webbplatsen godtas.
 - Testinloggning (TESTENV=true) för utveckling och e2e. Finns inte alls annars.
 - Läsning är öppen för alla som standard. ANONYM_LASNING=false stänger den bakom inloggning.
 - Varje inloggning och nekat försök skrivs i inloggningsloggen (#227), utan e-postadress.
@@ -18,7 +19,7 @@ import json
 import os
 import secrets
 from dataclasses import dataclass, field
-from urllib.parse import urlencode
+from urllib.parse import unquote, urlencode
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -118,6 +119,29 @@ def krav_roll(roll: str, *andra: str):
     return kontroll
 
 
+MAL_LANGD = 1000  # målet sparas i sessionskakan, som får vara högst 4 kB
+
+
+def lokalt_mal(mal: str) -> str:
+    """Sidan att komma till efter inloggningen (#367): `mal` om det är en sökväg på den egna webbplatsen, annars "/".
+
+    Webbläsare läser "//" och omvänt snedstreck som början på en extern adress och hoppar över tabbar och radbrytningar.
+    Därför nekas de, också procentkodade i sökvägen. /api nekas, så att målet inte kan starta en ny inloggning."""
+    if not mal.startswith("/") or len(mal) > MAL_LANGD or "\\" in mal or any(c <= " " or c == "\x7f" for c in mal):
+        return "/"
+    sokvag = unquote(mal.split("?")[0].split("#")[0])
+    delar = sokvag.split("/")[1:]
+    if "//" in sokvag or "\\" in sokvag or delar[0].lower() == "api" or {".", ".."} & set(delar):
+        return "/"
+    return mal
+
+
+def _med_fel(mal: str, fel: str) -> str:
+    """Målet med felkoden i frågan, så att läsaren kan försöka igen och ändå komma till sidan i djuplänken."""
+    adress, avdelare, fragment = mal.partition("#")
+    return f"{adress}{'&' if '?' in adress else '?'}fel={fel}{avdelare}{fragment}"
+
+
 def _jwt_innehall(token: str) -> dict:
     # id_token kommer direkt från Googles token-endpoint över TLS, så signaturen behöver
     # inte verifieras här (OpenID Connect Core 3.1.3.7). Utfärdare och mottagare kontrolleras.
@@ -129,10 +153,10 @@ def router(http_klient, logg=None) -> APIRouter:
     """`logg` är inloggningsloggen (inloggningslogg.Inloggningslogg). Utan den loggas inget."""
     r = APIRouter(prefix="/api/auth")
 
-    def misslyckad() -> RedirectResponse:
+    def misslyckad(mal: str) -> RedirectResponse:
         if logg:
             logg.nekad("misslyckad")
-        return RedirectResponse("/?fel=inloggning-misslyckades", status_code=302)
+        return RedirectResponse(_med_fel(mal, "inloggning-misslyckades"), status_code=302)
 
     def redirect_uri(request: Request) -> str:
         inst: Inloggning = request.app.state.inloggning
@@ -142,7 +166,12 @@ def router(http_klient, logg=None) -> APIRouter:
     @r.get("/metod")
     def metod(request: Request) -> dict:
         inst: Inloggning = request.app.state.inloggning
-        return {"google": inst.google_aktiv, "test": inst.testenv, "anonym_lasning": inst.anonym_lasning}
+        return {
+            "google": inst.google_aktiv,
+            "test": inst.testenv,
+            "anonym_lasning": inst.anonym_lasning,
+            "lasarkonton": inst.lasarkonton,
+        }
 
     @r.get("/jag")
     def jag(anv: Anvandare = Depends(krav_roll("lasare"))) -> dict:
@@ -156,12 +185,13 @@ def router(http_klient, logg=None) -> APIRouter:
         return {"ok": True}
 
     @r.get("/google/start")
-    def google_start(request: Request) -> RedirectResponse:
+    def google_start(request: Request, mal: str = "/") -> RedirectResponse:
         inst: Inloggning = request.app.state.inloggning
         if not inst.google_aktiv:
             raise HTTPException(404, "Google-inloggning är inte konfigurerad")
         state = secrets.token_urlsafe(24)
         request.session["oauth_state"] = state
+        request.session["mal"] = lokalt_mal(mal)
         params = {
             "client_id": inst.google_client_id,
             "redirect_uri": redirect_uri(request),
@@ -176,8 +206,9 @@ def router(http_klient, logg=None) -> APIRouter:
     def google_callback(request: Request, code: str = "", state: str = "", error: str = "") -> RedirectResponse:
         inst: Inloggning = request.app.state.inloggning
         forvantad = request.session.pop("oauth_state", None)
+        mal = lokalt_mal(request.session.pop("mal", "/"))
         if error or not code or not forvantad or not secrets.compare_digest(state, forvantad):
-            return misslyckad()
+            return misslyckad(mal)
         with http_klient() as client:
             svar = client.post(
                 GOOGLE_TOKEN,
@@ -190,10 +221,10 @@ def router(http_klient, logg=None) -> APIRouter:
                 },
             )
         if svar.status_code != 200:
-            return misslyckad()
+            return misslyckad(mal)
         claims = _jwt_innehall(svar.json()["id_token"])
         if claims.get("iss") not in GOOGLE_UTFARDARE or claims.get("aud") != inst.google_client_id:
-            return misslyckad()
+            return misslyckad(mal)
         epost = str(claims.get("email", "")).lower()
         roller = (
             request.app.state.konton.logga_in(epost, claims.get("name"), skapa=inst.lasarkonton)
@@ -203,12 +234,12 @@ def router(http_klient, logg=None) -> APIRouter:
         if roller is None:
             if logg:
                 logg.nekad("ej-behorig")
-            return RedirectResponse("/?fel=ej-behorig", status_code=302)
+            return RedirectResponse(_med_fel(mal, "ej-behorig"), status_code=302)
         request.session["anvandare"] = {"epost": epost, "namn": claims.get("name") or epost, "roller": sorted(roller)}
         if logg:
             # Utan namn från Google loggas "okänt namn", aldrig e-postadressen.
             logg.lyckad(epost, claims.get("name") or "okänt namn", roller, "google")
-        return RedirectResponse("/", status_code=302)
+        return RedirectResponse(mal, status_code=302)
 
     @r.post("/test/{roll}")
     def testinloggning(roll: str, request: Request) -> dict:
