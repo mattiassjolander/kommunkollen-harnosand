@@ -127,7 +127,9 @@ class Votering:
             varianter = [karna(forslag)]
             if m := re.search(r"\bförslag\s+(att\s+.+)$", forslag, re.I):
                 varianter.append(karna(m[1]))
-            return max((k for k in varianter if k and k in res), key=len, default=None)
+            # "avslå yrkandet" är inte bifall till "yrkandet" (SAM 2025-12-18 § 178).
+            return max((k for k in varianter if k and k in re.sub(rf"avsl(?:å|ag(?:till|på|av)?){re.escape(k)}", "", res)),
+                       key=len, default=None)
 
         ja, nej = traff(self.ja_forslag), traff(self.nej_forslag)
         if ja and nej and ja != nej:
@@ -137,7 +139,11 @@ class Votering:
                 nej = None
             elif ja in nej:
                 ja = None
-        return "ja" if ja and not nej else "nej" if nej and not ja else None
+        if ja and not nej:
+            return "ja"
+        if nej and not ja:
+            return "nej"
+        return _vinnare_ur_innebord(self.ja_forslag, self.nej_forslag, self.resultat)
 
 
 @dataclass
@@ -2221,6 +2227,76 @@ def _voteringar_i(rader: list[str]) -> list[Votering]:
     return voteringar
 
 
+# Vinnaren när konstaterandet inte upprepar förslagets ord (#359). Texterna jämförs utan mellanrum, eftersom PDF:en
+# kan dela eller slå ihop ord ("beslutat attåterremittera").
+_ATERREMISS = re.compile(r"återremi|remitteras?åter")
+_AVGORS_IDAG = re.compile(r"avgöra?s?a?(?:ärendet)?idag")
+_BESLUTAR = re.compile(
+    r"^(?:beslutar)?(?:att)?(?:(?:kommunfullmäktige|fullmäktige|kommunstyrelsen|\w*?nämnden)(?!s(?:förslag|yttrande)))?"
+    r"(?:medröstsiffrorna\d+[-–]\d+)?(?:har|ska|avser)?(?:att)?(?:beslutat|beslutar|besluta)?(?:att)?"
+    r"(?:enligt|ienlighetmed)?")
+_BIFALL = re.compile(r"^(?:bifallsyrkandet|bifalla|bifall|tillstyrka)(?:till|av|på)?")
+_AVSLAG = re.compile(r"^(?:avslagsyrkandet|avslå|avslag|intetillstyrka)(?:till|av|på)?")
+_SAMMA = re.compile(r"(?:det|detta|denna|densamma|detsamma)?")
+
+
+def _innebord(text: str) -> tuple[bool, str, str]:
+    """(avslag, vad det gäller, samma med slaget av yrkande kvar): "att bifalla Eva Eks (S) ändringsyrkande" →
+    (False, "evaeks(s)", "evaeks(s)ändringsyrkande")."""
+    # "liggande kommunstyrelsens förslag" är kommunstyrelsens förslag. "liggande förslag" står kvar.
+    s = re.sub(r"\bliggande (?=(?:kommunstyrelse|\w*förvaltning|\w*nämnd)\w*s förslag)", "", text, flags=re.I)
+    s = re.sub(r"\b(?:en|den) ytterligare att-sats(?:en)?\b", "ytterligare att-sats", s, flags=re.I)
+    s = re.sub(r"\s+", "", s).casefold().strip(".,")
+    s = _BESLUTAR.sub("", s)
+    avslag = bool(_AVSLAG.match(s))
+    s = (_AVSLAG if avslag else _BIFALL).sub("", s)
+    s = re.sub(r"(?<=förslag)tillbeslut$", "", s)
+    # Samma persons förslag kan kallas yrkande på ett ställe och förslag på ett annat, eller ingenting.
+    helt = re.sub(r"yrkandet$", "yrkande", s)
+    return avslag, re.sub(r"(?<=\))(?:(?:ändrings|tilläggs|bifalls)?yrkande|förslag)$", "", helt), helt
+
+
+def _vinnare_ur_innebord(ja: str, nej: str, resultat: str) -> str | None:
+    """Förslaget som konstaterandet anger med andra ord: "återremiss" och "återremittera ärendet", eller "bifall till
+    motionen" och "avslå motionen". Bara när exakt ett av förslagen stämmer. Annars None: det gissas inte."""
+    forslag = {"ja": ja, "nej": nej}
+    andra = {"ja": "nej", "nej": "ja"}
+
+    def ett(sidor: list[str]) -> str | None:
+        return sidor[0] if len(sidor) == 1 else None
+
+    kompakt = {k: re.sub(r"\s+", "", v).casefold() for k, v in (forslag | {"res": resultat}).items()}
+    # Återremiss eller avgörande i dag. "avslå återremissyrkandet" och "inte återremittera" är inget av dem.
+    if not any(re.search(r"avslå|avslag|inte|ejåter", k) for k in kompakt.values()):
+        aterremiss = ett([k for k in forslag if _ATERREMISS.search(kompakt[k])])
+        if aterremiss and _ATERREMISS.search(kompakt["res"]):
+            return aterremiss
+        if aterremiss and _AVGORS_IDAG.search(kompakt["res"]):
+            return andra[aterremiss]
+
+    if _innebord(ja) == _innebord(nej):
+        return None
+    delar = {k: _innebord(v) for k, v in forslag.items()}
+    res_avslag, res, res_helt = _innebord(resultat)
+    if not res_avslag:
+        return ett([k for k, (avslag, vad, _) in delar.items() if not avslag and vad and vad == res])
+
+    def samma(k: str) -> bool:
+        # "avslag på densamma" gäller det andra förslaget.
+        _, vad, helt = delar[andra[k] if delar[k][0] and _SAMMA.fullmatch(delar[k][1]) else k]
+        # "avslå tilläggsyrkandet" gäller "Eva Eks (S) tilläggsyrkande". "avslagsyrkandet" anger inte vad det gäller.
+        # "Eva Eks förslag att bifalla motionen" gäller motionen.
+        return not res or bool(vad) and (res in (vad, re.sub(r"^.*förslagattbifalla", "", helt))
+                                         or res_helt.endswith("yrkande") and helt.endswith(res_helt))
+
+    avslaget = [k for k in forslag if delar[k][0]]
+    if avslaget:
+        return ett([k for k in avslaget if samma(k)])
+    # Inget av förslagen är ett avslag: beslutet att avslå det ena är att det andra vann.
+    mot = ett([k for k in forslag if res and samma(k)])
+    return andra[mot] if mot else None
+
+
 def _rakneord() -> dict[str, int]:
     """Svenska räkneord 1–99 ("en", "ett", "tolv", "tjugoett", "fyrtiosju")."""
     ental = ["en", "två", "tre", "fyra", "fem", "sex", "sju", "åtta", "nio"]
@@ -2245,11 +2321,20 @@ def _utfall(text: str) -> Votering:
         r"\bja (?:för|till) (?P<ja>.+?),? och nej (?:för |till )?(?P<nej>.+?)\s?\.",
         r"\bJa = (?P<ja>.+?)\s?\.\s*Nej = (?P<nej>.+?)\s?\.",
         r"vill att (?P<ja>.+?) röstar ja och den som vill att (?P<nej>.+?) röstar nej",
+        # Ord som PDF:en delat eller slagit ihop, och ingen punkt före utfallet: "j a för X ochnej för Y Med 25ja" (#359).
+        r"\bj\s?a (?:för|till) (?P<ja>.+?),?\soch\s?nej (?:för |till )?(?P<nej>.+?)\s?(?:\.|(?=\sMed\s\d))",
+        r"\bnej (?:för|till) (?P<nej>.+?),? och ja (?:för |till )?(?P<ja>.+?)\s?\.",
+        r"\bden som vill (?:att )?(?P<ja>.+?),? (?:röstar|svarar) ja,? och den som vill (?:att )?(?P<nej>.+?),? "
+        r"(?:röstar|svarar) nej",
     ):
         if m := re.search(monster, text, re.I):
             # "Ja = ärendet ska avgöras idag (21)": siffran i parentes hör till utfallet.
-            ja_f, nej_f = (re.sub(r"\s*\(\d+\)$", "", m[k].strip()) for k in ("ja", "nej"))
+            ja_f, nej_f = (re.sub(r"\s*\(\d+\)$", "", m[k].strip()).rstrip(",") for k in ("ja", "nej"))
+            if "j\\s?a" in monster:  # "J ohan Westers (C) förslag": en ensam versal hör till ordet efter
+                ja_f, nej_f = (re.sub(r"\b([A-HJ-ZÄ]) (?=[a-zåäö]{2})", r"\1", f) for f in (ja_f, nej_f))
             break
+    else:
+        ja_f, nej_f = _forslag_med_nekande(text)
 
     def tal(ord_: str, med_ord: str) -> int | None:
         # "21 ja", "21 röstar ja", "6 stycken ja-röster". Inte paragrafen i ett tabellhuvud ("§ 121 Ja Nej").
@@ -2270,8 +2355,23 @@ def _utfall(text: str) -> Votering:
     for m in re.finditer(r"(?:finner|konstaterar)\s+(?:efter acklamation\s+)?(?:ordförande[n]?\s+)?(?:därmed\s+)?att\s+(?P<res>.+?)\.", text, re.I):
         if not re.match(r"\d+ röstar", m["res"]):
             resultat = m["res"].strip()
+    # "Med 7 ja-röster och 4 nej-röster beslutar socialnämnden bifall till …": konstaterandet utan "finner".
+    if resultat is None and (m := re.search(r"\bnej-?röster (beslutar \w+ (?:bifall|avslag|att|enligt) .+?)\.", text, re.I)):
+        resultat = m[1].strip()
     return Votering(ja_forslag=ja_f, nej_forslag=nej_f, ja=ja, nej=nej, avstar=avstar, resultat=resultat,
                     franvarande=sum(franvarande) if franvarande else None)
+
+
+def _forslag_med_nekande(text: str) -> tuple[str | None, str | None]:
+    """Förslagen när nej-förslaget bara nekar ja-förslaget: "den som tillstyrker X röstar ja och den som ej vill röstar
+    nej", "den som vill att nämnden ska besluta enligt X röstar ja och den som inte vill att …"."""
+    m = re.search(r"\bden som (?:(?P<tillstyrker>tillstyrker)|vill att (?P<organ>\w+) ska) (?P<vad>.+?) röstar ja,? "
+                  r"och den som (?:inte|ej) (?:vill|tillstyrker)\b[^.]*? röstar nej", text, re.I)
+    if not m:
+        return None, None
+    if m["tillstyrker"]:
+        return f"tillstyrka {m['vad']}", f"inte tillstyrka {m['vad']}"
+    return f"{m['organ']} ska {m['vad']}", f"{m['organ']} ska inte {m['vad']}"
 
 
 def _tabellhuvud(s: str) -> bool:

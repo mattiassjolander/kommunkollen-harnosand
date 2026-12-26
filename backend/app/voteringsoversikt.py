@@ -107,7 +107,7 @@ def berakna(conn: psycopg.Connection, valt: dict) -> dict:
              if b["datum"] is not None and fran <= b["datum"] <= till]
     ids = {b["id"]: b for b in rader}
     voteringar = conn.execute(
-        "SELECT id, behandling_id, ordning, ja_forslag, nej_forslag, vinnare FROM votering "
+        "SELECT id, behandling_id, ordning, ja_forslag, nej_forslag, resultat, vinnare FROM votering "
         "WHERE behandling_id = ANY(%s) ORDER BY behandling_id, ordning", (list(ids),)).fetchall()
     per_votering: dict[int, list[dict]] = defaultdict(list)
     for r in gallande_uppgifter.roster(conn, behandlingar=ids):
@@ -122,6 +122,7 @@ def berakna(conn: psycopg.Connection, valt: dict) -> dict:
             "sammantrade": {"id": b["sammantrade_id"], "datum": b["datum"], "organ": organ_ref(b["organ"])},
             "paragraf": b["paragraf"], "rubrik": b["rubrik"], "votering": nummer,
             "ja_forslag": v["ja_forslag"], "nej_forslag": v["nej_forslag"], "vinnare": v["vinnare"],
+            "resultat": v["resultat"],
         }
         if not per_votering.get(v["id"]):
             utan_lista.append(rad)

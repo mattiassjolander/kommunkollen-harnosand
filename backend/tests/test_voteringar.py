@@ -131,12 +131,12 @@ def test_avstar_och_tomma_stolar_enligt_listan(api):
 
 def test_listan_som_inte_stammer_med_texten_visas_som_den_ar(api):
     # KF 2026-06-15 § 112: texten säger 21 ja, listan har 20. Ärendet remitterades åter trots fler
-    # ja-röster (minoritetsåterremiss), så vinnaren räknas inte fram ur siffrorna.
+    # ja-röster (minoritetsåterremiss): vinnaren läses ur ordförandens konstaterande, inte ur siffrorna (#359).
     s = sammantrade(api, "2026-06-15")
     assert "§ 112, votering 1: voteringslistan har 20 ja, 18 nej, protokollets text 21 ja, 18 nej" in [a["text"] for a in s["avvikelser"]]
     [v] = behandling(api, "2026-06-15", 112)["voteringar"]
     assert (v["angivet"]["ja"], v["lista"]["ja"]) == (21, 20)
-    assert v["vinnare"] is None
+    assert v["vinnare"] == "nej"
     assert v["resultat"].endswith("att ärendet remitteras åter")
 
 
@@ -451,3 +451,63 @@ def test_rostlista_ur_ocr_som_inte_gar_att_tolka():
     assert avvikelser == [
         "§ 50, votering 1: protokollets text anger 10 ja och 1 nej, men röstlistan är läst med OCR och kan inte tolkas säkert"
     ]
+
+
+# Vinnaren ur ordförandens konstaterande när det inte upprepar förslagets ord (#359). Namnen är påhittade.
+
+
+@pytest.mark.parametrize(("ja", "nej", "resultat", "vinnare"), [
+    # Återremiss och avgörande i dag, med ord som PDF:en delat eller slagit ihop.
+    ("att ärendet avgör s idag", "återremiss", "kommunfullmäktige beslutat attåterremittera ärendet", "nej"),
+    ("att ärendet avgörs idag", "återremiss", "ärendet återremitteras", "nej"),
+    ("ärendet ska avgöras idag", "ärendet ska remitteras åter", "fullmäktige beslutat att ärendet remitteras åter", "nej"),
+    ("liggande förslag", "återremiss", "kommunstyrelsen beslutat ärendet ska avgöras idag", "ja"),
+    # Bifall med andra ord.
+    ("bifall till Eva Eks (S) yrkande", "avslag till detta", "nämnden beslutat att bifalla Eva Eks (S) yrkande", "ja"),
+    ("att bifalla Eva Eks (S) ändringsyrkande", "att avslå detsamma", "nämnden beslutat i enlighet med Eva Eks (S) förslag", "ja"),
+    ("förvaltningens förslag till beslut", "Bo Als (M) yrkande", "nämnden beslutat enligt förvaltningens förslag", "ja"),
+    ("nämnden beslutar enligt liggande kommunstyrelsens förslag", "Bo Als (M) förslag",
+     "nämnden beslutat enligt kommunstyrelsens förslag", "ja"),
+    ("bifallsyrkandet till attsats sex", "avslagsyrkandet av attsats sex", "nämnden beslutat enligt bifallsyrkandet av attsats sex", "ja"),
+    ("liggande förslag med en ytterligare att-sats", "Bo Als (M) avslagsyrkande",
+     "nämnden beslutat enligt liggande förslag med den ytterligare att-satsen", "ja"),
+    # Avslag: det andra förslaget vann.
+    ("bifall till kommunstyrelsens förslag", "bifall till motionen", "kommunfullmäktige beslutat att avslå motionen", "ja"),
+    ("bifall till Eva Eks (S) avslagsyrkande", "att bifalla Bo Als förslag att bifalla motionen", "nämnden beslutat att avslå motionen", "ja"),
+    ("bifalla yrkandet", "avslå det", "nämnden med röstsiffrorna 7-4 har beslutat att avslå yrkandet", "nej"),
+    ("kommunfullmäktige ska bifalla Eva Ek (C) yrkande", "kommunfullmäktige ska avslå densamma",
+     "kommunfullmäktige beslutat avslå Eva Ek (C) yrkande", "nej"),
+    ("avslag på densamma", "Eva Eks (M) tilläggsattsats", "kommunstyrelsen beslutat enligt avslagsyrkandet", "ja"),
+    # Det som inte går att läsa säkert lämnas tomt.
+    ("förvaltningens förslag", "Bo Als (M) avslagsyrkande", "nämnden beslutat enligt liggande förslag", None),
+    ("kommunstyrelseförvaltningens förslag", "Bo Als (M) yrkande", "kommunstyrelsen beslutat enligt kommunstyrelsens förslag", None),
+    ("Eva Eks (S) tilläggsyrkande", "Eva Eks (S) ändringsyrkande", "nämnden beslutat enligt Eva Eks (S) förslag", None),
+    ("liggande förslag", "liggande förslag", "nämnden beslutat enligt liggande förslag", None),
+    ("liggande förslag", "återremiss", "kommunstyrelsen beslutat att avslå återremissyrkandet", None),
+    ("återremiss till nämnden", "återremiss till förvaltningen", "nämnden beslutat att återremittera ärendet", None),
+])
+def test_vinnaren_ur_konstaterandets_innebord(ja, nej, resultat, vinnare):
+    # Ja-sidan har flest röster i alla fall: siffrorna avgör aldrig.
+    assert Votering(ja, nej, 23, 17, None, resultat).vinnare == vinnare
+
+
+@pytest.mark.parametrize(("text", "ja", "nej", "vinnare"), [
+    ("ja för förvaltningens förslag ochnej för Eva Eks (M) förslag . Med 8 ja -röster mot 7 nej -röster finner "
+     "ordföranden att nämnden beslutat enligt förvaltningens förslag.", "förvaltningens förslag", "Eva Eks (M) förslag", "ja"),
+    ("j a för nämndens förslag och nej för E va Eks (M) förslag Med 25ja -röster mot 17nej -röster finner ordföranden "
+     "att fullmäktige beslutat enligt nämndens förslag.", "nämndens förslag", "Eva Eks (M) förslag", "ja"),
+    ("Nej för Eva Eks (M) tilläggsattsats och Ja för avslag på densamma. Med 12 ja-röster mot 3 nej-röster finner "
+     "ordföranden att nämnden beslutat enligt avslagsyrkandet.", "avslag på densamma", "Eva Eks (M) tilläggsattsats", "ja"),
+    ("den som vill att nämnden ska besluta enligt Eva Eks (S) förslag svarar ja och den som vill att nämnden ska "
+     "besluta enligt Bo Als (M) förslag svarar nej. Med 7 ja-röster och 4 nej-röster beslutar nämnden bifall till Eva Eks "
+     "(S) yrkande.", "nämnden ska besluta enligt Eva Eks (S) förslag", "nämnden ska besluta enligt Bo Als (M) förslag", "ja"),
+    ("den som tillstyrker Eva Eks (S) tilläggsyrkande röstar ja och den som ej vill röstar nej. Med 18 ja-röster mot 23 "
+     "nej-röster finner ordföranden att fullmäktige beslutat att avslå tilläggsyrkandet.",
+     "tillstyrka Eva Eks (S) tilläggsyrkande", "inte tillstyrka Eva Eks (S) tilläggsyrkande", "nej"),
+    ("Den som vill att nämnden ska besluta enligt tilläggsyrkandet röstar ja och den som inte vill att nämnden ska "
+     "besluta enligt tilläggsyrkande röstar nej.", "nämnden ska besluta enligt tilläggsyrkandet",
+     "nämnden ska inte besluta enligt tilläggsyrkandet", None),
+])
+def test_forslagen_ur_fler_former_av_propositionsordningen(text, ja, nej, vinnare):
+    v = _utfall("Ordföranden ställer följande propositionsordning: " + text)
+    assert (v.ja_forslag, v.nej_forslag, v.vinnare) == (ja, nej, vinnare)
