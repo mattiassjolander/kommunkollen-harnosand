@@ -146,9 +146,7 @@ def test_paragrafprotokoll_galler_tills_hela_protokollet_finns(database_url, goo
         ("Protokoll", True), ("Paragrafprotokoll § 145", False)]
     assert efter["dokument"][1]["kopia"] == pp_dokument
     # Protokollet har inte § 145. Den hämtas ur paragrafprotokollet och står i paragrafordning.
-    assert len(efter["behandlingar"]) == 25
-    paragrafer = [x["paragraf"] for x in efter["behandlingar"]]
-    assert paragrafer == sorted(paragrafer)
+    assert [x["paragraf"] for x in efter["behandlingar"]] == list(range(121, 147))
     [p145] = [x for x in efter["behandlingar"] if x["paragraf"] == 145]
     assert p145["dokument"]["text"] == "Paragrafprotokoll § 145"
     assert all("dokument" not in x for x in efter["behandlingar"] if x["paragraf"] != 145)

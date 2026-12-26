@@ -1308,6 +1308,24 @@ def _ratta_lasordning(sidrader: list[str], layoutsida: str | None) -> list[str]:
     return [sidrader[-1], *sidrader[:-1]] if i + 1 == j else sidrader
 
 
+def _numrerade(lop: list[str]) -> set[int]:
+    """Numren på alla "§ N"-rader utanför ärendelistans sidor, även felskrivna och de med text efter numret."""
+    return {int(m[1]) for sida in lop if not _innehallssida(sidrader := _sidmobler(sida))
+            for r in sidrader if (m := re.match(r"[^\s§\d]{0,3}§\s*(\d+)", r))}
+
+
+def _nummer_ur_listan(sidrader: list[str], sidnummer: int, lista: dict[int, str], forteckning: dict[int, int],
+                      numrerade: set[int]) -> int | None:
+    """Paragrafen som börjar överst på sidan utan sin "§ N"-rad, eller None. Raden kan stå på sidan före, under
+    ärendelistan.
+
+    Regeln gissar inte: ärendelistan ska ange sidan för paragrafen, sidans första rader ska vara samma rubrik
+    (`_avgransning`), och numret får inte inleda en rad någon annanstans än på ärendelistans sidor."""
+    kandidater = [nr for nr, rubrik in lista.items() if nr not in numrerade and forteckning.get(nr) == sidnummer
+                  and _avgransning(sidrader, rubrik)]
+    return kandidater[0] if len(kandidater) == 1 else None
+
+
 def _utan_inledningens_rader(t: Tolkning, starter: list[tuple[int, int, list[str]]], sidor: list[int],
                              inledning: set[int], forteckning: dict[int, int]) -> list[tuple[int, int, list[str]]]:
     """Paragrafstarterna utan "§ N"-rader ur protokollets inledning (#357): närvaro- och voteringslistan ("Mats Höglund
@@ -1390,6 +1408,7 @@ def _behandlingar(t: Tolkning, lop: list[str], layout: list[str] | None = None,
     forteckning = innehallsforteckning(lop)
     # OCR-text läser ofta "§ 45" som "845", så ärendelistan blir fel. Där görs ingen motkontroll (#88).
     lista = hela_listan = {} if t.ocr else arendelista(lop, layout)
+    numrerade = _numrerade(lop) if lista else set()
     rader: list[str] = []
     sidor: list[int] = []
     sidindex: list[int] = []  # radens sida i PDF:en, för layouttexten
@@ -1412,6 +1431,13 @@ def _behandlingar(t: Tolkning, lop: list[str], layout: list[str] | None = None,
             # "Överförmyndarnämnden Härnösand-Kramfors" kan också vara en del av ärendets rubrik (#355).
             sidrader = sidrader[1:] if ofn else [r for r in sidrader if r != organ]
         sidrader = _ratta_lasordning(sidrader, layout[index] if layout and index < len(layout) else None)
+        # På en bildsida kan kommunen ha maskerat rubriken, och ärendelistan används då inte (#358).
+        if index not in ocr_sidor and (
+                nr := _nummer_ur_listan(sidrader, _sidnummer(sida, index), lista, forteckning, numrerade)):
+            sidrader = [f"§ {nr}", *sidrader]
+            numrerade.add(nr)
+            t.avvikelser.append(f"§ {nr}: paragrafnumret är felplacerat i protokollet. Det saknas vid rubriken "
+                                f"(s. {_sidnummer(sida, index)}) och är hämtat ur ärendelistan")
         plats = next((i for i, r in enumerate(sidrader) if r.startswith("Plats och tid")), None)
         if plats is not None and "ANSLAG/BEVIS" in sidrader[plats:]:
             inledning.update(range(len(rader) + plats, len(rader) + sidrader.index("ANSLAG/BEVIS", plats)))

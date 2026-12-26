@@ -15,6 +15,7 @@ from app.protokolltolkning import Tolkning, _behandlingar, arendelista, sidtexte
 from test_rattelser import api, behandling, publicerad, sammantrade_id  # noqa: F401
 
 FIXTURER = Path(__file__).parent / "fixtures" / "protokoll"
+INSPELADE = Path(__file__).parent / "recordings" / "harnosand"
 
 
 def test_paragrafraden_sist_i_textflodet_flyttas_till_sidans_borjan():
@@ -170,3 +171,56 @@ def test_ingen_motkontroll_mot_ocr_text():
     _behandlingar(t, lop, [FORSTA, "", ""])
     assert [(b.rubrik, b.rubrik_ur_arendelistan) for b in t.behandlingar] == [("Ettan", False), ("", False)]
     assert t.avvikelser == ["§ 2: rubriken hittades inte"]
+
+
+# Paragrafnumret på fel sida: "§ N" står under ärendelistan, och rubriken överst på nästa sida utan nummer.
+
+def test_paragrafnumret_star_pa_arendelistans_sida():
+    pdf = next(INSPELADE.glob("*6a0de61d1a19889a8095ed3b*")).read_bytes()  # samhällsnämnden 2026-10-29
+    lop, _ = sidtexter(pdf)
+    assert "§ 121" in lop[1].splitlines() and "§ 121" not in lop[2]  # felet i PDF:en
+    t = tolka(pdf)
+    b = t.behandlingar[0]
+    assert (b.paragraf, b.rubrik, b.sida) == (121, "Val av justerare", 3)
+    assert b.beslut == "Samhällsnämnden beslutar\natt utse Christian Wasell (M) att justera protokollet."
+    assert not b.rubrik_ur_arendelistan
+    assert t.behandlingar[1].paragraf == 122 and t.olasta_paragrafer == []
+    assert t.avvikelser == ["§ 121: paragrafnumret är felplacerat i protokollet. Det saknas vid rubriken (s. 3) "
+                            "och är hämtat ur ärendelistan"]
+    assert avvikelser.kategori(t.avvikelser[0]) == "felskrivet"
+
+
+TVA = (sida(4, "§ 2", "Två", *BESLUT), None)
+
+
+def utan_nummer(*rader: str, lista: tuple[str, ...] = ("§ 1 Val av justerare 3", "§ 2 Två 4"),
+                sedan: tuple[str, None] = TVA) -> list[int]:
+    return [b.paragraf for b in tolkning((sida(3, *rader), None), sedan, lista=list(lista)).behandlingar]
+
+
+def test_paragraf_utan_nummer_lases_bara_nar_arendelistan_visar_vilken_det_ar():
+    assert utan_nummer("Val av justerare", *BESLUT) == [1, 2]
+    # En rubrik på två rader.
+    assert utan_nummer("Val av", "justerare", *BESLUT) == [1, 2]
+    # En annan rubrik, bara en del av den, eller text före den.
+    assert utan_nummer("Val av ordförande", *BESLUT) == [2]
+    assert utan_nummer("Val av justerare och ersättare", *BESLUT) == [2]
+    assert utan_nummer("Val av", *BESLUT) == [2]
+    assert utan_nummer("En mening från sidan före.", "Val av justerare", *BESLUT) == [2]
+    # Ärendelistan anger en annan sida, eller saknar paragrafen.
+    assert utan_nummer("Val av justerare", *BESLUT, lista=("§ 1 Val av justerare 2", "§ 2 Två 4")) == [2]
+    assert utan_nummer("Val av justerare", *BESLUT, lista=("§ 2 Två 4",)) == [2]
+    # Två paragrafer med samma rubrik på samma sida: det går inte att veta vilken det är.
+    assert utan_nummer("Val av justerare", *BESLUT,
+                       lista=("§ 1 Val av justerare 3", "§ 3 Val av justerare 3", "§ 2 Två 4")) == [2]
+    # Numret står på en annan sida i protokollet: paragrafen läses därifrån, och bara en gång.
+    assert utan_nummer("Val av justerare", *BESLUT, sedan=(sida(4, "§ 1", "Val av justerare", *BESLUT), None)) == [1]
+
+
+def test_paragraf_utan_nummer_lases_inte_pa_en_bildsida():
+    lop = [sida(1, FORSTA), sida(2, "Ärendelista", "Nummer Rubrik Sida", "§ 1 Val av justerare 3", "§ 2 Två 4"),
+           sida(3, "Val av justerare", *BESLUT), TVA[0]]
+    t = Tolkning()
+    _behandlingar(t, lop, [FORSTA, "", "", ""], ocr_sidor={2})
+    assert [b.paragraf for b in t.behandlingar] == [2]
+    assert [o.paragraf for o in t.olasta_paragrafer] == [1]
