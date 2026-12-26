@@ -37,7 +37,7 @@ def behandlingar(conn: psycopg.Connection, fran: int, till: int, organ: str | No
     param = {"fran": fran, "till": till, "organ": organ, "utom": utanfor_summor(organ)}
     sammantraden = conn.execute(
         """
-        SELECT s.id, s.organ, s.datum, s.tolkning, d.typ AS dokument_typ, extract(year FROM s.datum)::int AS ar
+        SELECT s.id, s.organ, s.datum, s.tolkning, s.olasta_paragrafer, d.typ AS dokument_typ, extract(year FROM s.datum)::int AS ar
         FROM sammantrade s JOIN dokument d ON d.id = s.dokument_id
         WHERE s.datum >= make_date(%(fran)s, 1, 1) AND s.datum < make_date(%(till)s + 1, 1, 1)
           AND (%(organ)s::text IS NULL OR s.organ = %(organ)s) AND s.organ <> ALL(%(utom)s)
@@ -89,11 +89,19 @@ def behandlingar(conn: psycopg.Connection, fran: int, till: int, organ: str | No
             "ej_tolkade": [kort(s) for s in sammantraden if s["tolkning"] == "ej_tolkad"],
             # Sammanträden som bara finns som paragrafprotokoll: bara en del av behandlingarna.
             "paragrafprotokoll": [kort(s) for s in sammantraden if s["dokument_typ"] == "paragrafprotokoll"],
+            # Paragrafer i protokollens ärendelistor som inte kunde läsas (#358): de räknas inte i siffrorna.
+            "olasta_paragrafer": antal_olasta(sammantraden, rader),
             # Protokoll utan datum kan inte placeras på ett år och räknas inte.
             "utan_datum": utan_datum,
         },
         "tillgangliga_ar": tillgangliga_ar(conn, organ),
     }
+
+
+def antal_olasta(sammantraden: list[dict], behandlingar: list[dict]) -> int:
+    """Antalet paragrafer som inte kunde läsas (#358) och inte heller finns i ett paragrafprotokoll."""
+    funna = {(b["sammantrade_id"], b["paragraf"]) for b in behandlingar}
+    return sum((s["id"], p["paragraf"]) not in funna for s in sammantraden for p in s["olasta_paragrafer"])
 
 
 def _med_typ(sammantrade: dict[int, dict], rader: list[dict]):

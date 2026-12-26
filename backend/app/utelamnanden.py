@@ -44,6 +44,11 @@ def _organ(forsta_sidan: str) -> str | None:
     return "VAL" if re.search(r"\bValnämnden\b", topp) else None
 
 
+def galler(forsta_sidan: str) -> bool:
+    """Om protokollet är en av nämndernas, enligt första sidan."""
+    return _organ(forsta_sidan) is not None
+
+
 # Aktnummer
 
 # Numret på samma rad ("Akt 12", "akt.12", "Akt: 12-1", "aktnr 12 och 13") eller, när raden är bruten, på nästa.

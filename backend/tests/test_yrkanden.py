@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -177,10 +178,12 @@ def test_inget_yrkande_har_ett_nytt_yrkande_efter_borjan(pdf: Path):
 
 def _efter_personerna(text: str) -> int:
     """Var personerna i yrkandets början slutar. Ett protokoll kan sakna kommatecken mellan dem
-    ("Andreas Sjölander (S) Krister McCarthy (S) instämmer")."""
+    ("Andreas Sjölander (S) Krister McCarthy (S) instämmer"). Ett namn med ett litet ord ("Ronja von Post (M)")
+    känns inte igen som en person men hör till uppräkningen."""
     slut = 0
     for m in _NAMN_PARTI.finditer(text):
-        if text[slut : m.start()].strip() not in ("", ",", "och", ", och", ", tillsammans med"):
+        mellan = re.sub(r"\w+ (?:von|af|de) \w+ \(\w+\),?", "", text[slut : m.start()])
+        if " ".join(mellan.split()) not in ("", ",", "och", ", och", ", tillsammans med"):
             break
         slut = m.end()
     return slut

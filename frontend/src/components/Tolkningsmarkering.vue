@@ -26,7 +26,7 @@ withDefaults(
     class="markering granskad"
     :data-testid="`${prefix}granskat-protokoll`"
     role="note"
-    :title="`Redaktionen har jämfört tolkningen med protokollet ${granskad} och inte hittat några fel.${ocr ? ' Protokollet är publicerat som bilder och texten är läst med OCR (textigenkänning).' : ''}`"
+    :title="`Redaktionen har jämfört tolkningen med protokollet ${granskad} och inte hittat några fel.${ocr ? ' Texten är publicerad som en bild och läst med OCR (textigenkänning).' : ''}`"
   >
     <span class="ikon" aria-hidden="true">✓</span>
     <template v-if="kort">Granskad</template>
@@ -37,7 +37,7 @@ withDefaults(
     class="markering"
     :data-testid="`${prefix}last-med-ocr`"
     role="note"
-    title="Protokollet är publicerat som bilder utan text. Texten är läst med OCR (textigenkänning) och kan innehålla läsfel. Kontrollera mot protokollet."
+    title="Texten är publicerad som en bild. Den är läst med OCR (textigenkänning) och kan innehålla läsfel. Kontrollera mot protokollet."
   >
     <span class="ikon" aria-hidden="true">⚙</span>
     Läst med OCR, ej granskad

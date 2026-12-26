@@ -42,7 +42,7 @@ from .aterkommande import handelse
 from .partitillhorighet import Gallande
 from .sammansattning import PERIODER, periodnamn
 from .sources.harnosand import organ_ref, utanfor_summor
-from .statistik import tillgangliga_ar
+from .statistik import antal_olasta, tillgangliga_ar
 
 TOPP = 10
 MANDATPERIOD = "mandatperiod"
@@ -105,7 +105,7 @@ def mandat(conn: psycopg.Connection, valar: int | None) -> dict | None:
 def _underlag(conn: psycopg.Connection, fran: date, till: date) -> dict:
     sammantraden = conn.execute(
         """
-        SELECT s.id, s.organ, s.datum, s.tolkning, d.typ AS dokument_typ
+        SELECT s.id, s.organ, s.datum, s.tolkning, s.olasta_paragrafer, d.typ AS dokument_typ
         FROM sammantrade s JOIN dokument d ON d.id = s.dokument_id
         WHERE s.datum BETWEEN %s AND %s AND s.organ <> ALL(%s) ORDER BY s.datum, s.id
         """,
@@ -121,6 +121,10 @@ def _underlag(conn: psycopg.Connection, fran: date, till: date) -> dict:
         "ej_tolkade": [kort(s) for s in sammantraden if s["tolkning"] == "ej_tolkad"],
         # Sammanträden som bara finns som paragrafprotokoll: bara en del av behandlingarna.
         "paragrafprotokoll": [kort(s) for s in sammantraden if s["dokument_typ"] == "paragrafprotokoll"],
+        # Paragrafer i protokollens ärendelistor som inte kunde läsas (#358).
+        "olasta_paragrafer": antal_olasta(sammantraden, conn.execute(
+            "SELECT sammantrade_id, paragraf FROM behandling WHERE sammantrade_id = ANY(%s)",
+            ([s["id"] for s in sammantraden if s["olasta_paragrafer"]],)).fetchall()),
         "utan_datum": conn.execute(
             "SELECT count(*) AS n FROM sammantrade WHERE datum IS NULL AND dokument_id IS NOT NULL AND organ <> ALL(%s)",
             (utanfor_summor(),)).fetchone()["n"],

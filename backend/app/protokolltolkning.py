@@ -23,10 +23,11 @@ from difflib import SequenceMatcher
 from functools import lru_cache
 from dataclasses import dataclass, field, replace
 from datetime import date
+from typing import NamedTuple
 
 from pypdf import PdfReader
 
-from . import tabeller, utelamnanden
+from . import bildsidor, tabeller, utelamnanden
 from .aterremiss import MONSTER as ATERREMISS, ar_aterremiss
 
 PARTILOS = "-"  # "(-)" i protokollet. None betyder att protokollet inte anger parti.
@@ -196,6 +197,18 @@ class Sittning:
 
 
 @dataclass
+class OlastParagraf:
+    """En paragraf som står i protokollets ärendelista men inte kunde läsas (#358). Rubriken i listan sparas inte,
+    eftersom den kan peka ut en fastighet."""
+
+    paragraf: int
+    # Sidan i PDF:en (från 1) där paragrafen börjar enligt ärendelistan, eller None när PDF:en inte har den.
+    sida: int | None
+    # Sidnumret som ärendelistan anger, när PDF:en saknar sidan.
+    saknad_sida: int | None = None
+
+
+@dataclass
 class Tolkning:
     datum: date | None = None
     starttid: str | None = None
@@ -210,6 +223,10 @@ class Tolkning:
     kontroller: list = field(default_factory=list)
     # Texten är läst med OCR ur sidbilder (#52) och kan innehålla läsfel.
     ocr: bool = False
+    # Paragraferna med text från en bildsida, i ett protokoll som i övrigt har text (#358).
+    ocr_paragrafer: list[int] = field(default_factory=list)
+    # Paragraferna som står i ärendelistan men inte kunde läsas (#358).
+    olasta_paragrafer: list[OlastParagraf] = field(default_factory=list)
     # PDF:en är bara en del av protokollet (#229): (sidor i PDF:en, protokollets sidor), t.ex. (1, 58).
     # Bara när inga behandlingar hittades.
     delvis: tuple[int, int] | None = None
@@ -264,16 +281,44 @@ def las_sidtexter(pdf: bytes, layout: bool = True) -> tuple[list[str], list[str]
     return lop, lay, True
 
 
-def las_protokolltexter(pdf: bytes, layout: bool = True, organ: str | None = None) -> tuple[list[str], list[str], bool]:
+class Protokolltext(NamedTuple):
+    """Ett protokolls text per sida, och hur den är läst."""
+
+    lop: list[str]
+    layout: list[str]
+    ocr: bool  # hela protokollet är bilder och läst med OCR (#52)
+    ocr_sidor: frozenset[int] = frozenset()  # enstaka bildsidor lästa med OCR (#358), som index
+    olasta_sidor: frozenset[int] = frozenset()  # enstaka bildsidor som inte kunde läsas
+
+
+def las_protokolltext(pdf: bytes, layout: bool = True, organ: str | None = None) -> Protokolltext:
     """Ett protokolls sidtexter utan uppgifterna som plattformen utelämnar (#355, `utelamnanden`).
 
     All läsning av protokollens text går hit, så att uppgifterna inte finns någon annanstans. `organ` är dokumentets
-    organ (`dokument.organ`). Den som har det ska ange det: då används inte texten om nämnden inte känns igen."""
+    organ (`dokument.organ`). Den som har det ska ange det: då används inte texten om nämnden inte känns igen.
+
+    Enstaka bildsidor läses med OCR (#358), men inte i nämnderna med utelämnade uppgifter: där kan ett läsfel göra att
+    en uppgift inte känns igen."""
     lop, lay, ocr = las_sidtexter(pdf, layout)
+    lasta: set[int] = set()
+    olasta: set[int] = set()
+    borjar = _protokollet_borjar(lop)
+    # Bara protokollets egna sidor, inte bilagor och utdrag efter det.
+    if not ocr and (sidor := [i for i in bildsidor.tomma(lop)
+                              if borjar < i < borjar + len(_protokollets_sidor(lop, lay)[0])]):
+        lop, lay, lasta, olasta = bildsidor.las(
+            pdf, sidor, lop, lay, _organrad(_sidmobler(lop[borjar])),
+            far_lasas=organ not in utelamnanden.ORGAN and not utelamnanden.galler(lop[0]))
     try:
-        return *utelamnanden.protokolltext(lop, lay, organ), ocr
+        lop, lay = utelamnanden.protokolltext(lop, lay, organ)
     except utelamnanden.KanInteUtelamnas as e:
         raise EjLasbar(str(e)) from e
+    return Protokolltext(lop, lay, ocr, frozenset(lasta), frozenset(olasta))
+
+
+def las_protokolltexter(pdf: bytes, layout: bool = True, organ: str | None = None) -> tuple[list[str], list[str], bool]:
+    """(löptext, layouttext, ocr) ur `las_protokolltext`."""
+    return las_protokolltext(pdf, layout, organ)[:3]
 
 
 # Hjälpare
@@ -1285,13 +1330,66 @@ def _utan_inledningens_rader(t: Tolkning, starter: list[tuple[int, int, list[str
     return ut
 
 
-def _behandlingar(t: Tolkning, lop: list[str], layout: list[str] | None = None) -> None:
+def _glapp(lop: list[str], sidindex: list[int], fran: int, till: int, saknas: set[int], sidor: set[int],
+           forteckning: dict[int, int]) -> int | None:
+    """Raden mellan `fran` och `till` där texten kan höra till en paragraf som saknas (#358), eller None.
+
+    Saknas en paragraf mellan två andra är det okänt vems texten är från och med den första sidan som är en bild,
+    kommer efter ett hopp i sidnumren eller är den som ärendelistan anger för paragrafen."""
+    if not saknas:
+        return None
+    saknade_sidor = {forteckning[p] for p in saknas if p in forteckning}
+    for i in range(fran + 1, till):
+        fore, nu = sidindex[i - 1], sidindex[i]
+        if fore == nu:
+            continue
+        a, b = _sidnummer(lop[fore], fore), _sidnummer(lop[nu], nu)
+        if any(s in sidor for s in range(fore + 1, nu + 1)) or b - a > nu - fore or b in saknade_sidor:
+            return i
+    return None
+
+
+def _utan_okand_text(layout: list[str], okand: list[tuple[int, int, int | None]]) -> list[str]:
+    """Layouten utan texten som inte säkert hör till någon paragraf (#358). Varje del i `okand` är (första sidan,
+    sista sidan, paragrafen som börjar på den sista sidan)."""
+    layout = list(layout)
+    for forsta, sista, nasta in okand:
+        for s in range(forsta, min(sista + 1, len(layout))):
+            rader = layout[s].splitlines()
+            borjar = next((i for i, r in enumerate(rader)
+                           if s == sista and nasta is not None and re.match(rf"\s*§\s*{nasta}(?!\d)", r)), len(rader))
+            layout[s] = "\n".join(rader[borjar:])
+    return layout
+
+
+def _olasta_paragrafer(t: Tolkning, lop: list[str], paragrafer: set[int], forteckning: dict[int, int],
+                       forskjutning: int) -> None:
+    """Paragraferna i ärendelistan som inte kunde läsas, med sidan i PDF:en (#358)."""
+    funna = {b.paragraf for b in t.behandlingar}
+    if not funna:
+        return
+    pdfsida = {}
+    for i, sida in enumerate(lop):
+        pdfsida.setdefault(_sidnummer(sida, i), i + 1 + forskjutning)
+    for p in sorted(paragrafer - funna):
+        angiven = forteckning.get(p)
+        sida = pdfsida.get(angiven)
+        t.olasta_paragrafer.append(OlastParagraf(p, sida, angiven if sida is None else None))
+
+
+def _behandlingar(t: Tolkning, lop: list[str], layout: list[str] | None = None,
+                  ocr_sidor: set[int] = frozenset(), olasta_sidor: set[int] = frozenset(),
+                  forskjutning: int = 0) -> list[str]:
+    """Läser protokollets behandlingar och svarar med layouten som voteringarna ska läsas ur.
+
+    `ocr_sidor` och `olasta_sidor` är bildsidorna (#358), och `forskjutning` är antalet sidor i PDF:en före
+    protokollet."""
     ofn = _ar_ofn(lop)
     ny_namnd = ofn or _ar_val(lop)
     intervall = paragrafintervall(layout or [])
     forteckning = innehallsforteckning(lop)
     # OCR-text läser ofta "§ 45" som "845", så ärendelistan blir fel. Där görs ingen motkontroll (#88).
-    lista = {} if t.ocr else arendelista(lop, layout)
+    lista = hela_listan = {} if t.ocr else arendelista(lop, layout)
     rader: list[str] = []
     sidor: list[int] = []
     sidindex: list[int] = []  # radens sida i PDF:en, för layouttexten
@@ -1356,8 +1454,24 @@ def _behandlingar(t: Tolkning, lop: list[str], layout: list[str] | None = None) 
         starter.append((i, nr, dnr))
     starter = _utan_inledningens_rader(t, starter, sidor, inledning, forteckning)
 
+    # Ett nummer utanför protokollets paragrafer är ett läsfel i listan. Försättsbladets intervall kan också vara fel.
+    funna = [nr for _, nr, _ in starter]
+    i_listan = {p for p in lista if not intervall or p in intervall or funna and min(funna) < p < max(funna)}
+    saknade = i_listan - set(funna)
+    okand: list[tuple[int, int, int | None]] = []
     for k, (i, nr, dnr) in enumerate(starter):
         slut = starter[k + 1][0] if k + 1 < len(starter) else len(rader)
+        nasta = starter[k + 1][1] if k + 1 < len(starter) else None
+        # Text som kan höra till en paragraf som inte kunde läsas räknas inte till den här (#358).
+        if (glapp := _glapp(lop, sidindex, i, slut, {p for p in saknade if nr < p and (nasta is None or p < nasta)},
+                            ocr_sidor | olasta_sidor, forteckning)):
+            okand.append((sidindex[glapp], sidindex[slut] if nasta is not None else len(lop) - 1, nasta))
+            slut = glapp
+        pa_bildsida = any(sidindex[x] in ocr_sidor for x in range(i, slut))
+        if pa_bildsida:
+            t.ocr_paragrafer.append(nr)
+        # På en bildsida kan kommunen ha maskerat rubriken, och ärendelistans rubrik används då inte.
+        lista = hela_listan if sidindex[i] not in ocr_sidor else {}
         kropp = rader[i + 1 : slut]
         if ofn and intervall and nr not in intervall and all(re.fullmatch(r"_*", r) for r in kropp):
             t.avvikelser.append(f"§ {nr} står utan innehåll och utanför protokollets paragrafintervall, "
@@ -1394,7 +1508,7 @@ def _behandlingar(t: Tolkning, lop: list[str], layout: list[str] | None = None) 
         beslut = _beslutstext(kropp[j:])
         olasta: list[int] = []
         # Tabeller i beslutet (#321) läses ur layouttexten. Inte ur OCR-text, där kolumnlägena inte är säkra.
-        if beslut is not None and layout and not t.ocr:
+        if beslut is not None and layout and not t.ocr and not pa_bildsida:
             sidor_i = [sidindex[x] for x in range(i + 1, slut)]
             utlast = tabeller.satt_in(kropp, [s + 1 for s in sidor_i],
                                       {s + 1: layout[s] for s in set(sidor_i) if s < len(layout)})
@@ -1443,6 +1557,8 @@ def _behandlingar(t: Tolkning, lop: list[str], layout: list[str] | None = None) 
             olasta_tabeller=olasta,
             sekretess=sekretess is not None,
         ))
+    _olasta_paragrafer(t, lop, i_listan, forteckning, forskjutning)
+    return _utan_okand_text(layout or [], okand)
 
 
 def _beslutstext(kropp: list[str]) -> str | None:
@@ -1962,7 +2078,7 @@ def _voteringar(t: Tolkning, layout: list[str]) -> None:
                 if v.ja is not None:
                     slut = starter[k + 1][0] if k + 1 < len(starter) else len(rader)
                     t.avvikelser.append(f"§ {nr}, votering {v_nr}: protokollets text anger {v.ja} ja och {v.nej} nej, "
-                                        f"men {_utan_lista(t, rader[i + 1 : slut])}")
+                                        f"men {_utan_lista(t, nr, rader[i + 1 : slut])}")
                 continue
             _parti_ur_narvaron(t, v.roster)
             if avvikelse := _parti_saknas(v.roster):
@@ -1982,9 +2098,9 @@ def _voteringar(t: Tolkning, layout: list[str]) -> None:
                 )
 
 
-def _utan_lista(t: Tolkning, rader: list[str]) -> str:
+def _utan_lista(t: Tolkning, paragraf: int, rader: list[str]) -> str:
     """Varför voteringen saknar röstlista (#223)."""
-    if t.ocr:
+    if t.ocr or paragraf in t.ocr_paragrafer:
         return "röstlistan är läst med OCR och kan inte tolkas säkert"
     if re.search(r"framgår av (?:bifogad |nedanstående )?(?:tabell|lista|voteringslista)|av tabellen nedan",
                  _lopande([" ".join(r.split()) for r in rader]), re.I):
@@ -2649,10 +2765,14 @@ def _forsta_sida(sida: str) -> bool:
     return "Plats och tid" in sida and "Beslutande" in sida and (not nummer or nummer[1] == "1")
 
 
+def _protokollet_borjar(lop: list[str]) -> int:
+    return next((i for i, s in enumerate(lop[:3]) if _forsta_sida(s)), 0)
+
+
 def _protokollets_sidor(lop: list[str], layout: list[str]) -> tuple[list[str], list[str]]:
     """Sidorna med själva protokollet. En kallelse före protokollet räknas inte, och inte heller
     ett protokollsutdrag eller bilagor efter det (de börjar med en ny förstasida)."""
-    start = next((i for i, s in enumerate(lop[:3]) if _forsta_sida(s)), 0)
+    start = _protokollet_borjar(lop)
     slut = next((i for i in range(start + 1, len(lop)) if _forsta_sida(lop[i])), len(lop))
     return lop[start:slut], layout[start:slut]
 
@@ -2725,15 +2845,21 @@ def tolka(pdf: bytes, organ: str | None = None) -> Tolkning:
 def _tolka(pdf: bytes, organ: str | None = None) -> Tolkning:
     t = Tolkning()
     try:
-        lop, layout, t.ocr = las_protokolltexter(pdf, organ=organ)
+        text = las_protokolltext(pdf, organ=organ)
     except EjLasbar as e:
         t.avvikelser.append(str(e))
         return t
+    lop, layout, t.ocr = text[:3]
     if t.ocr:
         t.avvikelser.append("PDF:en saknar text och har lästs med OCR")
+    if text.ocr_sidor:
+        t.avvikelser.append(f"PDF:en saknar text på {_sidlista(text.ocr_sidor)}, som har lästs med OCR")
+    if text.olasta_sidor:
+        t.avvikelser.append(f"PDF:en saknar text på {_sidlista(text.olasta_sidor)}, som inte kunde läsas")
     if lop and utelamnanden.OSAKER_RAD in lop[0]:
         t.avvikelser.append("En rad i närvarolistan har utelämnats, eftersom namnet inte kunde skiljas från rollen")
     alla_sidor = len(lop)
+    start = _protokollet_borjar(lop)
     lop, layout = _protokollets_sidor(lop, layout)
     if (ofn := _ar_ofn(lop)) or _ar_val(lop):
         lop, layout = _utan_bilagor(lop, layout)
@@ -2749,9 +2875,10 @@ def _tolka(pdf: bytes, organ: str | None = None) -> Tolkning:
     if ofn:
         _tjanstgoring_i_arende(t)
     _rensa_narvaro(t)
-    _behandlingar(t, lop, layout)
+    sakra = _behandlingar(t, lop, layout, {i - start for i in text.ocr_sidor}, {i - start for i in text.olasta_sidor},
+                          start)
     _sittningar(t, layout)
-    _voteringar(t, layout)
+    _voteringar(t, sakra)
     if not t.behandlingar:
         t.avvikelser.append("Inga behandlingar hittades")
         # Ett protokollsutdrag har färre sidor än protokollet, men saknas alla behandlingar
@@ -2766,6 +2893,12 @@ def _tolka(pdf: bytes, organ: str | None = None) -> Tolkning:
 
     t.kontroller = kontrollera(t, lop, paragrafintervall(layout))
     return t
+
+
+def _sidlista(index: frozenset[int]) -> str:
+    """Sidorna i PDF:en: "sida 6" eller "sida 6, 9 och 12"."""
+    nummer = [str(i + 1) for i in sorted(index)]
+    return "sida " + (" och ".join([", ".join(nummer[:-1]), nummer[-1]]) if len(nummer) > 1 else nummer[0])
 
 
 def _forkortningar(t: Tolkning) -> None:

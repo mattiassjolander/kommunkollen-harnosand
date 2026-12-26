@@ -36,6 +36,7 @@ import IKorthet from '../../components/IKorthet.vue'
 import Tidningsartikelchip from '../../components/Tidningsartikelchip.vue'
 import KommandeSammantrade from '../../components/KommandeSammantrade.vue'
 import Underlagslank from '../../components/Underlagslank.vue'
+import OlastParagraf from '../../components/OlastParagraf.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -153,6 +154,16 @@ const visade = computed(
         (!visadeParagrafer.value || visadeParagrafer.value.has(b.paragraf)),
     ) ?? [],
 )
+/**
+ * Paragraferna som inte kunde läsas (#358), på sin plats i listan: de mellan den föregående behandlingen och
+ * `paragraf`, eller de efter den sista (null). I en filtrerad lista visas de inte.
+ */
+function olastaFore(paragraf: number | null) {
+  if (markning.value || visa.value || !s.value) return []
+  const nummer = s.value.behandlingar.map((b) => b.paragraf)
+  const fore = Math.max(0, ...nummer.filter((n) => paragraf === null || n < paragraf))
+  return s.value.olasta_paragrafer.filter((p) => p.paragraf > fore && (paragraf === null || p.paragraf < paragraf))
+}
 const tid = computed(() => (s.value ? tidsintervall(s.value.starttid, s.value.sluttid) : null))
 // Paragrafer som en sittning beslutade på delegation (#85).
 const delegation = computed(
@@ -250,13 +261,23 @@ const delegation = computed(
         </p>
       </div>
       <ol class="behandlingar" data-testid="behandlingar">
-        <li v-for="b in visade" :key="b.paragraf" data-testid="behandling" :data-paragraf="b.paragraf">
+        <template v-for="b in visade" :key="b.paragraf">
+        <OlastParagraf v-for="p in olastaFore(b.paragraf)" :key="`olast-${p.paragraf}`" :olast="p" />
+        <li data-testid="behandling" :data-paragraf="b.paragraf">
           <RouterLink :to="`/politik/sammantraden/${s.id}/paragraf/${b.paragraf}`" class="paragraf">
             <span class="nr">§ {{ b.paragraf }}</span>
             <span class="rubrik">{{ b.rubrik || 'Rubrik saknas' }}</span>
           </RouterLink>
           <span v-if="b.rubrik_ur_arendelistan" class="etikett" data-testid="rubrik-ur-arendelistan">
             Rubriken hämtad ur ärendelistan
+          </span>
+          <span
+            v-if="b.ocr"
+            class="etikett"
+            data-testid="paragraf-ocr"
+            title="Sidan är publicerad som en bild utan text. Texten är läst med OCR (textigenkänning) och kan innehålla läsfel."
+          >
+            Läst med OCR
           </span>
           <span v-if="b.dokument" class="etikett" data-testid="behandlingens-dokument">Källa: {{ b.dokument.text }}</span>
           <span v-if="b.diarienummer.length" class="dnr">{{ b.diarienummer.join(', ') }}</span>
@@ -287,6 +308,8 @@ const delegation = computed(
             :olasta-tabeller="b.olasta_tabeller" dokument="protokollet" />
           <p v-else-if="b.paragraftext" class="beslut" data-testid="paragraftext">{{ b.paragraftext }}</p>
         </li>
+        </template>
+        <OlastParagraf v-for="p in olastaFore(null)" :key="`olast-${p.paragraf}`" :olast="p" />
       </ol>
     </section>
 

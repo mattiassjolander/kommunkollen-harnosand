@@ -374,6 +374,10 @@ const ofullstandigt = computed(
           Se alla avvikelser i protokollen
         </RouterLink>
       </p>
+      <p v-if="s.underlag.olasta_paragrafer" data-testid="olasta-paragrafer">
+        {{ s.underlag.olasta_paragrafer }} {{ s.underlag.olasta_paragrafer === 1 ? 'paragraf' : 'paragrafer' }} i protokollen kunde inte
+        läsas och ingår inte i siffrorna.
+      </p>
       <p v-if="s.underlag.utan_datum">
         {{ s.underlag.utan_datum }} protokoll saknar datum och kan inte räknas till något år.
       </p>

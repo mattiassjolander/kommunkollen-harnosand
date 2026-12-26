@@ -279,6 +279,8 @@ def _stavning(t: Tolkning, sidor: list[str]) -> list[Fynd]:
     narvaro |= {n.tjanstgor_for for n in t.narvaro if n.tjanstgor_for}
     andra: dict[str, int | None] = {}
     for b in t.behandlingar:
+        if b.paragraf in t.ocr_paragrafer:
+            continue  # skillnaden kan vara ett läsfel (#358)
         namn = [r.namn for v in b.voteringar for r in v.roster] + [r.ersatt for v in b.voteringar for r in v.roster]
         namn += [n for y in b.yrkanden for n, _ in y.personer] + [n for r in b.reservationer for n, _ in r.personer]
         for x in namn:

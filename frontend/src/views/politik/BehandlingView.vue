@@ -133,7 +133,7 @@ const voteringsrubrik = (v: Votering, antal: number) => (antal > 1 ? `Votering $
         ><template v-if="b.sittning.plats"> · {{ b.sittning.plats }}</template>
       </p>
       <p v-if="b.markningar.length" class="markningsrad"><Markningar :markningar="b.markningar" /></p>
-      <p class="markering"><Tolkningsmarkering :ocr="b.sammantrade.ocr" :granskad="b.sammantrade.granskad" /></p>
+      <p class="markering"><Tolkningsmarkering :ocr="b.ocr" :granskad="b.sammantrade.granskad" /></p>
       <Protokollkalla :protokoll="b.kalla ?? b.sammantrade.protokoll" :paragraf="b.paragraf" />
       <!-- Underlaget ur kallelsen på punktens sida i kommunens PDF (#314). -->
       <p v-if="b.underlag" class="ingress">
