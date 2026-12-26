@@ -50,7 +50,7 @@ from xml.etree import ElementTree
 import psycopg
 from psycopg.types.json import Jsonb
 
-from . import markningar as markningsregler, protokolltolkning, sokvektorer
+from . import markningar as markningsregler, protokolltolkning, sokvektorer, utelamnanden
 from .rattelser import PARAGRAFEN_FINNS
 from .sources.harnosand import ORGAN
 
@@ -169,7 +169,7 @@ def _word_stycken(docx: bytes) -> list[tuple[str, bool]]:
         rot = ElementTree.fromstring(z.read("word/document.xml"))
     ut = []
     for p in rot.iter(f"{w}p"):
-        text = "".join(t.text or "" for t in p.iter(f"{w}t")).strip()
+        text = utelamnanden.utan_personnummer("".join(t.text or "" for t in p.iter(f"{w}t")).strip())
         if not text:
             continue
         stil = p.find(f"{w}pPr/{w}pStyle")
@@ -788,11 +788,14 @@ class Fragegrans:
 
 
 class UtanSokfragor(logging.Filter):
-    """Tar bort frågan ur åtkomstloggens rad för /api/sok: sökfrågorna loggas inte."""
+    """Tar bort frågan ur adressen i åtkomstloggens rader: det man söker efter loggas inte.
+
+    Det gäller alla adresser, eftersom fler än /api/sok tar emot söktext (/api/ledamoter, /api/behandlingar).
+    """
 
     def filter(self, record: logging.LogRecord) -> bool:
         args = record.args
-        if isinstance(args, tuple) and len(args) >= 3 and isinstance(args[2], str) and args[2].startswith("/api/sok"):
+        if isinstance(args, tuple) and len(args) >= 3 and isinstance(args[2], str):
             record.args = (*args[:2], args[2].split("?")[0], *args[3:])
         return True
 

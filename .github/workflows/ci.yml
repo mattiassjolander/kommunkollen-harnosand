@@ -178,12 +178,14 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - name: Besöksstatistik och delning – Playwright mot nginx
+      # Sökorden i serverloggen: testet läser containerns logg med docker logs.
+      - name: Besöksstatistik, delning och serverloggen – Playwright mot nginx
         working-directory: frontend
         env:
           NGINX_MED_TOKEN: http://127.0.0.1:8084
           NGINX_UTAN_TOKEN: http://127.0.0.1:8083
           NGINX_STANGD: http://127.0.0.1:8081
+          NGINX_STANGD_CONTAINER: stangd
           NGINX_DELNING: http://127.0.0.1:8086
           NGINX_DELNING_HTTP: http://127.0.0.1:8087
           NGINX_DELNING_FEL: http://127.0.0.1:8088
@@ -194,11 +196,12 @@ jobs:
           npx playwright install --with-deps chromium
           npx playwright test -c playwright.nginx.config.ts
       # Testet ovan har nått gränsen på båda adresserna, med mal=/hemlig-sida i starten.
-      - name: Nekade starter loggas inte, nekade återkomster loggas
+      - name: Nekade försök loggas utan målet i djuplänken
         run: |
           docker logs grans > /tmp/grans.log 2>&1
           if grep -q 'hemlig-sida' /tmp/grans.log; then echo "::error::Målet i djuplänken loggas"; exit 1; fi
-          grep -q 'GET /api/auth/google/callback.* 429 ' /tmp/grans.log
+          grep -q '"GET /api/auth/google/start HTTP/1.1" 429 ' /tmp/grans.log
+          grep -q '"GET /api/auth/google/callback HTTP/1.1" 429 ' /tmp/grans.log
       - name: nginx-loggar vid fel
         if: failure()
         run: for c in stangd standard oppen statistik felaktig delning delning-http delning-fel eko grans; do docker logs "$c" 2>&1 | tail -20 || true; done

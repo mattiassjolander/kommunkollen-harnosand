@@ -1,8 +1,13 @@
-"""Uppgifter som plattformen utelämnar ur nämndernas protokoll och kallelser (#355, kravspecen avsnitt 18).
+"""Uppgifter som plattformen utelämnar ur kommunens dokument (#355, #360, kravspecen avsnitt 18).
 
 Reglerna läggs på dokumentets text direkt när den har lästs ur PDF:en, före tolkningen och sökindexet. Uppgifterna
 finns därför inte i databasen, API:t, sökningen, avvikelserna eller flödena, och de utelämnas på samma sätt vid en
-omtolkning och när kommunen publicerar en ny version. De gäller de nämnder som `galler` känner igen:
+omtolkning och när kommunen publicerar en ny version.
+
+**Personnummer** ersätts med "[nummer utelämnat]" i alla organs protokoll och kallelser och i övriga dokument som är
+sökbara (`utan_personnummer`). En enskild firmas organisationsnummer är ägarens personnummer.
+
+Övriga regler gäller de nämnder som `galler` känner igen:
 
 - **Aktnummer** ersätts med "[aktnummer utelämnat]", i protokoll och kallelser.
 - **Praktikanter, studerande och sommarjobbare** bland de närvarande: namnet utelämnas och rollen står kvar.
@@ -29,6 +34,7 @@ PARAGRAFER: dict[tuple[str, date], dict[int, str]] = {
 
 AKTNUMMER = "[aktnummer utelämnat]"
 NAMN = "[namn utelämnat]"
+NUMMER = "[nummer utelämnat]"
 # En rad i närvarolistan med en roll där namnet inte kunde skiljas ut. Hela raden utelämnas.
 OSAKER_RAD = "[uppgift utelämnad]"
 
@@ -49,6 +55,69 @@ def galler(forsta_sidan: str) -> bool:
     return _organ(forsta_sidan) is not None
 
 
+# Personnummer
+
+# Bindestrecket får ha mellanslag omkring sig, och raden får brytas där. Ett streck med mellanslag bara före är ett
+# minustecken: "120101 -1234".
+_S = r"[-\u2010-\u2015\u2212+]"
+_STRECK = rf"(?:{_S}\s{{0,10}}|\s{{1,10}}{_S}\s{{1,10}}|\n[ ]{{0,10}}{_S})"
+_SEKEL = r"(?:16|18|19|20)?"
+_PERSONNUMMER = re.compile(
+    r"(?:"
+    # Momsregistreringsnumret är SE, numret och 01.
+    r"\bSE[ ]?(?P<a>\d{6}-?\d{4})[ ]?01(?!\d)"
+    # Med bindestreck: "850101-1234", "19850101-1234". Inte början av ett datumintervall, "20260101-2026-12-31".
+    rf"|(?<!\d){_SEKEL}(?P<b>\d{{6}}{_STRECK}\d{{4}})(?!\d|-\d\d-\d\d)"
+    r"|(?<!\d)(?:18|19|20)(?P<c>\d\d-\d\d-\d\d-\d{4})(?!\d|-\d\d-\d\d)"
+    # Utan bindestreck. Inte en del av ett längre nummer, en adress eller en kontrollsumma.
+    rf"|(?<![\da-fA-F])(?<!\d[.,/-]){_SEKEL}(?P<d>\d{{10}})(?![\da-fA-F]|[.,/-]\d)"
+    # Med mellanslag. Inte i en rad med tal, och inte två diarienummer efter varandra ("2026-000101 2026-000102").
+    rf"|(?<!\d)(?<!\d[\s.,/-]){_SEKEL}(?P<e>\d{{6}}[ \xa0]\d{{4}})(?!\d|[\s.,/-]\d)"
+    r")(?P<efter>[ ]{2,})?")
+
+
+def _ar_personnummer(tio: str) -> bool:
+    """Om de tio siffrorna är ett datum och har rätt kontrollsiffra. Dagen är 60 högre i ett samordningsnummer.
+
+    Ett organisationsnummer för en juridisk person har minst 20 som månad och är därför aldrig ett personnummer."""
+    ar, manad, dag = int(tio[:2]), int(tio[2:4]), int(tio[4:6])
+    try:
+        date(2000 + ar, manad, dag - 60 if dag > 60 else dag)  # skottåren är desamma på 1900-talet, utom 1900
+    except ValueError:
+        return False
+    return sum(sum(divmod(int(c) * (2 - i % 2), 10)) for i, c in enumerate(tio)) % 10 == 0
+
+
+def _utan_nummer(m: re.Match) -> str:
+    if not _ar_personnummer(re.sub(r"\D", "", next(m[g] for g in "abcde" if m[g]))):
+        return m[0]
+    nummer = m[0].removesuffix(m["efter"] or "")
+    # I en tabell med kolumner tas skillnaden i längd ur mellanrummet, så att kolumnerna efter står kvar.
+    efter = " " * max(2, len(m[0]) - len(NUMMER)) if m["efter"] else ""
+    return NUMMER + "\n" * nummer.count("\n") + efter
+
+
+def utan_personnummer(text: str) -> str:
+    return _PERSONNUMMER.sub(_utan_nummer, text)
+
+
+def sidor_utan_personnummer(lop: list[str], layout: list[str]) -> tuple[list[str], list[str]]:
+    """Dokumentets (löptext, layouttext) per sida utan personnummer.
+
+    Textutvinningen kan dela ett nummer på ett ställe men inte på ett annat, så varje nummer som hittas söks också med
+    mellanslag inuti, på alla sidor."""
+    funna = {re.sub(r"\s", "", m[0]) for s in (*lop, *layout) for m in _PERSONNUMMER.finditer(s)
+             if _utan_nummer(m) != m[0]}
+
+    def utan(s: str) -> str:
+        s = utan_personnummer(s)
+        for n in funna:
+            s = re.sub(rf"(?<!\d){_glest(n)}(?!\d)", lambda m: NUMMER + "\n" * m[0].count("\n"), s)
+        return s
+
+    return [utan(s) for s in lop], [utan(s) for s in layout]
+
+
 # Aktnummer
 
 # Numret på samma rad ("Akt 12", "akt.12", "Akt: 12-1", "aktnr 12 och 13") eller, när raden är bruten, på nästa.
@@ -63,7 +132,7 @@ def utan_aktnummer(text: str) -> str:
 
 
 def kallelsetext(text: str, organ: str) -> str:
-    return utan_aktnummer(text) if organ in ORGAN else text
+    return utan_personnummer(utan_aktnummer(text) if organ in ORGAN else text)
 
 
 def _glest(text: str) -> str:
@@ -198,7 +267,7 @@ def protokolltext(lop: list[str], layout: list[str], organ: str | None = None) -
         raise KanInteUtelamnas("Protokollets första sida känns inte igen som nämndens, så texten används inte")
     organ = last
     if organ is None:
-        return lop, layout
+        return sidor_utan_personnummer(lop, layout)
     for nr, rubrik in _protokollets(organ, lop[0]).items():
         lop, layout = _utan_paragraf(lop, nr, rubrik), _utan_paragraf(layout, nr, rubrik)
     lop, layout = _utan_namn(lop, layout)
@@ -206,7 +275,7 @@ def protokolltext(lop: list[str], layout: list[str], organ: str | None = None) -
         # Layouttexten kan dela numret, så den söks också efter det som löptexten har.
         layout = [re.sub(rf"(?<!\w){_glest(akt)}(?!\d)", lambda m: AKTNUMMER + "\n" * m[0].count("\n"), s)
                   for s in layout]
-    return [utan_aktnummer(s) for s in lop], [utan_aktnummer(s) for s in layout]
+    return sidor_utan_personnummer([utan_aktnummer(s) for s in lop], [utan_aktnummer(s) for s in layout])
 
 
 # Plattformens kopia

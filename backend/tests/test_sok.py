@@ -271,11 +271,12 @@ def test_sokfragorna_loggas_inte(api, caplog):
     [rad] = [r for r in caplog.records if r.name == "app.sok"]
     assert "träffar" in rad.getMessage() and " ms" in rad.getMessage()
 
-    # Åtkomstloggens rad får adressen utan frågan.
-    post = logging.LogRecord("uvicorn.access", logging.INFO, "", 0, '%s - "%s %s HTTP/%s" %d',
-                             ("1.2.3.4:5", "GET", "/api/sok?q=hemligt", "1.1", 200), None)
-    sokindex.UtanSokfragor().filter(post)
-    assert "hemligt" not in post.getMessage() and "/api/sok" in post.getMessage()
+    # Åtkomstloggens rad får adressen utan frågan, också för de andra adresserna som tar emot söktext.
+    for adress in ("/api/sok", "/api/ledamoter", "/api/behandlingar"):
+        post = logging.LogRecord("uvicorn.access", logging.INFO, "", 0, '%s - "%s %s HTTP/%s" %d',
+                                 ("1.2.3.4:5", "GET", f"{adress}?q=hemligt", "1.1", 200), None)
+        assert sokindex.UtanSokfragor().filter(post)
+        assert post.getMessage() == f'1.2.3.4:5 - "GET {adress} HTTP/1.1" 200'
 
 
 def test_budgetforslagens_text_indexeras_nar_de_publiceras(database_url, google, monkeypatch, capsys):

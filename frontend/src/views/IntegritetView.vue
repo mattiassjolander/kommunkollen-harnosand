@@ -3,7 +3,8 @@
 // detta ska sidan ändras samtidigt, och SENAST_ANDRAD uppdateras:
 // - kakan kommunkollen_session (backend/app/main.py, SessionMiddleware) och nycklarna i localStorage
 //   (Temavaljare.vue och hogtidstema.ts). frontend/e2e/integritet.spec.ts kontrollerar att listan stämmer.
-// - serverloggen och lagringstiden (docker-compose.yaml, x-loggning, och nginx.conf).
+// - serverloggen och lagringstiden (docker-compose.yaml, x-loggning, och log_format i nginx.conf). Sökorden:
+//   nginx.conf, UtanSokfragor i backend/app/sokindex.py och frontend/e2e-nginx/sokord-i-loggen.spec.ts.
 // - gränserna för inloggningsförsök (nginx.conf) och sökningar (sokindex.Fragegrans), som räknar per IP-adress i minnet.
 // - inloggningsloggen (#227) och läsmarkeringen för Nytt sedan senast (#239, #258).
 // - kontona, historiken över dem och Senast aktiv (#270, backend/app/konton.py).
@@ -13,6 +14,7 @@
 // - notisinställningarna (#308, backend/app/lasarval.py): de avstängda grupperna i Nytt sedan senast, som valen ovan.
 // - besöksstatistiken med Cloudflare Web Analytics (#242, nginx.conf och webbanalys.ts). Sidan säger om den är på,
 //   utifrån markeringen som nginx lägger in när WEBBANALYS_TOKEN är satt.
+// - personnumren som utelämnas ur kommunens dokument (#360, backend/app/utelamnanden.py).
 // Personuppgiftsansvarig är den som driver plattformen (organisation). Den och e-posten kommer ur redaktionsuppgifter.ts.
 import { computed } from 'vue'
 import Redaktionsuppgift from '../components/Redaktionsuppgift.vue'
@@ -90,11 +92,19 @@ const LAGRING = [
         Namn, parti, uppdrag, närvaro, röster och motioner för de förtroendevalda i Härnösands kommun. Uppgifterna kommer
         ur kommunens protokoll, kallelser och andra allmänna handlingar som kommunen publicerar.
       </p>
+      <h3>Andra personer i kommunens dokument</h3>
+      <p>
+        Protokollen och kommunens andra dokument kan också nämna andra personer, till exempel tjänstepersoner och den som
+        har ansökt om ett tillstånd. Personnummer tar vi bort ur texterna och sökningen, och då står det [nummer
+        utelämnat]. Det gäller också enskilda firmors organisationsnummer, som är ägarens personnummer. Det görs
+        automatiskt, så ett felskrivet nummer kan missas. Hör av dig till redaktionen om du hittar ett. Kopiorna av
+        kommunens PDF-filer är oförändrade.
+      </p>
       <h3>Besökare</h3>
       <p>
         När du besöker webbplatsen skriver servern en logg över anropen. Den innehåller tid, IP-adress, vilken adress som
-        efterfrågades, svarskoden, vilken sida du kom från och vilken webbläsare du använder. Det du söker efter skrivs
-        inte i loggen. Vi använder loggen bara för drift och säkerhet och försöker aldrig ta reda på vem du är.
+        efterfrågades, svarskoden, svarets storlek, vilken sida du kom från och vilken webbläsare du använder. Det du
+        söker efter skrivs inte i loggen, eftersom vi tar bort den delen av adresserna. Vi använder loggen bara för drift och säkerhet och försöker aldrig ta reda på vem du är.
       </p>
       <p data-testid="granser">
         För att stoppa automatiska anrop räknar servern hur många inloggningsförsök och sökningar som kommer från samma

@@ -157,8 +157,9 @@ RUBRIK_MANADER = 12
 def rubriknyckel(rubrik: str | None) -> str:
     """Rubriken för jämförelse (#347): utan skillnad mellan versaler och gemener, mellanslag och avslutande punkt.
 
-    Tom för en rubrik där aktnumret är utelämnat (#355): samma rubrik kan då gälla olika ärenden."""
-    if utelamnanden.AKTNUMMER in (rubrik or ""):
+    Tom för en rubrik där ett aktnummer (#355) eller personnummer (#360) är utelämnat: samma rubrik kan då gälla olika
+    ärenden."""
+    if any(m in (rubrik or "") for m in (utelamnanden.AKTNUMMER, utelamnanden.NUMMER)):
         return ""
     return " ".join((rubrik or "").split()).rstrip(". ").casefold()
 

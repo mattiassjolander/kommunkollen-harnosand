@@ -25,6 +25,7 @@ from email.utils import parsedate_to_datetime
 
 import httpx
 
+from ..utelamnanden import utan_personnummer
 from .base import Hamtning
 
 FLODE = ("https://harnosand.se/4.3b6a16b21670afbdb4baddcd/12.3b6a16b21670afbdb4badddb.portlet"
@@ -51,11 +52,11 @@ class Nyhetsflode:
 
 
 def text(s: str | None) -> str:
-    """Synlig text, utan HTML och med blanksteg ihopslagna."""
+    """Synlig text, utan HTML och personnummer (#360) och med blanksteg ihopslagna."""
     if not s:
         return ""
     s = html.unescape(re.sub(r"<[^>]+>", " ", s)).replace("\xa0", " ").replace("​", "")
-    return unicodedata.normalize("NFC", " ".join(s.split()))
+    return utan_personnummer(unicodedata.normalize("NFC", " ".join(s.split())))
 
 
 def _datum(s: str) -> datetime | None:
