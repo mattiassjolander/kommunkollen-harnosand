@@ -30,7 +30,7 @@ from datetime import date, datetime
 import psycopg
 from psycopg.types.json import Jsonb
 
-from . import protokolltolkning
+from . import protokolltolkning, radval
 from .gallande_uppgifter import satt_rubriker
 from .sources.harnosand import ORGAN, organ_ref
 from .sources.styrande_dokument import SIDA, Dokumentlista, Lank
@@ -319,10 +319,10 @@ def _beslut(conn: psycopg.Connection, info: dict) -> list[dict]:
     if organ is None or datum is None or dnr is None:
         return []
     rader = conn.execute(
-        """
+        f"""
         SELECT b.sammantrade_id, b.paragraf, b.rubrik, b.diarienummer, s.organ, s.datum
         FROM behandling b JOIN sammantrade s ON s.id = b.sammantrade_id
-        WHERE s.organ = %s AND s.datum = %s ORDER BY b.paragraf
+        WHERE s.organ = %s AND s.datum = %s AND {radval.inte_skuggrad('b')} ORDER BY b.paragraf
         """,
         (organ, datum),
     ).fetchall()

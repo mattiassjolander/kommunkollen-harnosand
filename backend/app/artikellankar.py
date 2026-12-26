@@ -18,6 +18,7 @@ from datetime import date, datetime, timezone
 
 import psycopg
 
+from . import radval
 from .gallande_uppgifter import satt_rubriker
 from .publicering import EjTillatet, Flode, Konflikt, Ogiltig, Texter
 from .sources.harnosand import organ_ref
@@ -42,7 +43,7 @@ _SELECT = f"""
     JOIN sammantrade s ON s.id = a.sammantrade_id
     LEFT JOIN LATERAL (
         SELECT rubrik FROM behandling WHERE sammantrade_id = a.sammantrade_id AND paragraf = a.paragraf
-        ORDER BY ordning LIMIT 1
+        ORDER BY {radval.forst()} LIMIT 1
     ) b ON true
 """
 

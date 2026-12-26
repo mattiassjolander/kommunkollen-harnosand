@@ -1042,6 +1042,37 @@ def _innehallssida(sidrader: list[str]) -> bool:
             or "Ärendelista" in sidrader[:8] and "Nummer Sida" in sidrader[:9])
 
 
+# Slutet på en rad i innehållsförteckningen: en punktlinje, med eller utan sidnummer.
+_PUNKTLINJE = re.compile(r"\.{5,}\s*\d*$")
+
+
+def _bara_forteckning(rader: list[str]) -> bool:
+    """Raderna är poster ur innehållsförteckningen och inget annat (#357): varje "§ N" med sin rubrik slutar med en
+    punktlinje eller ett sidnummer, och minst en har en punktlinje. En paragraf i protokollet slutar inte så."""
+    starter = [i for i, r in enumerate(rader) if _PARAGRAFRAD.match(r)]
+    if not starter or any(_ar_rubrik(r) for r in rader):
+        return False
+    poster = [rader[i:j] for i, j in zip(starter, [*starter[1:], len(rader)])]
+    if starter[0] > 0:
+        poster.insert(0, rader[: starter[0]])  # slutet på föregående sidas sista post
+    return (all(_PUNKTLINJE.search(p[-1]) or len(p) > 1 and re.search(r"\s\d+$", p[-1]) for p in poster)
+            and any(_PUNKTLINJE.search(r) for r in rader))
+
+
+def _forteckningen_borjar(sidrader: list[str], fortsatter: bool) -> int | None:
+    """Raden på sidan där innehållsförteckningen börjar, eller None (#357). Resten av sidan hör till förteckningen.
+
+    Förteckningens rubrik kan stå efter anslaget, och en förteckning som är längre än en sida `fortsatter` på nästa
+    utan rubrik. Då avgör raderna själva om de är en förteckning (`_bara_forteckning`)."""
+    if _innehallssida(sidrader):
+        return 0
+    i = next((i for i, r in enumerate(sidrader) if r in _INNEHALL), None)
+    if i is not None and _bara_forteckning(sidrader[i + 1:]):
+        return i
+    # Första raden är organets namn.
+    return 0 if fortsatter and _bara_forteckning(sidrader[1:]) else None
+
+
 def _organrad(rader: list[str]) -> str | None:
     # Organets namn står ensamt överst på varje sida (före "SAMMANTRÄDESPROTOKOLL" i löptexten).
     return rader[0] if rader else None
@@ -1232,6 +1263,28 @@ def _ratta_lasordning(sidrader: list[str], layoutsida: str | None) -> list[str]:
     return [sidrader[-1], *sidrader[:-1]] if i + 1 == j else sidrader
 
 
+def _utan_inledningens_rader(t: Tolkning, starter: list[tuple[int, int, list[str]]], sidor: list[int],
+                             inledning: set[int], forteckning: dict[int, int]) -> list[tuple[int, int, list[str]]]:
+    """Paragrafstarterna utan "§ N"-rader ur protokollets inledning (#357): närvaro- och voteringslistan ("Mats Höglund
+    § 63" på två rader) och underskrifterna ovanför anslaget.
+
+    En rad i inledningen räknas bara bort när det är säkert att paragrafen står någon annanstans: den börjar igen
+    längre fram, eller så anger innehållsförteckningen en senare sida. Annars behålls den, så att en paragraf aldrig
+    försvinner utan att det syns."""
+    ut = []
+    for i, nr, dnr in starter:
+        if i in inledning:
+            if any(n == nr and k > i and k not in inledning for k, n, _ in starter):
+                continue
+            if forteckning.get(nr, 0) > sidor[i]:
+                avvikelse = f"§ {nr}: paragrafen står i innehållsförteckningen (s. {forteckning[nr]}) men hittades inte"
+                if avvikelse not in t.avvikelser:
+                    t.avvikelser.append(avvikelse)
+                continue
+        ut.append((i, nr, dnr))
+    return ut
+
+
 def _behandlingar(t: Tolkning, lop: list[str], layout: list[str] | None = None) -> None:
     ofn = _ar_ofn(lop)
     ny_namnd = ofn or _ar_val(lop)
@@ -1242,15 +1295,28 @@ def _behandlingar(t: Tolkning, lop: list[str], layout: list[str] | None = None) 
     rader: list[str] = []
     sidor: list[int] = []
     sidindex: list[int] = []  # radens sida i PDF:en, för layouttexten
+    inledning: set[int] = set()  # raderna före innehållsförteckningen, och försättsbladens rader ovanför anslaget
+    i_forteckningen = har_forteckning = False
     for index, sida in enumerate(lop):
         sidrader = _sidmobler(sida)
-        if _innehallssida(sidrader):
+        borjar = _forteckningen_borjar(sidrader, i_forteckningen)
+        i_forteckningen = borjar is not None
+        if borjar is not None:
+            rader.extend(sidrader[:borjar])
+            sidor.extend([_sidnummer(sida, index)] * borjar)
+            sidindex.extend([index] * borjar)
+            if not har_forteckning:
+                inledning.update(range(len(rader)))
+                har_forteckning = True
             continue
         if sidrader and not sidrader[0].startswith("§") and len(sidrader[0].split()) <= 3 and not _ar_rubrik(sidrader[0]):
             organ = sidrader[0]
             # "Överförmyndarnämnden Härnösand-Kramfors" kan också vara en del av ärendets rubrik (#355).
             sidrader = sidrader[1:] if ofn else [r for r in sidrader if r != organ]
         sidrader = _ratta_lasordning(sidrader, layout[index] if layout and index < len(layout) else None)
+        plats = next((i for i, r in enumerate(sidrader) if r.startswith("Plats och tid")), None)
+        if plats is not None and "ANSLAG/BEVIS" in sidrader[plats:]:
+            inledning.update(range(len(rader) + plats, len(rader) + sidrader.index("ANSLAG/BEVIS", plats)))
         if _SIGNERING in sida:
             sidrader = sidrader[: next((i for i, r in enumerate(sidrader) if r.startswith("Signering")), len(sidrader))]
             rader.extend(sidrader)
@@ -1283,11 +1349,12 @@ def _behandlingar(t: Tolkning, lop: list[str], layout: list[str] | None = None) 
             dnr.append(m2[1])
             rest = ""
         # Innehållsförteckningens rader har rubrik efter numret, eller rubrik och sidnummer på nästa rad.
-        if rest or (i + 1 < len(rader) and re.search(r"\.{5,}\s*\d*$", rader[i + 1])):
+        if rest or (i + 1 < len(rader) and _PUNKTLINJE.search(rader[i + 1])):
             continue
         if felskriven:
             t.avvikelser.append(f'Paragrafrubriken är felskriven i protokollet: "{r}" (s. {sidor[i]})')
         starter.append((i, nr, dnr))
+    starter = _utan_inledningens_rader(t, starter, sidor, inledning, forteckning)
 
     for k, (i, nr, dnr) in enumerate(starter):
         slut = starter[k + 1][0] if k + 1 < len(starter) else len(rader)

@@ -33,7 +33,7 @@ from datetime import date
 
 import psycopg
 
-from . import behandlingar, markningar
+from . import behandlingar, markningar, radval
 from .arenden import SAMLING, STAENDE_GRANS, serie, utfall
 from .sources.harnosand import organ_ref
 
@@ -248,9 +248,9 @@ def underlag_per_paragraf(conn: psycopg.Connection, sammantrade_id: int) -> dict
         return {}
     punkter = _punkter(conn, k["id"])
     beh = conn.execute(
-        """
+        f"""
         SELECT DISTINCT ON (paragraf) paragraf, rubrik, ordning FROM behandling
-        WHERE sammantrade_id = %s ORDER BY paragraf, ordning
+        WHERE sammantrade_id = %s ORDER BY paragraf, {radval.forst()}
         """,
         (sammantrade_id,),
     ).fetchall()

@@ -25,6 +25,7 @@ import re
 
 import psycopg
 
+from . import radval
 from .gallande_uppgifter import satt_rubriker
 from .rattelser import FELET_I, PARAGRAFEN_FINNS
 from .sources.harnosand import organ_ref
@@ -84,7 +85,7 @@ def lista(conn: psycopg.Connection, fran: int, till: int, organ: str | None = No
         SELECT r.id, r.sammantrade_id, r.objekt, r.paragraf, r.votering, r.namn, r.falt, r.ursprungligt, r.nytt,
                r.motivering, r.felet_i, r.publicerad,
                (SELECT rubrik FROM behandling b WHERE b.sammantrade_id = r.sammantrade_id AND b.paragraf = r.paragraf
-                ORDER BY ordning LIMIT 1) AS rubrik
+                ORDER BY {radval.forst()} LIMIT 1) AS rubrik
         FROM rattelse r
         WHERE r.status = 'publicerad' AND r.sammantrade_id = ANY(%s) AND {PARAGRAFEN_FINNS}
         ORDER BY r.paragraf NULLS FIRST, r.votering NULLS FIRST, r.namn, r.falt

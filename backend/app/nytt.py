@@ -38,6 +38,7 @@ from datetime import datetime
 import psycopg
 
 from .arenden import serie
+from . import radval
 from .gallande_uppgifter import satt_rubriker
 from .rattelser import PARAGRAFEN_FINNS
 from .schema import SVERIGE
@@ -172,7 +173,7 @@ def _behandlingar(conn, fran, villkor: str) -> list[dict]:
               FROM behandling b
               JOIN sammantrade s ON s.id = b.sammantrade_id
               JOIN dokument d ON d.id = coalesce(b.dokument_id, s.dokument_id)
-              WHERE {villkor}
+              WHERE {villkor} AND {radval.inte_skuggrad('b')}
             ) x WHERE tid > %s ORDER BY datum DESC NULLS LAST, sammantrade_id DESC, ordning""",
         (fran,),
     ).fetchall()
@@ -192,7 +193,7 @@ def _bevakade(conn, fran, bevakade: dict[int, set[tuple[str, str]]]) -> list[dic
               JOIN sammantrade s ON s.id = b.sammantrade_id
               JOIN arende_behandling a ON a.sammantrade_id = b.sammantrade_id AND a.paragraf = b.paragraf
               JOIN dokument d ON d.id = coalesce(b.dokument_id, s.dokument_id)
-              WHERE a.arende_id = ANY(%s)
+              WHERE a.arende_id = ANY(%s) AND {radval.inte_skuggrad('b')}
             ) x WHERE tid > %s ORDER BY datum DESC NULLS LAST, sammantrade_id DESC, ordning""",
         (list(bevakade), fran),
     ).fetchall()

@@ -37,7 +37,7 @@ from datetime import date, datetime, timezone
 import psycopg
 from psycopg.types.json import Jsonb
 
-from . import kalender, motioner
+from . import kalender, motioner, radval
 from .sokindex import paragrafsida
 from .sources.harnosand import organ_ref
 
@@ -130,7 +130,8 @@ class _Kallor:
         """Protokollet där paragrafen står: ett eget paragrafprotokoll (#229), annars sammanträdets protokoll."""
         if paragraf is not None:
             r = self.conn.execute(
-                "SELECT dokument_id FROM behandling WHERE sammantrade_id = %s AND paragraf = %s ORDER BY ordning LIMIT 1",
+                "SELECT dokument_id FROM behandling WHERE sammantrade_id = %s AND paragraf = %s "
+                f"ORDER BY {radval.forst()} LIMIT 1",
                 (sammantrade_id, paragraf)).fetchone()
             if r and r["dokument_id"]:
                 return r["dokument_id"]
@@ -433,9 +434,9 @@ def for_sammantrade(conn: psycopg.Connection, sammantrade_id: int, paragraf: int
 
 def _las(conn: psycopg.Connection, id: int | None = None, sammantrade_id: int | None = None) -> list[dict]:
     rader = conn.execute(
-        """
+        f"""
         SELECT v.*, (SELECT rubrik FROM behandling b WHERE b.sammantrade_id = v.sammantrade_id
-                     AND b.paragraf = v.paragraf ORDER BY ordning LIMIT 1) AS rubrik
+                     AND b.paragraf = v.paragraf ORDER BY {radval.forst()} LIMIT 1) AS rubrik
         FROM lagvarning v
         WHERE (%(id)s::bigint IS NULL OR v.id = %(id)s)
           AND (%(sid)s::bigint IS NULL OR v.sammantrade_id = %(sid)s)

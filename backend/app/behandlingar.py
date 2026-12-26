@@ -1,6 +1,6 @@
 """Behandlingar med publicerade rättelser (#101): det enda sättet att läsa behandlingar i listor.
 
-`las` ger en rad per behandling (organ, sammanträde och paragraf) med de publicerade rättelserna
+`las` ger en rad per behandling (organ, sammanträde och paragraf, vald med `radval`) med de publicerade rättelserna
 pålagda (ADR-0002). Typen räknas ur den rättade rubriken och det rättade beslutet, och kan själv vara
 rättad. Raderna sorteras i ärendeordning: datum, organets beslutsnivå, paragraf. Ett sammanträde utan
 datum kommer sist.
@@ -26,6 +26,7 @@ from datetime import date
 
 import psycopg
 
+from . import radval
 from .gallande_uppgifter import rubrik_matchar
 from .kallelsepunkter import Kallelsenummer, efter_rattelser
 from .rattelser import Publicerade
@@ -79,7 +80,7 @@ def las(
         FROM behandling b JOIN sammantrade s ON s.id = b.sammantrade_id
         LEFT JOIN arende_behandling a ON a.sammantrade_id = b.sammantrade_id AND a.paragraf = b.paragraf
         {where}
-        ORDER BY b.sammantrade_id, b.paragraf, b.ordning
+        ORDER BY b.sammantrade_id, b.paragraf, {radval.forst('b')}
         """,
         {"fran": fran, "till": till, "organ": organ, "arende": arende, "arenden": arenden, "rubrik": rubrik,
          "sammantraden": sammantraden, "utom": utom},
