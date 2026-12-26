@@ -162,6 +162,17 @@ jobs:
           done
           curl -fsS http://127.0.0.1:8086/robots.txt
           curl -fsS http://127.0.0.1:8086/ | grep 'og:image"'
+      # Gränsen för inloggningsförsök. Här finns en backend: en nginx som svarar med X-Forwarded-For, alltså adressen som
+      # backend räknar som besökarens.
+      - name: Inloggningsgräns – containrar
+        run: |
+          mkdir -p /tmp/eko
+          echo 'server { listen 8000; location / { default_type text/plain; return 200 "$http_x_forwarded_for"; } }' > /tmp/eko/default.conf
+          docker network create grans
+          docker run -d --name eko --network grans --network-alias backend -v /tmp/eko:/etc/nginx/conf.d:ro \
+            --entrypoint nginx kommunkollen-frontend:ci -g 'daemon off;'
+          docker run -d --name grans --network grans -p 8089:80 -e ANONYM_LASNING=false kommunkollen-frontend:ci
+          curl -fsS --retry 20 --retry-all-errors --retry-delay 1 -o /dev/null http://127.0.0.1:8089/api/halsa
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -176,14 +187,21 @@ jobs:
           NGINX_DELNING: http://127.0.0.1:8086
           NGINX_DELNING_HTTP: http://127.0.0.1:8087
           NGINX_DELNING_FEL: http://127.0.0.1:8088
+          NGINX_GRANS: http://127.0.0.1:8089
           WEBBANALYS_TOKEN: 0123456789abcdef0123456789abcdef
         run: |
           npm ci
           npx playwright install --with-deps chromium
           npx playwright test -c playwright.nginx.config.ts
+      # Testet ovan har nått gränsen på båda adresserna, med mal=/hemlig-sida i starten.
+      - name: Nekade starter loggas inte, nekade återkomster loggas
+        run: |
+          docker logs grans > /tmp/grans.log 2>&1
+          if grep -q 'hemlig-sida' /tmp/grans.log; then echo "::error::Målet i djuplänken loggas"; exit 1; fi
+          grep -q 'GET /api/auth/google/callback.* 429 ' /tmp/grans.log
       - name: nginx-loggar vid fel
         if: failure()
-        run: for c in stangd standard oppen statistik felaktig delning delning-http delning-fel; do docker logs "$c" 2>&1 | tail -20 || true; done
+        run: for c in stangd standard oppen statistik felaktig delning delning-http delning-fel eko grans; do docker logs "$c" 2>&1 | tail -20 || true; done
 
   backup:
     name: Säkerhetskopia och återläsning

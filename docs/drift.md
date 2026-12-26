@@ -55,6 +55,21 @@ Beslut 2026-12-26 (#367): alla ska kunna använda Kommunkollen, men läsaren log
 - Efter inloggningen kommer läsaren till sidan i djuplänken. Målet skickas med till `/api/auth/google/start?mal=…`, kontrolleras på servern (bara en sökväg på den egna webbplatsen godtas) och sparas i sessionskakan tills inloggningen är klar. nginx loggar inte den adressen, eftersom målet kan vara en sökning.
 - Redaktionsarbetet kräver två olika Google-konton, ett med rollen `redaktor` och ett med `utgivare` (ADR-0002). E-postadresserna står bara i `.env` på servern.
 
+**Gräns för inloggningsförsök**
+
+nginx släpper igenom högst 10 inloggningsförsök i minuten per besökare, och 5 extra direkt efter varandra (`limit_req` i `frontend/nginx.conf`). Starten (`/api/auth/google/start`) och återkomsten från Google (`/api/auth/google/callback`) räknas var för sig. Den som når gränsen får svaret 429 och sidan `frontend/public/for-manga-forsok.html`, som ber läsaren vänta en minut och försöka igen. Målet i djuplänken är kvar. Nekade försök når aldrig backend, så de ger varken en rad i inloggningsloggen eller ett anrop till Google.
+
+- **Vem som är en besökare:** nginx läser `CF-Connecting-IP`, som Cloudflare sätter, och annars adressen som anslöt till nginx. `X-Forwarded-For` från besökaren används aldrig, eftersom [Cloudflare behåller det som redan står där](https://developers.cloudflare.com/fundamentals/reference/http-headers/) (läst 2026-12-26). nginx skriver över den med besökarens adress innan anropet går till backend, så sökgränsen (`SOK_FRAGOR_PER_MINUT`) räknar på samma adress. För inloggningen räknas ett IPv6-nät (/64) som en besökare.
+- **Förutsättning:** servern får bara nås via tunneln och hemnätverket. Den som når port 80 direkt kan sätta `CF-Connecting-IP` själv. Öppna därför ingen port i routern. Slå inte heller på *Remove visitor IP headers* i Cloudflare: då delar alla besökare på en gräns.
+- **Många bakom samma adress**, till exempel på ett kontor eller en skola, delar gräns. Räcker den inte höjs `rate` och `burst` i `nginx.conf`.
+- **Kontrollera via Cloudflare** efter driftsättningen, med förfalskade adresser. De sista svaren ska inte vara 302 (429 från nginx, eller ett fel från Cloudflare om den stoppar rubriken):
+
+  ```bash
+  for i in $(seq 12); do curl -s -o /dev/null -w '%{http_code}\n' -H "CF-Connecting-IP: 198.51.100.$i" -H "X-Forwarded-For: 198.51.100.$i" https://kommunkollen.mattiastech.se/api/auth/google/start; done
+  ```
+
+- Nekade återkomster syns som 429 i frontend-containerns logg. Nekade starter loggas inte, eftersom adressen kan innehålla en sökning.
+
 **Läsarkonton (#306)**
 
 Med `LASARKONTON=true` får varje Google-konto som klarar inloggningen och inte redan har ett konto ett läsarkonto med rollen `lasare`. Läsaren behöver då inte stå bland kontona. Standard är `false`, och då släpps bara kontona i tabellen in, som förut.
@@ -123,7 +138,7 @@ Görs i den här ordningen (#200, #367). Steg 2–5 gör användaren själv elle
    - Ska Google visa appens namn och logotyp krävs varumärkesverifiering. Då ska domänen vara verifierad i Google Search Console med samma Google-konto, och startsidan ska gå att nå utan inloggning, beskriva appen och länka till integritetspolicyn ([Googles krav](https://developers.google.com/identity/protocols/oauth2/production-readiness/brand-verification)). Inloggningen fungerar utan verifieringen, men då visar Google domänen i stället för namnet.
 4. Sätt `LASARKONTON=true` i `/opt/kommunkollen/.env`, låt `ANONYM_LASNING=false` stå kvar och starta om backend (kommandot under Inloggning på servern).
 5. Prova med ett Google-konto som inte har något konto i Kommunkollen. Öppna en djuplänk, till exempel `/politik/kalender`, i ett privat fönster och logga in. Du ska komma till kalendern med rollen läsare, och sidan Redaktionen ska räkna ett läsarkonto till. Ta sedan bort kontot på Mitt konto.
-6. Följ larmen om nekade inloggningar första dagarna. Höj `LARM_NEKADE_PER_TIMME` om vanliga avbrutna inloggningar ger larm.
+6. Följ larmen om nekade inloggningar första dagarna (gränsen är 30 i timmen). Höj `LARM_NEKADE_PER_TIMME` om vanliga avbrutna inloggningar ger larm.
 
 **Tillbaka:** sätt `LASARKONTON=false` och starta om backend.
 
@@ -440,11 +455,13 @@ Larm går som push till mobilen via Home Assistant (#240). Två delar:
 
 Misslyckade deployer syns redan i e-post från GitHub.
 
+Gränsen för nekade inloggningar är 30 i timmen, eftersom avbrutna inloggningar också räknas och blir fler när alla kan logga in. Det finns inga lösenord att gissa, så några få nekade i timmen är inget angrepp. En ensam besökare som försöker automatiskt når 30 på ungefär tre minuter trots gränsen för inloggningsförsök, så det ger fortfarande larm.
+
 | Fall | Larm när | Inställning i `.env` (standard) |
 | --- | --- | --- |
 | Insamlingen | den senaste körningen av en datakälla (senaste veckan) misslyckades eller fick delvis fel. Larmet anger källorna och felen. | |
 | Säkerhetskopian | `kommunkollen-backup` misslyckades senast, det finns ingen dump eller den senaste dumpen i `BACKUP_KATALOG` är för gammal | `LARM_BACKUP_TIMMAR` (26) |
-| Nekade inloggningar | minst så många nekade inloggningar den senaste timmen (inloggningsloggen) | `LARM_NEKADE_PER_TIMME` (10) |
+| Nekade inloggningar | minst så många nekade inloggningar den senaste timmen (inloggningsloggen) | `LARM_NEKADE_PER_TIMME` (30) |
 | SSH | minst så många rader om misslyckade inloggningar i SSH-loggen under perioden. Ungefärligt: ett försök kan ge mer än en rad. | `LARM_SSH_FORSOK` (20), `LARM_SSH_MINUTER` (10) |
 | Disken | rotfilsystemet är minst så fullt, i procent | `LARM_DISK_PROCENT` (85) |
 | Vakten själv | vakten kunde inte köras, till exempel när backend eller databasen är nere | |
@@ -538,7 +555,7 @@ Lägg till webhooken i `/opt/kommunkollen/.env` på servern (redigera filen, til
 ```
 LARM_WEBHOOK=http://<Home Assistants adress>:8123/api/webhook/<slumpat webhook-id>
 # Valfritt, standardvärdena räcker oftast:
-# LARM_NEKADE_PER_TIMME=10
+# LARM_NEKADE_PER_TIMME=30
 # LARM_SSH_FORSOK=20
 # LARM_SSH_MINUTER=10
 # LARM_DISK_PROCENT=85

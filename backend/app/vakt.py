@@ -51,7 +51,7 @@ class Installningar:
     """Tröskelvärdena och webhooken, ur `.env` (LARM_*)."""
 
     webhook: str | None = None
-    nekade_per_timme: int = 10
+    nekade_per_timme: int = 30
     ssh_forsok: int = 20
     ssh_minuter: int = 10
     disk_procent: int = 85

@@ -1,0 +1,111 @@
+<!doctype html>
+<!--
+  Beskedet till den som har nått gränsen för inloggningsförsök. nginx visar sidan med svaret 429 (se nginx.conf).
+  Webbläsaren har kvar adressen den försökte nå, så "Försök igen" (en tom länk) laddar om samma adress. Sidan är fristående,
+  eftersom appen inte har någon vy på /api. Färgerna är desamma som i src/styles/tokens.css.
+-->
+<html lang="sv">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>För många inloggningsförsök – Kommunkollen Härnösand</title>
+    <script src="/tema.js"></script>
+    <style>
+      :root {
+        color-scheme: light;
+        --page: #f3f6f9;
+        --surface: #ffffff;
+        --ink: #0b0d10;
+        --ink-secondary: #46505b;
+        --line: #dfe5ec;
+        --accent: #0070b3;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme='light']) {
+          color-scheme: dark;
+          --page: #0c1014;
+          --surface: #151b21;
+          --ink: #eef2f6;
+          --ink-secondary: #c0c9d3;
+          --line: #26303a;
+          --accent: #6cb6ea;
+        }
+      }
+      :root[data-theme='dark'] {
+        color-scheme: dark;
+        --page: #0c1014;
+        --surface: #151b21;
+        --ink: #eef2f6;
+        --ink-secondary: #c0c9d3;
+        --line: #26303a;
+        --accent: #6cb6ea;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        background: var(--page);
+        color: var(--ink);
+        font: 14px/1.5 Inter, system-ui, 'Segoe UI', sans-serif;
+      }
+      main {
+        box-sizing: border-box;
+        width: calc(100% - 32px);
+        max-width: 400px;
+        margin: 16px;
+        padding: 32px;
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+      }
+      .namn {
+        margin: 0 0 20px;
+        color: var(--ink-secondary);
+      }
+      h1 {
+        margin: 0 0 12px;
+        font-size: 24px;
+        line-height: 1.25;
+      }
+      p {
+        margin: 0 0 20px;
+      }
+      a {
+        color: var(--accent);
+      }
+      .knapp {
+        display: block;
+        margin-bottom: 12px;
+        padding: 10px 16px;
+        border-radius: 6px;
+        background: var(--accent);
+        color: var(--surface);
+        font-weight: 600;
+        text-align: center;
+        text-decoration: none;
+      }
+      .start {
+        display: block;
+        padding: 4px;
+        text-align: center;
+      }
+      a:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p class="namn">Kommunkollen Härnösand</p>
+      <h1>För många inloggningsförsök</h1>
+      <p>
+        Det har kommit många inloggningsförsök från din anslutning på kort tid. Vänta en minut och försök igen. Delar du
+        nätverk med andra, till exempel på jobbet eller i skolan, kan det vara deras försök som räknas.
+      </p>
+      <a class="knapp" href="">Försök igen</a>
+      <a class="start" href="/">Till startsidan</a>
+    </main>
+  </body>
+</html>
