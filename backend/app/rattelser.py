@@ -35,7 +35,7 @@ from typing import Any
 import psycopg
 from psycopg.types.json import Jsonb
 
-from . import motionarer
+from . import motionarer, radval
 from .behandlingstyper import TYPER, klassa
 from .publicering import EjTillatet, Flode, Konflikt, Ogiltig, Texter
 
@@ -53,7 +53,7 @@ def _ursprungligt(conn: psycopg.Connection, m: dict) -> Any:
     if m["objekt"] == "behandling":
         rad = conn.execute(
             "SELECT rubrik, beslut, diarienummer, motionarer FROM behandling WHERE sammantrade_id = %s AND paragraf = %s "
-            "ORDER BY ordning LIMIT 1",
+            f"ORDER BY {radval.forst()} LIMIT 1",
             (m["sammantrade_id"], m["paragraf"]),
         ).fetchone()
         if rad is None:
@@ -302,7 +302,7 @@ granska, publicera, aterkalla, kassera = FLODE.granska, FLODE.publicera, FLODE.a
 _LISTA = f"""
     SELECT r.*, {FLODE.markor("r")} AS versionsmarkor, s.organ, s.datum,
            (SELECT rubrik FROM behandling b WHERE b.sammantrade_id = r.sammantrade_id AND b.paragraf = r.paragraf
-            ORDER BY ordning LIMIT 1) AS rubrik
+            ORDER BY {radval.forst()} LIMIT 1) AS rubrik
     FROM rattelse r JOIN sammantrade s ON s.id = r.sammantrade_id
 """
 

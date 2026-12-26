@@ -30,7 +30,8 @@ from datetime import date, datetime, timedelta, timezone
 
 import psycopg
 
-from . import behandlingar as behandlingar_, protokolltolkning, revisionsanalys, revisionsforslag, revisionstolkning
+from . import (behandlingar as behandlingar_, protokolltolkning, radval, revisionsanalys, revisionsforslag,
+               revisionstolkning)
 from .gallande_uppgifter import satt_rubriker
 from .revisionsforslag import Granskning
 from .revisionsanalys import organet
@@ -264,7 +265,7 @@ def _kopplingar(conn: psycopg.Connection, villkor: str, parametrar: dict) -> lis
         JOIN revisionsgranskning g ON g.id = k.granskning_id
         JOIN sammantrade s ON s.id = k.sammantrade_id
         LEFT JOIN LATERAL (SELECT rubrik FROM behandling WHERE sammantrade_id = k.sammantrade_id
-                           AND paragraf = k.paragraf ORDER BY ordning LIMIT 1) b ON true
+                           AND paragraf = k.paragraf ORDER BY {radval.forst()} LIMIT 1) b ON true
         {villkor}
         ORDER BY s.datum DESC NULLS LAST, k.paragraf, k.id
         """, parametrar).fetchall()

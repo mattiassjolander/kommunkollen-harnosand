@@ -17,7 +17,7 @@ from datetime import date, datetime
 
 import psycopg
 
-from . import kalender
+from . import kalender, radval
 from .gallande_uppgifter import satt_rubriker
 from .protokollkontroller import TYPER, Fynd
 from .sources.harnosand import organ_ref
@@ -134,10 +134,10 @@ def for_sammantrade(conn: psycopg.Connection, sammantrade_id: int) -> list[dict]
 def _sammantraden(conn: psycopg.Connection, fran: int | None = None, till: int | None = None,
                   organ: str | None = None, sammantrade_id: int | None = None) -> list[dict]:
     rader = conn.execute(
-        """
+        f"""
         SELECT a.*, s.organ, s.datum, d.url, d.version, n.hamtad AS reviderad, n.url AS reviderad_url,
                (SELECT rubrik FROM behandling b WHERE b.sammantrade_id = a.sammantrade_id AND b.paragraf = a.paragraf
-                ORDER BY ordning LIMIT 1) AS rubrik
+                ORDER BY {radval.forst()} LIMIT 1) AS rubrik
         FROM protokollavvikelse a
         JOIN sammantrade s ON s.id = a.sammantrade_id
         JOIN dokument d ON d.id = s.dokument_id

@@ -31,6 +31,7 @@ import re
 import psycopg
 from psycopg.types.json import Jsonb
 
+from . import radval
 from .sources.foredragningslista import Foredragningslista
 
 # Poängen för samma paragrafnummer i kallelsen och protokollet, när rubrikerna är lika lika.
@@ -129,9 +130,9 @@ def komplettera(conn: psycopg.Connection) -> int:
 
     for sammantrade_id, kallelser in per_sammantrade.items():
         behandlingar = conn.execute(
-            """
+            f"""
             SELECT DISTINCT ON (paragraf) paragraf, rubrik, diarienummer, ordning FROM behandling
-            WHERE sammantrade_id = %s ORDER BY paragraf, ordning
+            WHERE sammantrade_id = %s ORDER BY paragraf, {radval.forst()}
             """,
             (sammantrade_id,),
         ).fetchall()

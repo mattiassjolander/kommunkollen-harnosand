@@ -44,7 +44,7 @@ from datetime import date, datetime, timezone
 
 import psycopg
 
-from . import behandlingar, utelamnanden
+from . import behandlingar, radval, utelamnanden
 from .gallande_uppgifter import satt_rubriker
 from .protokolltolkning import beslutets_delar
 from .sources.harnosand import NIVA, organ_ref
@@ -590,9 +590,9 @@ def _kopplingar(conn: psycopg.Connection, villkor: str, parametrar: dict, redakt
         JOIN sammantrade fs ON fs.id = k.fran_sammantrade_id
         JOIN sammantrade ts ON ts.id = k.till_sammantrade_id
         LEFT JOIN LATERAL (SELECT rubrik FROM behandling WHERE sammantrade_id = k.fran_sammantrade_id
-                           AND paragraf = k.fran_paragraf ORDER BY ordning LIMIT 1) fb ON true
+                           AND paragraf = k.fran_paragraf ORDER BY {radval.forst()} LIMIT 1) fb ON true
         LEFT JOIN LATERAL (SELECT rubrik FROM behandling WHERE sammantrade_id = k.till_sammantrade_id
-                           AND paragraf = k.till_paragraf ORDER BY ordning LIMIT 1) tb ON true
+                           AND paragraf = k.till_paragraf ORDER BY {radval.forst()} LIMIT 1) tb ON true
         {villkor}
         ORDER BY ts.datum DESC NULLS LAST, k.id
         """,

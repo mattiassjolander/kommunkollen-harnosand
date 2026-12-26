@@ -32,7 +32,7 @@ from psycopg.types.json import Jsonb
 
 from .sources.detaljplaner import SIDA, SKEDESNAMN, Planlista
 from .sources.harnosand import organ_ref
-from . import behandlingar as behandlingar_
+from . import behandlingar as behandlingar_, radval
 from .gallande_uppgifter import satt_rubriker
 from .styrande_dokument import normalisera_diarienummer
 
@@ -238,7 +238,7 @@ def _kopplingar(conn: psycopg.Connection, villkor: str, parametrar: dict) -> lis
         JOIN detaljplan p ON p.id = k.plan_id
         JOIN sammantrade s ON s.id = k.sammantrade_id
         LEFT JOIN LATERAL (SELECT rubrik FROM behandling WHERE sammantrade_id = k.sammantrade_id
-                           AND paragraf = k.paragraf ORDER BY ordning LIMIT 1) b ON true
+                           AND paragraf = k.paragraf ORDER BY {radval.forst()} LIMIT 1) b ON true
         {villkor}
         ORDER BY s.datum DESC NULLS LAST, k.paragraf, k.id
         """,

@@ -22,7 +22,7 @@ from psycopg.types.json import Jsonb
 
 from . import (arenden, artikellankar, avvikelser, gallande_uppgifter, ledamoter, markningar, protokollavvikelser,
                protokollgranskning, protokollsammanstallning, kalender, kallelseunderlag, sammanslagning, sammantradesplan,
-               utelamnanden)
+               radval, utelamnanden)
 from .gallande_uppgifter import rubrik_matchar, satt_rubriker
 from .kallelsepunkter import Kallelsenummer, efter_rattelser
 from .partitillhorighet import Gallande
@@ -432,7 +432,8 @@ _SAMMANTRADE = f"""
            s.tolkad, s.ocr, d.id AS dokument_id, d.url AS dokument_url, d.filnamn, d.typ AS dokument_typ,
            d.version AS dokument_version,
            d.sha256, d.storlek, d.hamtad, d.datakalla_id, k.titel AS datakalla_titel,
-           (SELECT count(*) FROM behandling b WHERE b.sammantrade_id = s.id) AS antal_behandlingar,
+           (SELECT count(*) FROM behandling b WHERE b.sammantrade_id = s.id
+               AND {radval.inte_skuggrad('b')}) AS antal_behandlingar,
            (SELECT min(paragraf) FROM behandling b WHERE b.sammantrade_id = s.id) AS forsta_paragraf,
            (SELECT max(paragraf) FROM behandling b WHERE b.sammantrade_id = s.id) AS sista_paragraf,
            (SELECT count(*) FROM rattelse r WHERE r.sammantrade_id = s.id AND r.status = 'publicerad'
@@ -518,6 +519,7 @@ def sok_behandlingar(
           AND (%(organ)s::text IS NULL OR s.organ = %(organ)s)
           AND (%(ar)s::int IS NULL OR extract(year FROM s.datum) = %(ar)s)
           AND (%(datum)s::date IS NULL OR s.datum = %(datum)s)
+          AND {radval.inte_skuggrad('b')}
         ORDER BY s.datum DESC NULLS LAST, s.id DESC, b.ordning
         LIMIT %(grans)s
         """,
@@ -669,12 +671,12 @@ def las_sammantrade(conn: psycopg.Connection, sammantrade_id: int) -> dict | Non
     if rad is None:
         return None
     behandlingar = conn.execute(
-        """
+        f"""
         SELECT b.*, (SELECT count(*) FROM votering v WHERE v.behandling_id = b.id) AS antal_voteringar,
                (SELECT count(*) FROM reservation r WHERE r.behandling_id = b.id) AS antal_reservationer,
                sd.roll AS dokument_roll, sd.paragrafer AS dokument_paragrafer
         FROM behandling b LEFT JOIN sammantradesdokument sd ON sd.dokument_id = b.dokument_id
-        WHERE b.sammantrade_id = %s ORDER BY b.ordning
+        WHERE b.sammantrade_id = %s AND {radval.inte_skuggrad('b')} ORDER BY b.ordning
         """,
         (sammantrade_id,),
     ).fetchall()
@@ -725,10 +727,10 @@ def las_behandling(conn: psycopg.Connection, sammantrade_id: int, paragraf: int)
     if rad is None:
         return None
     b = conn.execute(
-        """
+        f"""
         SELECT b.*, sd.roll AS dokument_roll, sd.paragrafer AS dokument_paragrafer
         FROM behandling b LEFT JOIN sammantradesdokument sd ON sd.dokument_id = b.dokument_id
-        WHERE b.sammantrade_id = %s AND b.paragraf = %s ORDER BY b.ordning LIMIT 1
+        WHERE b.sammantrade_id = %s AND b.paragraf = %s ORDER BY {radval.forst('b')} LIMIT 1
         """,
         (sammantrade_id, paragraf),
     ).fetchone()
