@@ -123,8 +123,9 @@ const harBehandling = computed(() => forslag.value.some((f) => f.behandling))
 const behandlingslank = (f: Budgetforslag) =>
   f.behandling?.sammantrade_id ? `/politik/sammantraden/${f.behandling.sammantrade_id}/paragraf/${f.behandling.paragraf}` : null
 const forslagsstallare = (f: Budgetforslag) => {
-  const p = f.behandling?.yrkanden[0]?.personer[0]
-  return p ? `${p.namn} (${p.parti ?? 'parti anges inte'})` : null
+  // Alla som ställde yrkandet: majoritetens yrkande kan ha en person från varje parti (#366).
+  const namn = (f.behandling?.yrkanden[0]?.personer ?? []).map((p) => `${p.namn} (${p.parti ?? 'parti anges inte'})`)
+  return namn.length > 1 ? `${namn.slice(0, -1).join(', ')} och ${namn[namn.length - 1]}` : (namn[0] ?? null)
 }
 const roster = (l: { ja: number; nej: number; avstar: number }) => `${l.ja} ja, ${l.nej} nej, ${l.avstar} avstår`
 const summerade = computed(() => forslag.value.filter((f) => f.summering))

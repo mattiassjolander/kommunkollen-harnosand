@@ -373,6 +373,32 @@ test('en nämnd som förslaget inte anger visas som Anges inte (#147)', async ({
   await expect(page.getByTestId('atgarder-per-namnd').locator('[data-organ="Samhällsnämnden"]').getByTestId('tackning')).toHaveText('Anges inte')
 })
 
+// Majoritetens yrkande i KF 2026-12-14 § 229 har en person från varje parti, och båda ska synas (#366). Protokollet
+// ingår inte i e2e-urvalet, så svaret ändras på vägen.
+test('budgetförslagets yrkande visar alla som ställde det (#366)', async ({ page }) => {
+  await page.route(/\/api\/budget\/2027(\?|$)/, async (route) => {
+    const svar = await route.fetch()
+    const j = await svar.json()
+    const yrkande = (...personer: [string, string][]) => ({
+      text: 'yrkar bifall till majoritetens Årsplan 2027.',
+      personer: personer.map(([namn, parti]) => ({ namn, parti, ledamot_id: null })),
+    })
+    const satt = (nyckel: string, yrkanden: ReturnType<typeof yrkande>[]) => {
+      j.forslag.find((f: { nyckel: string }) => f.nyckel === nyckel).behandling = {
+        organ: 'KF', datum: '2026-12-14', paragraf: 229, hittad: true, sammantrade_id: 1, rubrik: 'Mål och budget 2027', yrkanden, voteringar: [],
+      }
+    }
+    satt('majoritet', [yrkande(['Jonas Bergström', 'S'], ['Eva-Clara Viklund', 'M']), yrkande(['Olle Löfgren', 'L'])])
+    satt('L', [yrkande(['Olle Löfgren', 'L'])])
+    await route.fulfill({ response: svar, json: j })
+  })
+  await page.goto('/politik/budget?ar=2027')
+  const yrkanden = page.locator('[data-rad="behandling"]').getByTestId('yrkande')
+  await expect(yrkanden.filter({ hasText: 'Jonas' })).toContainText('Yrkande: Jonas Bergström (S) och Eva-Clara Viklund (M), med fler')
+  await expect(yrkanden.filter({ hasText: 'Yrkande: Olle' })).toContainText('Yrkande: Olle Löfgren (L)')
+  await expect(yrkanden.filter({ hasText: 'Yrkande: Olle' })).not.toContainText('med fler')
+})
+
 // Söm 1 (#76): en utgivare återkallar planförutsättningarna för 2027 och Sverigedemokraternas förslag. Läsaren ser
 // förslagen utan förändringar och notiser i stället för det återkallade. Testet körs sist i filen, eftersom de
 // återkallade uppgifterna inte kommer tillbaka förrän en rättad version läses in och publiceras.

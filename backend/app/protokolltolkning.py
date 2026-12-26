@@ -999,6 +999,8 @@ _RUBRIKER = (
     "Protokollsanteckningar", "Särskilt yttrande", "Särskilda yttranden", "Beslutet skickas till",
     "Ärendebeskrivning", "Ajournering", "Beslutsgång", "Förslag till beslut", "Ordförandens förslag",
     "Expediering", "Paus", "Beslut", "Skäl för återremiss", "Motivering till återremiss",
+    # Budgetdebatten i kommunfullmäktige (#366).
+    "Partiernas inledande anföranden och yrkanden", "Yttranden under debatten", "Yrkanden under debatten",
 )
 
 
@@ -1741,7 +1743,8 @@ def _sektioner(kropp: list[str]) -> dict[str, list[list[str]]]:
             nyckel = aktuell = None
         elif _ar_rubrik(r):
             beslut_last = beslut_last or r == "Beslut" or _beslutsrubrik(r) or _beslutar(r)
-            nyckel = ("yrkande" if r.startswith("Yrkande") else "reservation" if r.startswith("Reservation")
+            nyckel = ("yrkande" if r.startswith("Yrkande") or r.endswith(" och yrkanden")
+                      else "reservation" if r.startswith("Reservation")
                       else "propositionsordning" if r.startswith("Propositionsordning")
                       else "beslutsunderlag" if r == "Beslutsunderlag"
                       else "overlaggning" if r in ("Överläggning", "Överläggande")
@@ -1777,7 +1780,9 @@ _MELLANRUM = r"[ \n]"
 _PERSON_RAD = rf"{_namnmonster(_MELLANRUM)}[ \n]\((?:{_KOD})\)"
 _PERSONER_RAD = rf"{_PERSON_RAD}(?:,[ \n]{_PERSON_RAD})*(?:,?[ \n]och[ \n]{_PERSON_RAD})?"
 _NAMN_PARTI_RAD = re.compile(rf"(?P<namn>{_namnmonster(_MELLANRUM)})[ \n]\((?P<parti>{_KOD})\)")
-_YRKANDESTART = re.compile(rf"{_PERSONER_RAD}[ \n]{_YRKANDEVERB}")
+# "Isedora Timander Skogström (NorrP) yttrar sig i ärendet" avslutar yrkandet före, men är inget yrkande (#366).
+_YRKANDESTART = re.compile(rf"{_PERSONER_RAD}[ \n](?:{_YRKANDEVERB}|yttrar\b)")
+_YTTRAR = re.compile(rf"{_PERSONER_RAD}[ \n]yttrar\b")
 # En rad som slutar med en person och "," eller "och" fortsätter med fler personer på nästa rad. Raden kan också
 # sluta med början på nästa namn: "…, Lotta Visén (S), Knapp" / "Britta Thyr (MP) och …", eller "…, Ronja von" /
 # "Post (M) och …".
@@ -1866,9 +1871,17 @@ def beslutets_delar(beslut: str | None) -> dict:
 
 def _yrkanden(rader: list[str]) -> list[Yrkande]:
     """Yrkandena under rubriken Yrkande. Raderna behålls tills yrkandena är delade, eftersom var en rad
-    börjar avgör både var ett yrkande och var en att-sats börjar (#284). Sidhuvudet "§ 60. Forts." hoppas över."""
+    börjar avgör både var ett yrkande och var en att-sats börjar (#284). Sidhuvudet "§ 60. Forts." hoppas över.
+
+    Den som "yttrar sig" utan att yrka något har inget yrkande, inte heller den som yttrar att partiet "tolererar"
+    ett förslag (#366)."""
     text = _avsnittstext(rader)
-    return [_yrkande(d) for d in _meningar_med_person(text)] if text else []
+    return [_yrkande(d) for d in _meningar_med_person(text) if not _bara_yttrande(d)] if text else []
+
+
+def _bara_yttrande(del_: str) -> bool:
+    m = _YTTRAR.match(del_)
+    return bool(m) and not re.search(_YRKANDEVERB, del_[m.end():])
 
 
 def _avsnittstext(rader: list[str]) -> str:
