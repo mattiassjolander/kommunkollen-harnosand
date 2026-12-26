@@ -12,6 +12,7 @@
 // - notisinställningarna (#308, backend/app/lasarval.py): de avstängda grupperna i Nytt sedan senast, som valen ovan.
 // - besöksstatistiken med Cloudflare Web Analytics (#242, nginx.conf och webbanalys.ts). Sidan säger om den är på,
 //   utifrån markeringen som nginx lägger in när WEBBANALYS_TOKEN är satt.
+// - personnumren som utelämnas ur kommunens dokument (#360, backend/app/utelamnanden.py).
 // Personuppgiftsansvarig är den som driver plattformen (organisation). Den och e-posten kommer ur redaktionsuppgifter.ts.
 import { computed } from 'vue'
 import Redaktionsuppgift from '../components/Redaktionsuppgift.vue'
@@ -19,7 +20,7 @@ import { datum } from '../format'
 import { arPlatshallare, REDAKTIONSUPPGIFTER as u } from '../redaktionsuppgifter'
 import { webbanalysPa } from '../webbanalys'
 
-const SENAST_ANDRAD = '2026-12-13'
+const SENAST_ANDRAD = '2026-12-26'
 const epostIfylld = computed(() => !arPlatshallare(u.epost))
 const statistik = webbanalysPa()
 
@@ -87,6 +88,14 @@ const LAGRING = [
       <p>
         Namn, parti, uppdrag, närvaro, röster och motioner för de förtroendevalda i Härnösands kommun. Uppgifterna kommer
         ur kommunens protokoll, kallelser och andra allmänna handlingar som kommunen publicerar.
+      </p>
+      <h3>Andra personer i kommunens dokument</h3>
+      <p>
+        Protokollen och kommunens andra dokument kan också nämna andra personer, till exempel tjänstepersoner och den som
+        har ansökt om ett tillstånd. Personnummer tar vi bort ur texterna och sökningen, och då står det [nummer
+        utelämnat]. Det gäller också enskilda firmors organisationsnummer, som är ägarens personnummer. Det görs
+        automatiskt, så ett felskrivet nummer kan missas. Hör av dig till redaktionen om du hittar ett. Kopiorna av
+        kommunens PDF-filer är oförändrade.
       </p>
       <h3>Besökare</h3>
       <p>

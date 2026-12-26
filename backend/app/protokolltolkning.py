@@ -298,7 +298,7 @@ class Protokolltext(NamedTuple):
 
 
 def las_protokolltext(pdf: bytes, layout: bool = True, organ: str | None = None) -> Protokolltext:
-    """Ett protokolls sidtexter utan uppgifterna som plattformen utelämnar (#355, `utelamnanden`).
+    """Ett protokolls sidtexter utan uppgifterna som plattformen utelämnar (#355, #360, `utelamnanden`).
 
     All läsning av protokollens text går hit, så att uppgifterna inte finns någon annanstans. `organ` är dokumentets
     organ (`dokument.organ`). Den som har det ska ange det: då används inte texten om nämnden inte känns igen.

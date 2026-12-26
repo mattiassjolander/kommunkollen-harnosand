@@ -31,7 +31,7 @@ from datetime import date, datetime, timedelta, timezone
 import psycopg
 
 from . import (behandlingar as behandlingar_, protokolltolkning, radval, revisionsanalys, revisionsforslag,
-               revisionstolkning)
+               revisionstolkning, utelamnanden)
 from .gallande_uppgifter import satt_rubriker
 from .revisionsforslag import Granskning
 from .revisionsanalys import organet
@@ -53,7 +53,7 @@ def _las_text(pdf: bytes) -> tuple[list[str], bool, str | None]:
         sidor, _, ocr = protokolltolkning.las_sidtexter(pdf, layout=False)
     except protokolltolkning.EjLasbar as e:
         return [], False, str(e)
-    return [s.replace("\x00", "") for s in sidor], ocr, None
+    return [s.replace("\x00", "") for s in utelamnanden.sidor_utan_personnummer(sidor, [])[0]], ocr, None
 
 
 def _ny_version(conn: psycopg.Connection, dokument_id: int, lank: Revisionslank, innehall: bytes, korning_id: int,

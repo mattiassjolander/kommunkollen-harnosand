@@ -1,7 +1,9 @@
-"""Uppgifter som utelämnas ur nämndernas protokoll och kallelser (#355). Alla namn och nummer här är påhittade."""
+"""Uppgifter som utelämnas ur kommunens dokument (#355, #360). Alla namn och nummer här är påhittade."""
 
 from __future__ import annotations
 
+import io
+import zipfile
 from datetime import date, datetime, timezone
 
 import psycopg
@@ -9,12 +11,15 @@ import pytest
 from test_behandlingar import sammantrade
 from test_ofn_val import api, inspelad  # noqa: F401  (fixturen api)
 
-from app import db, protokoll, protokolltolkning, revisionsanalys, sokindex, utelamnanden
+from app import (db, protokoll, protokolltolkning, revision, revisionsanalys, sokindex, styrande_dokument,
+                 utelamnanden)
 from app.arenden import rubriknyckel
 from app.protokolltolkning import EjLasbar, _narvaro_med_roller, Tolkning, las_protokolltexter, tolka
 from app.publicering import Ogiltig
 from app.sources.base import Dokument
-from app.utelamnanden import AKTNUMMER, NAMN, OSAKER_RAD, kallelsetext, protokolltext, utan_aktnummer
+from app.sources.nyheter import text as nyhetstext
+from app.utelamnanden import (AKTNUMMER, NAMN, NUMMER, OSAKER_RAD, kallelsetext, protokolltext, utan_aktnummer,
+                              utan_personnummer)
 
 HUVUD = "Överförmyndarnämnden Härnösand-Kramfors\nSAMMANTRÄDESPROTOKOLL\nSida\n1(2)\nSammanträdesdatum\n2031-01-17\n"
 
@@ -261,3 +266,110 @@ def test_samma_protokoll_pa_en_annan_adress_ger_inget_nytt_sammantrade(api, data
         conn.commit()
     efter = api.get("/api/sammantraden", params={"organ": "OFN"}).json()
     assert [x["id"] for x in efter] == [x["id"] for x in fore]
+
+
+# Personnummer (#360). Numren är påhittade: datumen är valda för testet och kontrollsiffran är uträknad.
+
+def nummer(nio: str, fel: int = 0) -> str:
+    """De nio siffrorna och kontrollsiffran, som "ÅÅMMDDNNNK". `fel` ger en kontrollsiffra som inte stämmer."""
+    summa = sum(sum(divmod(int(c) * (2 - i % 2), 10)) for i, c in enumerate(nio))
+    return f"{nio}{(-summa + fel) % 10}"
+
+
+P = nummer("010203000")  # en enskild firma: ägarens personnummer
+DAG, SLUT = P[:6], P[6:]
+SAMORDNING = nummer("010263000")
+JURIDISK = nummer("559999000")
+
+
+@pytest.mark.parametrize("text, vantat", [
+    (f"Exempelfirman, org.nr {DAG}-{SLUT}, beviljas", f"Exempelfirman, org.nr {NUMMER}, beviljas"),
+    (f"({DAG}-{SLUT})", f"({NUMMER})"),
+    (f"org.nr.{DAG}–{SLUT}.", f"org.nr.{NUMMER}."),
+    (f"nr {DAG}+{SLUT}", f"nr {NUMMER}"),
+    (f"nr {DAG} - {SLUT}", f"nr {NUMMER}"),
+    (f"nr {DAG}-\n{SLUT} beviljas", f"nr {NUMMER}\n beviljas"),
+    (f"nr 19{DAG}-{SLUT}", f"nr {NUMMER}"),
+    (f"nr 20{DAG}{SLUT}", f"nr {NUMMER}"),
+    (f"nr 2001-02-03-{SLUT}", f"nr {NUMMER}"),
+    (f"orgnr{P}, beviljas", f"orgnr{NUMMER}, beviljas"),
+    (f"nr {DAG} {SLUT} beviljas", f"nr {NUMMER} beviljas"),
+    (f"moms SE{P}01", f"moms {NUMMER}"),
+    (f"nr {SAMORDNING[:6]}-{SAMORDNING[6:]}", f"nr {NUMMER}"),
+    (f"{DAG}-{SLUT} och {DAG}-{SLUT}", f"{NUMMER} och {NUMMER}"),
+])
+def test_personnummer_utelamnas(text, vantat):
+    assert utan_personnummer(text) == vantat
+    assert utan_personnummer(vantat) == vantat
+
+
+@pytest.mark.parametrize("text", [
+    f"Exempelbolaget AB, org.nr {JURIDISK[:6]}-{JURIDISK[6:]}",
+    f"Exempelbolaget AB, org.nr 16{JURIDISK}",
+    f"avtal {DAG}-{nummer('010203000', fel=1)[6:]}",  # samma form men fel kontrollsiffra
+    f"ärende {nummer('011303000')}",  # ingen trettonde månad
+    f"ärende {nummer('010230000')}",  # ingen 30 februari
+    f"Dnr 2031-{DAG} {SLUT}-000476",  # två diarienummer efter varandra
+    f"20{DAG}-{SLUT}-12-31",  # ett datumintervall
+    f"2001-02-03–{SLUT}-12-31",
+    f"4 500 {DAG} {SLUT} 7 100",  # tal i en rad
+    f"{DAG} -{SLUT}",  # ett negativt tal
+    f"/download/18.{P}ab/1",
+    f"sha256 9f{P}cc",
+    f"konto 12{P}",
+])
+def test_andra_nummer_behalls(text):
+    assert utan_personnummer(text) == text
+
+
+@pytest.mark.parametrize("organ", ["KF", "KS", "SAM", "SOC", "SKOL", "OFN", "VAL"])
+def test_personnummer_utelamnas_i_alla_organs_kallelser(organ):
+    assert kallelsetext(f"Tillstånd, {DAG}-{SLUT}", organ) == f"Tillstånd, {NUMMER}"
+
+
+def test_personnummer_som_textutvinningen_har_delat():
+    hel, delad = f"Org.nr {DAG}-{SLUT}", f"Org.nr {DAG[:1]} {DAG[1:]}-{SLUT}"
+    for lop, layout in (([hel, delad], [delad, hel]), ([delad], [hel])):
+        for sida in (s for sidor in protokolltext(lop, layout, "SAM") for s in sidor):
+            assert sida == f"Org.nr {NUMMER}"
+
+
+def test_personnummer_i_en_tabell_flyttar_inte_kolumnerna():
+    rad = f"Exempelfirman     {DAG}-{SLUT}                Beviljas"
+    assert utan_personnummer(rad).index("Beviljas") == rad.index("Beviljas")
+
+
+def test_rubriker_utan_personnummer_kopplar_inte_ihop_arenden():
+    assert rubriknyckel(f"Serveringstillstånd {NUMMER}") == ""
+
+
+def _pdf(rader: list[str]) -> bytes:
+    text = " ".join(f"({r}) Tj T*" for r in rader)
+    strom = f"BT /F1 10 Tf 12 TL 40 800 Td {text} ET".encode("latin-1")
+    objekt = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+              b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R "
+              b"/Resources << /Font << /F1 5 0 R >> >> >>",
+              b"<< /Length %d >>\nstream\n%s\nendstream" % (len(strom), strom),
+              b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"]
+    ut, lagen = b"%PDF-1.4\n", []
+    for i, o in enumerate(objekt, start=1):
+        lagen.append(len(ut))
+        ut += b"%d 0 obj\n%s\nendobj\n" % (i, o)
+    xref = len(ut)
+    ut += b"xref\n0 6\n0000000000 65535 f \n" + b"".join(b"%010d 00000 n \n" % x for x in lagen)
+    return ut + b"trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF" % xref
+
+
+def test_personnummer_utelamnas_i_alla_sokbara_dokument():
+    """Varje väg där plattformen läser text ur en fil eller ett flöde."""
+    pdf = _pdf([f"Exempelfirman, org.nr {DAG}-{SLUT}", f"Exempelbolaget AB, org.nr {JURIDISK[:6]}-{JURIDISK[6:]}"])
+    word = io.BytesIO()
+    with zipfile.ZipFile(word, "w") as z:
+        z.writestr("word/document.xml", '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/'
+                   f'main"><w:p><w:r><w:t>{DAG}-</w:t></w:r><w:r><w:t>{SLUT}</w:t></w:r></w:p></w:document>')
+    lop, layout, _ = las_protokolltexter(pdf, organ="SAM")
+    for sidor in (lop, layout, sokindex._las_pdf(pdf)[0], styrande_dokument._las_text(pdf)[0], revision._las_text(pdf)[0]):
+        text = "\n".join(sidor)
+        assert SLUT not in text and NUMMER in text and JURIDISK[6:] in text
+    assert sokindex._word_stycken(word.getvalue()) == [(NUMMER, False)]
+    assert nyhetstext(f"<p>Nummer {DAG}-{SLUT}</p>") == f"Nummer {NUMMER}"
