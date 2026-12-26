@@ -788,11 +788,14 @@ class Fragegrans:
 
 
 class UtanSokfragor(logging.Filter):
-    """Tar bort frågan ur åtkomstloggens rad för /api/sok: sökfrågorna loggas inte."""
+    """Tar bort frågan ur adressen i åtkomstloggens rader: det man söker efter loggas inte.
+
+    Det gäller alla adresser, eftersom fler än /api/sok tar emot söktext (/api/ledamoter, /api/behandlingar).
+    """
 
     def filter(self, record: logging.LogRecord) -> bool:
         args = record.args
-        if isinstance(args, tuple) and len(args) >= 3 and isinstance(args[2], str) and args[2].startswith("/api/sok"):
+        if isinstance(args, tuple) and len(args) >= 3 and isinstance(args[2], str):
             record.args = (*args[:2], args[2].split("?")[0], *args[3:])
         return True
 

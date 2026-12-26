@@ -3,7 +3,8 @@
 // detta ska sidan ändras samtidigt, och SENAST_ANDRAD uppdateras:
 // - kakan kommunkollen_session (backend/app/main.py, SessionMiddleware) och nycklarna i localStorage
 //   (Temavaljare.vue och hogtidstema.ts). frontend/e2e/integritet.spec.ts kontrollerar att listan stämmer.
-// - serverloggen och lagringstiden (docker-compose.yaml, x-loggning, och nginx.conf).
+// - serverloggen och lagringstiden (docker-compose.yaml, x-loggning, och log_format i nginx.conf). Sökorden:
+//   nginx.conf, UtanSokfragor i backend/app/sokindex.py och frontend/e2e-nginx/sokord-i-loggen.spec.ts.
 // - inloggningsloggen (#227) och läsmarkeringen för Nytt sedan senast (#239, #258).
 // - kontona, historiken över dem och Senast aktiv (#270, backend/app/konton.py).
 // - läsarkontona (#306, LASARKONTON, backend/app/konton.py): vad som sparas, gallringen efter 12 månader och sidan
@@ -101,8 +102,8 @@ const LAGRING = [
       <h3>Besökare</h3>
       <p>
         När du besöker webbplatsen skriver servern en logg över anropen. Den innehåller tid, IP-adress, vilken adress som
-        efterfrågades, svarskoden, vilken sida du kom från och vilken webbläsare du använder. Det du söker efter skrivs
-        inte i loggen. Vi använder loggen bara för drift och säkerhet och försöker aldrig ta reda på vem du är.
+        efterfrågades, svarskoden, svarets storlek, vilken sida du kom från och vilken webbläsare du använder. Det du
+        söker efter skrivs inte i loggen, eftersom vi tar bort den delen av adresserna. Vi använder loggen bara för drift och säkerhet och försöker aldrig ta reda på vem du är.
       </p>
       <h3 id="ip-lasarkonton">Läsare som loggar in</h3>
       <p>
