@@ -272,6 +272,8 @@ Se status och loggar:
 ssh kommunkollen "cd /opt/kommunkollen && docker compose ps && docker compose logs --tail 50 backend"
 ```
 
+Det besökaren söker efter står aldrig i loggarna. nginx (`log_format utan_fraga` i `frontend/nginx.conf`) och uvicorn (`UtanSokfragor` i `backend/app/sokindex.py`) loggar adressen utan frågan, och nginx också Referer utan frågan. nginx fellogg skriver annars hela adressen, så fel i enskilda anrop loggas inte där. Svarar inte backend syns det som 502 eller 504 i `docker compose logs frontend`, och orsaken får sökas i backendens logg. CI-jobbet nginx kontrollerar loggen (`frontend/e2e-nginx/sokord-i-loggen.spec.ts`).
+
 Loggarna innehåller IP-adresser och roteras därför (#198): `x-loggning` i `docker-compose.yaml` ger varje tjänst högst 3 filer på 5 MB, vilket räcker cirka 14 dagar. Loggen tas också bort när containern skapas på nytt vid deploy. Integritetspolicyn på `/integritet` anger samma lagringstid. Kontrollera storleken om trafiken ändras mycket, och ändra gränserna och sidan tillsammans:
 
 ```bash
