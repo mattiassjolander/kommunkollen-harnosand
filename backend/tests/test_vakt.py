@@ -68,7 +68,7 @@ def nekade(conn, antal: int, tid=NU - timedelta(minutes=5)):
 
 def test_inget_larm_nar_allt_fungerar(conn, webhook):
     kallkorning(conn, "kolada", "Kolada", "lyckad")
-    nekade(conn, 9)
+    nekade(conn, 29)
     assert kor(conn, webhook) == []
     assert webhook.anrop == []
 
@@ -122,10 +122,10 @@ def test_ingen_dump_alls(conn, webhook):
 
 
 def test_manga_nekade_inloggningar(conn, webhook):
-    nekade(conn, 10)
+    nekade(conn, 30)
     nekade(conn, 5, tid=NU - timedelta(hours=2))  # äldre än en timme räknas inte
     assert kor(conn, webhook) == [("larm", "inloggningar")]
-    assert webhook.anrop[0]["meddelande"].startswith("10 nekade inloggningar")
+    assert webhook.anrop[0]["meddelande"].startswith("30 nekade inloggningar")
 
 
 def test_troskeln_for_nekade_inloggningar_kan_andras(conn, webhook):
@@ -173,7 +173,7 @@ def test_fall_utan_uppgifter_lamnas_som_de_ar(conn, webhook):
 
 
 def test_inget_skickas_utan_webhook(conn, caplog):
-    nekade(conn, 12)
+    nekade(conn, 30)
     anrop = []
     transport = httpx.MockTransport(lambda r: anrop.append(r) or httpx.Response(200))
     with caplog.at_level(logging.INFO, logger="kommunkollen.vakt"):
@@ -208,7 +208,7 @@ def test_installningar_ur_miljon():
     assert inst.webhook == WEBHOOK
     assert inst.disk_procent == 90
     assert inst.ssh_forsok == 20
-    assert inst.nekade_per_timme == 10 and inst.ssh_minuter == 10 and inst.backup_timmar == 26
+    assert inst.nekade_per_timme == 30 and inst.ssh_minuter == 10 and inst.backup_timmar == 26
     assert Installningar.fran({}).webhook is None
     assert "hemligt" not in repr(inst)
 

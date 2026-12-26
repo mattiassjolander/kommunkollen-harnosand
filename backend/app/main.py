@@ -537,7 +537,8 @@ def create_app(
         Med `markning` bara behandlingar och ärenden med märkningen (#162). Då kan söktexten vara tom, och
         svaret är alla med märkningen, t.ex. alla behandlingar med votering ett år.
 
-        Högst 30 frågor per minut och IP-adress. Svaret är träffar i källorna, aldrig ett genererat svar (ADR-0002).
+        Högst 30 frågor per minut och IP-adress. Adressen kommer från nginx, som sätter X-Forwarded-For till
+        besökarens adress (frontend/nginx.conf). Svaret är träffar i källorna, aldrig ett genererat svar (ADR-0002).
         """
         vanta = sokgrans.tillat(request.client.host if request.client else "")
         if vanta is not None:
