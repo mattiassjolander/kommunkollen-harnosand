@@ -171,7 +171,8 @@ def create_app(
             raise kontofel(e) from None
         return {"ok": True}
 
-    @app.get("/api/redaktionen", dependencies=[Depends(krav_roll("lasare"))])
+    # Öppen också när läsningen kräver inloggning (#367), eftersom Om-sidan går att läsa före inloggningen.
+    @app.get("/api/redaktionen")
     def las_javsdeklaration() -> list[dict]:
         """Jävsdeklarationen för Om-sidan: redaktörer och utgivare, utan e-postadress."""
         with db.connect(database_url) as conn:

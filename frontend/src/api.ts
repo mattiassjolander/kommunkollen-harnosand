@@ -79,6 +79,8 @@ export interface Inloggningsmetod {
   google: boolean
   test: boolean
   anonym_lasning: boolean
+  /** Alla med ett Google-konto får ett läsarkonto vid första inloggningen (#306). */
+  lasarkonton: boolean
 }
 
 export async function hamtaJag(): Promise<Jag | null> {

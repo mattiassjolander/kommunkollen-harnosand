@@ -1,7 +1,8 @@
-"""Med ANONYM_LASNING=false går ingenting att läsa utan inloggning (#220), utom kalenderflödena (#291).
+"""Med ANONYM_LASNING=false går ingenting att läsa utan inloggning (#220), utom kalenderflödena (#291) och
+jävsdeklarationen på Om-sidan (#367).
 
 Testet anropar varje route i appen utan inloggning och listar de som inte svarar 401. Listan ska vara
-exakt OPPNA: inloggningens endpoints, hälsokontrollen och ics-routerna i OPPNA_ICS. En ny route som glömmer
+exakt OPPNA: inloggningens endpoints, hälsokontrollen, jävsdeklarationen och ics-routerna i OPPNA_ICS. En ny route som glömmer
 `krav_roll` hamnar utanför listan, och testet fallerar.
 """
 
@@ -22,6 +23,8 @@ OPPNA_ICS = {
 
 OPPNA = {
     ("GET", "/api/halsa"),
+    # Om-sidan går att läsa före inloggningen (#367). Svaret har inga e-postadresser (test_konton.py).
+    ("GET", "/api/redaktionen"),
     ("GET", "/api/auth/metod"),
     ("POST", "/api/auth/logga-ut"),
     ("GET", "/api/auth/google/start"),
@@ -54,7 +57,7 @@ def _oppna(app) -> set[tuple[str, str]]:
     return oppna
 
 
-def test_bara_inloggningen_halsokontrollen_och_kalenderflodena_ar_oppna(database_url, google):
+def test_bara_inloggningen_halsokontrollen_om_sidan_och_kalenderflodena_ar_oppna(database_url, google):
     app = skapa_app(database_url, google, kallor=[], testenv=False, anonym_lasning=False)
     assert len(_anrop(app)) > 100  # alla routes räknas, inte bara några
     assert _oppna(app) == OPPNA

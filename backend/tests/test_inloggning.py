@@ -11,9 +11,9 @@ from conftest import GOOGLE_CLIENT_ID, skapa_app
 SERIE = "/api/matt/kolada:N03007/serie"
 
 
-def logga_in_med_google(api: TestClient, google, **claims) -> str:
+def logga_in_med_google(api: TestClient, google, mal: str | None = None, **claims) -> str:
     """Kör hela flödet: start → (Google) → callback. Returnerar vart callbacken skickar vidare."""
-    start = api.get("/api/auth/google/start", follow_redirects=False)
+    start = api.get("/api/auth/google/start", params={"mal": mal} if mal else {}, follow_redirects=False)
     assert start.status_code == 302
     url = urlparse(start.headers["location"])
     assert url.netloc == "accounts.google.com"
@@ -44,7 +44,9 @@ def test_oinloggad_far_401(api):
 
 def test_halsa_och_inloggningsmetod_kraver_inte_inloggning(api):
     assert api.get("/api/halsa").status_code == 200
-    assert api.get("/api/auth/metod").json() == {"google": True, "test": True, "anonym_lasning": False}
+    assert api.get("/api/auth/metod").json() == {
+        "google": True, "test": True, "anonym_lasning": False, "lasarkonton": False,
+    }
 
 
 def test_lasare_kan_lasa_men_inte_starta_insamling(api, redaktor):
@@ -122,3 +124,40 @@ def test_anonym_lasning_kan_slas_pa(database_url, google):
     api = TestClient(skapa_app(database_url, google, anonym_lasning=True))
     assert api.get(SERIE).status_code == 404  # släpps förbi inloggningen; måttet finns inte än
     assert api.post("/api/insamlingar").status_code == 401  # skrivning kräver fortfarande inloggning
+
+
+# Målet efter inloggningen (#367)
+
+DJUPLANK = "/politik/sammantraden/12/paragraf/3?visa=a%20b&x=1#beslut"
+
+
+def test_inloggningen_leder_till_sidan_i_djuplanken(api, google):
+    assert logga_in_med_google(api, google, mal=DJUPLANK, email="bo@example.se") == DJUPLANK
+    # Målet gäller bara den inloggningen.
+    assert logga_in_med_google(api, google, email="bo@example.se") == "/"
+
+
+def test_en_nekad_inloggning_behaller_sidan_i_djuplanken(api, google):
+    svar = logga_in_med_google(api, google, mal=DJUPLANK, email="okand@example.se")
+    assert svar == "/politik/sammantraden/12/paragraf/3?visa=a%20b&x=1&fel=ej-behorig#beslut"
+    api.get("/api/auth/google/start", params={"mal": "/politik"}, follow_redirects=False)
+    svar = api.get("/api/auth/google/callback", params={"error": "access_denied"}, follow_redirects=False)
+    assert svar.headers["location"] == "/politik?fel=inloggning-misslyckades"
+
+
+OGILTIGA_MAL = [
+    "https://example.com/", "//example.com", "///example.com", "/\\example.com", "\\\\example.com",
+    "/\t/example.com", "/\n/example.com", " //example.com", "/ /example.com", "javascript:alert(1)", "example.com",
+    "/%2Fexample.com", "/%5Cexample.com", "/politik//example.com", "/.//example.com", "/x/..//example.com",
+    "/x/%2e%2e/api/auth/google/start", "/api/auth/google/start", "/API/halsa", "/politik?x=\\", "/" + "a" * 2000,
+]
+
+
+def test_en_extern_eller_ogiltig_adress_godtas_aldrig_som_mal(api, google):
+    for mal in OGILTIGA_MAL:
+        assert logga_in_med_google(api, google, mal=mal, email="bo@example.se") == "/", mal
+
+
+def test_en_adress_i_fragan_ar_inget_externt_mal(api, google):
+    mal = "/sok?q=https://example.com//x"
+    assert logga_in_med_google(api, google, mal=mal, email="bo@example.se") == mal

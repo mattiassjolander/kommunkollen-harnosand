@@ -11,6 +11,7 @@
 // standard. Avstängda grupper räknas inte i notisikonen och syns inte i panelen, men står under en hopfälld rad i
 // vyn /nytt. Notiserna finns bara i appen, utan e-post och push-notiser.
 import { computed, inject, nextTick, onMounted, ref, watch, type Ref } from 'vue'
+import { useRouter } from 'vue-router'
 import {
   EjInloggad,
   hamtaLasarval,
@@ -30,6 +31,7 @@ import { NOTISVAL, uppdateraNytt } from '../nytt'
 
 const ROLLER: Record<string, string> = { lasare: 'läsare', redaktor: 'redaktör', utgivare: 'utgivare' }
 
+const router = useRouter()
 const jag = inject<Ref<Jag | null>>('jag', ref(null))
 const utloggad = inject<() => void>('utloggad', () => {})
 const oppenLasning = inject<Ref<boolean>>('oppenLasning', ref(false))
@@ -154,9 +156,9 @@ async function taBort() {
     await taBortMittKonto()
     borttaget.value = true
     konto.value = null
-    // Kräver läsningen inloggning visas inloggningssidan, och den visar beskedet.
-    if (!oppenLasning.value) history.replaceState(null, '', `${window.location.pathname}?konto=borttaget`)
     jag.value = null
+    // Kräver läsningen inloggning visas den öppna startsidan, och den visar beskedet.
+    if (!oppenLasning.value) await router.replace({ path: '/', query: { konto: 'borttaget' } })
   } catch (e) {
     if (e instanceof EjInloggad) return utloggad()
     fel.value = e instanceof Error ? e.message : 'Kontot kunde inte tas bort. Försök igen.'

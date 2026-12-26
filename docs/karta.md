@@ -90,6 +90,7 @@ Vyerna ligger i `frontend/src/views/politik/`, adresserna under `/redaktion/`.
 - `/datakallor` → `backend/app/status.py`.
 - `/begrepp` → förklaringarna i `frontend/src/begrepp.ts`.
 - `/om` → `/api/redaktionen` → `backend/app/konton.py`, och uppgifterna för hand i `frontend/src/redaktionsuppgifter.ts`.
+- Före inloggningen, när läsningen kräver den (#367): startsidan `frontend/src/views/OppenStartsida.vue` i ramen `frontend/src/components/OppenRam.vue`. Sidor med `oppen` i `frontend/src/main.ts` går att läsa. Knapparna och beskeden: `frontend/src/components/Inloggningsval.vue`. Målet efter inloggningen: `frontend/src/inloggning.ts`, kontrollen i `backend/app/auth.py`.
 - `/integritet`, `/tillganglighet` → vyer utan API. Kakor, lagring och loggar beskrivs i `frontend/src/views/IntegritetView.vue`.
 
 ## 2. Design i koden

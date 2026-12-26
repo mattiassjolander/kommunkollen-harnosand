@@ -19,7 +19,7 @@ import { datum } from '../format'
 import { arPlatshallare, REDAKTIONSUPPGIFTER as u } from '../redaktionsuppgifter'
 import { webbanalysPa } from '../webbanalys'
 
-const SENAST_ANDRAD = '2026-12-13'
+const SENAST_ANDRAD = '2026-12-26'
 const epostIfylld = computed(() => !arPlatshallare(u.epost))
 const statistik = webbanalysPa()
 
@@ -30,7 +30,8 @@ const LAGRING = [
     typ: 'Kaka',
     syfte:
       'Håller dig inloggad, som läsare eller i redaktionen. Kakan innehåller namn, e-postadress och roller, ' +
-      'signerade så att de inte går att ändra. Den sätts bara när du loggar in.',
+      'signerade så att de inte går att ändra. Medan du loggar in innehåller den en engångskod och adressen till ' +
+      'sidan du kommer till efteråt. Den sätts bara när du loggar in.',
     livslangd: '14 dagar efter senaste besöket, eller tills du loggar ut.',
   },
   {
@@ -96,8 +97,8 @@ const LAGRING = [
       </p>
       <h3 id="ip-lasarkonton">Läsare som loggar in</h3>
       <p>
-        När läsningen kräver inloggning, som under den slutna testlanseringen, loggar varje läsare in med sitt
-        Google-konto. Första gången får du ett läsarkonto.
+        När läsningen kräver inloggning loggar varje läsare in med sitt Google-konto. Alla med ett Google-konto kan
+        skaffa ett läsarkonto. Du får det första gången du loggar in.
       </p>
       <ul data-testid="lasarkonton">
         <li>

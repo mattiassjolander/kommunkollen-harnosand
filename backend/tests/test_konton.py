@@ -219,17 +219,16 @@ def test_javsdeklarationen_ar_oppen_och_har_bara_redaktionen_utan_epost(database
     ny(api, "g@example.se", "Gustav", ["utgivare"], ansvarig_utgivare=True)
     ny(api, "h@example.se", "Hans", ["lasare"])
 
-    oppen = TestClient(skapa_app(database_url, google, anonym_lasning=True))
+    # Öppen också när läsningen kräver inloggning (#367).
+    oppen = TestClient(skapa_app(database_url, google, anonym_lasning=False))
     jav = oppen.get("/api/redaktionen").json()
+    assert set(jav[0]) == {"namn", "roller", "ansvarig_utgivare", *JAV}
     utan_epost(jav)
     # Ansvarig utgivare först, sedan utgivare och redaktörer. Anna är inläst och har inte fyllt i något än.
     assert [(m["namn"], m["ansvarig_utgivare"]) for m in jav] == [("Gustav", True), (None, False), ("Frida", False)]
     assert jav[1]["partimedlemskap"] is None
     assert jav[2]["roller"] == ["lasare", "redaktor"]
     assert jav[2]["partimedlemskap"] == "Centerpartiet"
-
-    stangd = TestClient(skapa_app(database_url, google, anonym_lasning=False))
-    assert stangd.get("/api/redaktionen").status_code == 401
 
 
 # Senast aktiv
