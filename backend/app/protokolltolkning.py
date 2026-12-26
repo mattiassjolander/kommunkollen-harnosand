@@ -1621,7 +1621,16 @@ _PARTINAMN = {
     "Norrlandspartiet": "NP",
 }
 _ORD = r"[A-ZÅÄÖÉ][\wåäöéüÅÄÖ'’-]*"
-_NAMN_PARTI = re.compile(rf"(?P<namn>{_ORD}(?: {_ORD}){{1,3}}) \((?P<parti>{_KOD})\)")
+# Små ord före ett efternamn: "Ronja von Post", "Erik af Berg", "Anna de la Cour".
+_FORLED = r"(?:von|van|af|de)(?:[ \n](?:der|den|la))?"
+
+
+def _namnmonster(mellanrum: str, minst: int = 1) -> str:
+    """Ett förnamn och `minst` till tre ord till. Varje ord har stor bokstav men kan ha små ord före sig."""
+    return rf"{_ORD}(?:{mellanrum}(?:{_FORLED}{mellanrum})?{_ORD}){{{minst},3}}"
+
+
+_NAMN_PARTI = re.compile(rf"(?P<namn>{_namnmonster(' ')}) \((?P<parti>{_KOD})\)")
 
 
 # Hänvisningar till protokollsutdrag i beslutsunderlaget
@@ -1732,14 +1741,15 @@ def _lopande(rader: list[str]) -> str:
 # Ett yrkande inleds av en eller flera personer och ett yrkandeverb (#284): "Emil Karlsson (V) och Johan Wester (C)
 # yrkar". Personerna kan radbrytas, så mellanrummen får vara radbrytningar.
 _YRKANDEVERB = r"(?:yrkar|föreslår|ställer[ \n]sig[ \n]bakom|instämmer|tillstyrker|lämnar|bifaller)\b"
-_PERSON_RAD = rf"{_ORD}(?:[ \n]{_ORD}){{1,3}}[ \n]\((?:{_KOD})\)"
+_MELLANRUM = r"[ \n]"
+_PERSON_RAD = rf"{_namnmonster(_MELLANRUM)}[ \n]\((?:{_KOD})\)"
 _PERSONER_RAD = rf"{_PERSON_RAD}(?:,[ \n]{_PERSON_RAD})*(?:,?[ \n]och[ \n]{_PERSON_RAD})?"
-_NAMN_PARTI_RAD = re.compile(rf"(?P<namn>{_ORD}(?:[ \n]{_ORD}){{1,3}})[ \n]\((?P<parti>{_KOD})\)")
+_NAMN_PARTI_RAD = re.compile(rf"(?P<namn>{_namnmonster(_MELLANRUM)})[ \n]\((?P<parti>{_KOD})\)")
 _YRKANDESTART = re.compile(rf"{_PERSONER_RAD}[ \n]{_YRKANDEVERB}")
 # En rad som slutar med en person och "," eller "och" fortsätter med fler personer på nästa rad. Raden kan också
-# sluta med början på nästa namn: "…, Lotta Visén (S), Knapp" / "Britta Thyr (MP) och …". Bara partiet krävs före,
-# eftersom ett namn kan ha en liten bokstav ("Ronja von Post (M), Charlotte" / "Höglund Bystedt (SD) …").
-_PERSONER_FORTSATTER = re.compile(rf"\((?:{_KOD})\)(?:,|,?[ \n]och)(?:[ \n]{_ORD}){{0,3}}$")
+# sluta med början på nästa namn: "…, Lotta Visén (S), Knapp" / "Britta Thyr (MP) och …", eller "…, Ronja von" /
+# "Post (M) och …".
+_PERSONER_FORTSATTER = re.compile(rf"\((?:{_KOD})\)(?:,|,?[ \n]och)(?:[ \n]{_ORD}(?:[ \n]{_FORLED})?){{0,3}}$")
 # Sidhuvudet "§ 60. Forts." på en ny sida inom paragrafen.
 _FORTSATTNINGSRAD = re.compile(r"§\s*\d+\.?\s*Forts?\.?")
 # En att-sats börjar vid en punkt i en lista (•, – eller *) eller på en rad som börjar med "att" (#284).
@@ -1879,7 +1889,7 @@ def _overlaggning(rader: list[str]) -> tuple[list[Yrkande], list[str]]:
 
 # "Knapp Britta Thyr (MP) lämnar följande motivering till återremissen", "Glenn Sehlin (SD) ger in följande skriftliga
 # motivering:". Ett ensamt förnamn ("Eva-Clara (M) lämnar följande protokollsanteckning") avslutar också skälet före.
-_PERSON_LAMNAR = rf"{_ORD}(?:[ \n]{_ORD}){{0,3}}[ \n]\((?:{_KOD})\)"
+_PERSON_LAMNAR = rf"{_namnmonster(_MELLANRUM, 0)}[ \n]\((?:{_KOD})\)"
 _LAMNAR_SKAL = re.compile(
     rf"^(?P<personer>{_PERSON_LAMNAR}(?:,[ \n]{_PERSON_LAMNAR})*(?:,?[ \n]och[ \n]{_PERSON_LAMNAR})?)[ \n]"
     r"(?:lämnar|ger[ \n]in)[ \n]följande[ \n](?:skriftliga?[ \n])?"
@@ -1956,7 +1966,7 @@ def _skalets_text(text: str) -> str:
 # "… har till kommunfullmäktige inkommit med en motion", "… har i en motion föreslagit", "… har väckt en motion".
 _MOTION_VACKT = re.compile(
     r"\bhar\b[^.]{0,60}?\b(?:lämnat in|inlämnat|inkommit med|väckt|i en)\s+(?:en\s+)?motion", re.I)
-_NAMN = re.compile(rf"{_ORD}(?: {_ORD}){{1,3}}")
+_NAMN = re.compile(_namnmonster(" "))
 
 
 def motionarer(text: str) -> list[tuple[str | None, str | None]]:

@@ -5,12 +5,12 @@
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 import pytest
 
-from app.protokolltolkning import _NAMN_PARTI, _YRKANDESTART, _att_satser, _yrkanden, tolka
+from app.protokolltolkning import (_NAMN_PARTI, _YRKANDESTART, _att_satser, _reservationer, _skal_i, _yrkanden, motionarer,
+                                   tolka)
 
 FIXTURER = Path(__file__).parent / "fixtures" / "protokoll"
 INSPELNINGAR = Path(__file__).parent / "recordings" / "harnosand"
@@ -100,8 +100,43 @@ def test_namn_som_radbryts_utan_bindestreck_borjar_inget_yrkande():
         "Per-Eric Norberg (C), Christian Wasell (M), Ronja von Post (M), Charlotte",
         "Höglund Bystedt (SD) och Anders Bergqvist (V) yrkar på att lägga till: som ska gälla.",
     ])
-    assert [n for n, _ in y.personer] == ["Per-Eric Norberg", "Christian Wasell", "Charlotte Höglund Bystedt",
-                                          "Anders Bergqvist"]
+    assert y.personer == [("Per-Eric Norberg", "C"), ("Christian Wasell", "M"), ("Ronja von Post", "M"),
+                          ("Charlotte Höglund Bystedt", "SD"), ("Anders Bergqvist", "V")]
+
+
+@pytest.mark.parametrize("namn", ["Ronja von Post", "Erik af Berg", "Eva van der Berg", "Anna de la Cour",
+                                  "Anna-Karin Ek von Berg"])
+def test_namn_med_sma_ord_ar_en_person(namn):
+    y = _yrkanden(["Bo Berg (S) yrkar avslag", f"{namn} (M) yrkar bifall", f"Cecilia Ceder (L) och {namn} (M)",
+                   "instämmer i förslaget."])
+    assert [x.personer for x in y] == [[("Bo Berg", "S")], [(namn, "M")], [("Cecilia Ceder", "L"), (namn, "M")]]
+    [r] = _reservationer(f"Bo Berg (S) och {namn} (M) reserverar sig mot beslutet.")
+    assert r.personer == [("Bo Berg", "S"), (namn, "M")]
+    [skal] = _skal_i([f"{namn} (M) lämnar följande motivering till återremissen:", "Underlaget saknar kostnader."],
+                     "votering")
+    assert (skal.text, skal.personer) == ("Underlaget saknar kostnader.", [(namn, "M")])
+    assert motionarer(f"{namn} (M) har lämnat in en motion om belysning.") == [(namn, "M")]
+
+
+@pytest.mark.parametrize("rader", [
+    ["Bo Berg (S), Ronja", "von Post (M) och Eva Ek (C) yrkar bifall."],
+    ["Bo Berg (S), Ronja von", "Post (M) och Eva Ek (C) yrkar bifall."],
+    ["Bo Berg (S), Ronja von", "Post Ceder (M) och Eva Ek (C) yrkar bifall."],
+])
+def test_namn_med_litet_ord_far_radbrytas(rader):
+    [y] = _yrkanden(rader)
+    assert [p for _, p in y.personer] == ["S", "M", "C"]
+    assert y.personer[1][0].startswith("Ronja von Post")
+
+
+@pytest.mark.parametrize("text", [
+    "Förslaget från Bo Berg (S)",
+    "Yrkandet av Bo Berg (S)",
+    "Ordföranden och Bo Berg (S)",
+    "Nämnden den Bo Berg (S)",
+])
+def test_andra_sma_ord_hor_inte_till_namnet(text):
+    assert [m["namn"] for m in _NAMN_PARTI.finditer(text)] == ["Bo Berg"]
 
 
 def test_sidhuvudet_forts_blir_inget_yrkande():
@@ -178,12 +213,10 @@ def test_inget_yrkande_har_ett_nytt_yrkande_efter_borjan(pdf: Path):
 
 def _efter_personerna(text: str) -> int:
     """Var personerna i yrkandets början slutar. Ett protokoll kan sakna kommatecken mellan dem
-    ("Andreas Sjölander (S) Krister McCarthy (S) instämmer"). Ett namn med ett litet ord ("Ronja von Post (M)")
-    känns inte igen som en person men hör till uppräkningen."""
+    ("Andreas Sjölander (S) Krister McCarthy (S) instämmer")."""
     slut = 0
     for m in _NAMN_PARTI.finditer(text):
-        mellan = re.sub(r"\w+ (?:von|af|de) \w+ \(\w+\),?", "", text[slut : m.start()])
-        if " ".join(mellan.split()) not in ("", ",", "och", ", och", ", tillsammans med"):
+        if text[slut : m.start()].strip() not in ("", ",", "och", ", och", ", tillsammans med"):
             break
         slut = m.end()
     return slut
