@@ -8,6 +8,7 @@ from __future__ import annotations
 import io
 from dataclasses import asdict
 from datetime import date, datetime, timezone
+from pathlib import Path
 
 import pytest
 from PIL import Image, ImageDraw, ImageFont
@@ -18,6 +19,7 @@ from app.protokolltolkning import OlastParagraf, tolka
 from test_arendets_vag import _sammantrade
 from test_behandlingar import behandling
 
+BILDER = Path(__file__).parent / "fixtures" / "protokoll" / "sam-2026-04-30-bilder-urval.pdf"
 kraver_ocr = pytest.mark.skipif(not ocr.tillganglig(), reason="Tesseract med svensk språkdata saknas")
 
 
@@ -187,14 +189,16 @@ def test_en_blank_sida_ar_ingen_bildsida(monkeypatch):
 
 
 @kraver_ocr
-def test_en_riktig_bildsida(monkeypatch):
-    pdf = io.BytesIO()
-    sidbild = bild("Samhällsnämnden", "§ 11 Dnr 2031-000011", "Tillsyn av byggnad", "Samhällsnämnden beslutar")
-    Image.new("L", sidbild.size, 255).save(pdf, "PDF", resolution=400, save_all=True, append_images=[sidbild])
+def test_en_riktig_bildsida():
+    """Sidan med § 43 i samhällsnämndens protokoll 2026-04-30, som om resten av protokollet hade haft text."""
     bildsidor._lasta.clear()
-    lop, _, lasta, _ = bildsidor.las(pdf.getvalue(), [1], ["Paragrafer §§ 10-13\n1(9)", ""], ["", ""], "Samhällsnämnden")
-    assert lasta == {1}
-    assert "§ 11 Dnr 2031-000011" in lop[1] and "[maskat]" in lop[1] and "2(9)" in lop[1]
+    lop, _, lasta, olasta = bildsidor.las(
+        BILDER.read_bytes(), [1], ["Paragrafer §§ 43-60\n1(9)", "", "3(9)"], ["", "", ""], "Samhällsnämnden")
+    assert (lasta, olasta) == ({1}, set())
+    rader = lop[1].splitlines()
+    assert rader[:3] == ["Samhällsnämnden", "SAMMANTRÄDESPROTOKOLL", "2(9)"]
+    assert any(r.startswith("§ 43") for r in rader) and "Val av justerare" in rader
+    assert not any(r.startswith(("Justerandes sign", "Utdragsbestyrkande")) for r in rader)
 
 
 @pytest.mark.parametrize(("rad", "vantat"), [
