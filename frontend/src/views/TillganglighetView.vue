@@ -95,8 +95,9 @@ const epostIfylld = computed(() => !arPlatshallare(u.epost))
         att allt går att nå och att det syns var fokus är.
       </li>
       <li>
-        <strong>Med skärmläsare.</strong> Webbplatsen har ännu inte testats med skärmläsare. Det görs innan
-        webbplatsen blir publik, och redogörelsen uppdateras då.
+        <strong>Med skärmläsare.</strong> Webbplatsen har ännu inte testats med skärmläsare. Det kan därför
+        finnas brister som vi inte känner till. Använder du skärmläsare och något inte fungerar får du gärna berätta det
+        för oss, se Rapportera brister längre ned. Redogörelsen uppdateras när ett test är gjort.
       </li>
     </ul>
     <p>
