@@ -72,7 +72,12 @@ const kort = (text: string | null, max = 60) => {
   return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text
 }
 const VANN = { ja: 'Ja-förslaget vann', nej: 'Nej-förslaget vann' } as const
-const vann = (r: Voteringsrad) => (r.vinnare ? VANN[r.vinnare] : 'Utfallet anges inte')
+const vann = (r: Voteringsrad) =>
+  r.vinnare
+    ? VANN[r.vinnare]
+    : r.resultat
+      ? `Ordföranden konstaterar att ${kort(r.resultat, 160)}`
+      : 'Utfallet anges inte'
 const lank = (r: Voteringsrad) => `/politik/sammantraden/${r.sammantrade.id}/paragraf/${r.paragraf}`
 const rostord = (n: number) => `${tal(n)} ${n === 1 ? 'röst' : 'röster'}`
 const utanParti = computed(() => {

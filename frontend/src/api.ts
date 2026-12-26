@@ -3918,6 +3918,8 @@ export interface Voteringsrad {
   ja_forslag: string | null
   nej_forslag: string | null
   vinnare: 'ja' | 'nej' | null
+  /** Ordförandens konstaterande, ordagrant. Visas när vinnaren är okänd (#359). */
+  resultat: string | null
   /** Per parti, i samma ordning som Voteringsoversikt.partier. Saknas för voteringar utan röstlista. */
   partier?: Record<string, Partirost>
 }

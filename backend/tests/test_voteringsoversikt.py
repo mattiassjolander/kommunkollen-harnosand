@@ -83,6 +83,7 @@ def test_en_rad_per_votering_nyast_forst_med_en_kolumn_per_parti(api):
         ("2026-06-15", 112, 1), ("2026-06-15", 109, 2), ("2026-06-15", 109, 1), ("2026-04-27", 61, 1),
         ("2026-03-23", 39, 1), ("2026-02-23", 5, 1)]
     r = rad(o, "2026-02-23", 5)
+    assert r["resultat"] == "kommunfullmäktige beslutat enligt kommunstyrelsens förslag"
     assert (r["ja_forslag"], r["nej_forslag"], r["vinnare"]) == (
         "kommunstyrelsens förslag", "Göran Sjögrens (SD) förslag", "ja")
     assert r["sammantrade"]["organ"] == {"id": "KF", "namn": "Kommunfullmäktige"}

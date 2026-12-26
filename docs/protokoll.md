@@ -254,7 +254,7 @@ Läses per behandling ur avsnitten "Yrkanden", "Propositionsordning" och "Reserv
 - **Att-satser**: en rad som börjar med "att" är en ny att-sats, utom när raden före slutar med en preposition ("… presidium för" / "att inleda dialog"), för då fortsätter meningen. Ett yrkande- eller beslutsverb före prepositionen ("yrkar på", "besluta om") inleder i stället listan.
 - **Förslag under "Överläggning" eller "Överläggande"** (#347): sedan våren 2026 skriver några protokoll förslagen där i stället. De läses som yrkanden när paragrafen saknar rubriken Yrkanden: raderna där någon med parti föreslår, yrkar eller ställer sig bakom ett förslag. "Ordförande ställer/konstaterar/frågar/finner …" är propositionsordningen. Finns inga sådana förslag, till exempel när avsnittet bara säger vilka som talat, blir det varken yrkanden eller propositionsordning.
 - **Reservationer**: personer med parti, och partier som reserverar sig ("Sverigedemokraterna reserverar sig" → SD).
-- **Voteringar**, i protokollets ordning: ja- och nejförslaget ur propositionen ("Ja för X och nej för Y", "Ja = X. Nej = Y.", "den som vill att X röstar ja"), siffrorna som texten anger och ordförandens konstaterande ("finner att …").
+- **Voteringar**, i protokollets ordning: ja- och nejförslaget ur propositionen ("Ja för X och nej för Y", "Ja = X. Nej = Y.", "den som vill att X röstar ja", "den som inte vill röstar nej"), siffrorna som texten anger och ordförandens konstaterande ("finner att …").
 - **Voteringslistan** ger varje röst. Den läses i fyra former:
   - kryss under Ja/Nej/Avstår med parti och tjänstgörande ersättare i egna kolumner, ibland med flera voteringar bredvid varandra i närvaro- och voteringslistan ("Vot § 96", "Vot § 98"),
   - en tabell med "Ledamot/tjänstgörande ersättare" och paragrafkolumner,
@@ -266,7 +266,9 @@ Läses per behandling ur avsnitten "Yrkanden", "Propositionsordning" och "Reserv
 - Den som röstade är den tjänstgörande ersättaren när en sådan står för paragrafen ("Tom stol §§ 1–4" och paragrafintervall avgör). En ruta kan ha flera ersättare vid olika paragrafer ("Brendan Mc Carthy §§ 57-61", "Hans Rosengren § 66"). En ersättare som tjänstgjorde på en vakant plats visas utan ersatt ledamot. En ersättare från ett annat parti står med sitt eget parti ("Keith Bryant (V)" på en plats för S).
 - En tom stol är **frånvarande**, även om listan har ett kryss på raden: protokollets text räknar platsen som tom. "Ej röstat" är frånvarande.
 - Ett streck utan kryss är **avstår** i en lista utan Avstår-kolumn och **frånvarande** i en lista med Avstår-kolumn.
-- **Vinnaren** (`ja`/`nej`) läses ur ordförandens konstaterande genom att jämföra det med förslagen. Den räknas aldrig fram ur siffrorna: en minoritet kan begära återremiss och vinna med färre röster. Går den inte att avgöra visas konstaterandet.
+- **Vinnaren** (`ja`/`nej`) läses ur ordförandens konstaterande genom att jämföra det med förslagen. Den räknas aldrig fram ur siffrorna: en minoritet kan begära återremiss och vinna med färre röster. Går den inte att avgöra visas konstaterandet, på paragrafen och i listan över voteringar.
+  - Konstaterandet får använda andra ord än förslaget (#359): "återremiss" och "remitteras åter", "bifall till X" och "bifalla X", samma persons "yrkande" och "förslag". Avslås ett av förslagen vann det andra. Vinnaren anges bara när exakt ett förslag stämmer.
+  - "Liggande förslag" tolkas inte som förvaltningens förslag, och två organs förslag blandas inte ihop.
 - Röster per parti summeras ur listan och visas med förkortning och siffror, aldrig bara med färg.
 - När listan och texten anger olika siffror visas listan som den står, och skillnaden står i avvikelserna: "§ 112, votering 1: voteringslistan har 20 ja, 18 nej, protokollets text 21 ja, 18 nej". Avstår och frånvarande jämförs bara när texten anger dem.
 

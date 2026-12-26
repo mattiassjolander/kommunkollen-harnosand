@@ -144,3 +144,25 @@ test('på mobil rullar tabellerna i sina kort och sidan blir inte bredare än sk
   for (const yta of await page.locator('.rulla').all()) await expect(yta).toHaveAttribute('tabindex', '0')
   await granska(page)
 })
+
+test('en rad utan känd vinnare visar ordförandens konstaterande (#359)', async ({ page }) => {
+  const langt = `nämnden beslutat ${'mycket '.repeat(40)}`
+  await page.route(/\/api\/voteringar\?/, async (route) => {
+    const svar = await route.fetch()
+    const o = await svar.json()
+    ;[
+      { vinnare: null, resultat: 'kommunstyrelsen har beslutat enligt liggande förslag' },
+      { vinnare: null, resultat: null },
+      { vinnare: null, resultat: langt },
+      { vinnare: 'nej', resultat: 'ärendet återremitteras' },
+    ].forEach((v, i) => Object.assign(o.voteringar[i], v))
+    await route.fulfill({ response: svar, json: o })
+  })
+  await page.goto(PERIOD_2022)
+  const vinnare = page.getByTestId('voteringsrad').getByTestId('vinnare')
+  await expect(vinnare.nth(0)).toHaveText('Ordföranden konstaterar att kommunstyrelsen har beslutat enligt liggande förslag')
+  await expect(vinnare.nth(1)).toHaveText('Utfallet anges inte')
+  await expect(vinnare.nth(2)).toHaveText(/^Ordföranden konstaterar att nämnden beslutat mycket .*…$/)
+  await expect(vinnare.nth(3)).toHaveText('Nej-förslaget vann')
+  await granska(page)
+})
