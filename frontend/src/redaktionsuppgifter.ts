@@ -25,6 +25,10 @@ export const REDAKTIONSUPPGIFTER = {
   ansvarigUtgivare: 'Mattias Sjölander',
   /** Vem som driver plattformen och i vilken form, till exempel privatperson eller förening. */
   organisation: 'Mattias Sjölander, privatperson',
+  /** Politiskt uppdrag för den som driver plattformen. Står bredvid namnet, så att läsaren ser det direkt. */
+  uppdrag: 'ledamot i kommunfullmäktige för Miljöpartiet',
+  /** Egen webbplats för den som driver plattformen. */
+  webbplats: { namn: 'mattiastech.se', url: 'https://mattiastech.se/' },
   epost: 'mattias.sjolander@gmail.com',
   finansiering: {
     betalare: 'Mattias Sjölander, privat',

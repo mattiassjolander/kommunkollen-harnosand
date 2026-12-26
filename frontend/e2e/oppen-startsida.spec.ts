@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
+import { REDAKTIONSUPPGIFTER } from '../src/redaktionsuppgifter'
 import { WCAG } from './wcag'
 
 // Den öppna startsidan och sidorna som går att läsa före inloggningen (#367). Backend i e2e har öppen läsning, så
@@ -46,6 +47,10 @@ test('startsidan beskriver Kommunkollen och länkar till policyn, utan uppgifter
   for (const rubrik of ['Logga in för att läsa', 'Det här kan du göra', 'Vem står bakom?', 'Varför behöver jag logga in?', 'Vad sparas om mig?']) {
     await expect(page.getByRole('heading', { name: rubrik, level: 2 })).toBeVisible()
   }
+  // Vem som driver sidan, med det politiska uppdraget, står redan före inloggningen.
+  const vem = page.getByRole('region', { name: 'Vem står bakom?' })
+  await expect(vem).toContainText(`${REDAKTIONSUPPGIFTER.organisation} och ${REDAKTIONSUPPGIFTER.uppdrag}`)
+  await expect(vem.getByRole('link', { name: 'mattiastech.se' })).toHaveAttribute('href', 'https://mattiastech.se/')
   await expect(page.getByTestId('inloggningstext')).toContainText('Första gången får du ett läsarkonto')
   await expect(page.getByTestId('djuplank')).toHaveCount(0)
   await expect(page.locator('body')).not.toContainText(/testversion|inbjud/i)

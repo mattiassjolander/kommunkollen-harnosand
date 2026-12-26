@@ -52,7 +52,10 @@ const allaPolitiker = computed(
         <dt>Ansvarig utgivare</dt>
         <dd><Redaktionsuppgift :varde="u.ansvarigUtgivare" /></dd>
         <dt>Driver plattformen</dt>
-        <dd><Redaktionsuppgift :varde="u.organisation" /></dd>
+        <dd>
+          <Redaktionsuppgift :varde="u.organisation" /> och {{ u.uppdrag }}.
+          <a :href="u.webbplats.url">Mer om {{ u.ansvarigUtgivare }} på {{ u.webbplats.namn }}</a>
+        </dd>
       </dl>
       <p>
         Den ansvariga utgivaren bär enligt yttrandefrihetsgrundlagen det juridiska ansvaret för det som publiceras.
@@ -64,8 +67,9 @@ const allaPolitiker = computed(
     <section class="kort" aria-labelledby="om-syfte">
       <h2 id="om-syfte">Syfte</h2>
       <p>
-        Kommunkollen ska öka insynen i hur kommunpolitiken i Härnösand bedrivs. Sidan presenterar vad som har beslutats,
-        med sammanträden, ärenden, voteringar och ledamöter, och visar kommunens ekonomi och hur kommunen står sig i
+        Kommunkollen ska öka insynen i hur kommunpolitiken i Härnösand bedrivs, så att de politiska besluten blir
+        transparenta. Uppgifterna hämtas från kommunen och andra öppna källor, tolkas och görs sökbara. Sidan
+        presenterar vad som har beslutats, med sammanträden, ärenden, voteringar och ledamöter, och visar kommunens ekonomi och hur kommunen står sig i
         rankningar och jämförelser. Plattformen tar inte politisk ställning. Den beskriver vad underlaget visar, inte vad
         läsaren ska tycka.
       </p>

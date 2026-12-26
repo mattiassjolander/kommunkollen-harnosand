@@ -70,8 +70,16 @@ const mal = computed(() => malEfterInloggning(route.fullPath))
     <section class="kort" aria-labelledby="start-vem">
       <h2 id="start-vem">Vem står bakom?</h2>
       <p>
-        Kommunkollen drivs av <Redaktionsuppgift :varde="u.organisation" />. Sidan är oberoende och inte en kanal för
-        Härnösands kommun eller för något parti. Redaktionens partimedlemskap och politiska uppdrag redovisas öppet.
+        Kommunkollen drivs av <Redaktionsuppgift :varde="u.organisation" /> och {{ u.uppdrag }}. Syftet är att de
+        politiska besluten ska vara transparenta. Uppgifterna hämtas från kommunen och andra öppna källor, tolkas och
+        görs sökbara.
+      </p>
+      <p>
+        Sidan är inte en kanal för Härnösands kommun eller för något parti. Redaktionens partimedlemskap och politiska
+        uppdrag redovisas öppet.
+      </p>
+      <p>
+        <a :href="u.webbplats.url">Mer om {{ u.ansvarigUtgivare }} på {{ u.webbplats.namn }}</a>
       </p>
       <p><RouterLink to="/om">Mer om Kommunkollen och redaktionen</RouterLink></p>
     </section>
