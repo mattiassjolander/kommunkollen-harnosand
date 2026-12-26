@@ -31,6 +31,8 @@ test('Om-sidan har avsnitten i ordning och visar platshållarna tydligt', async 
   const vem = page.getByRole('region', { name: 'Vem står bakom' })
   await visarUppgift(vem, u.ansvarigUtgivare)
   await visarUppgift(vem, u.organisation)
+  await expect(vem).toContainText(u.uppdrag)
+  await expect(vem.getByRole('link', { name: u.webbplats.namn })).toHaveAttribute('href', u.webbplats.url)
   // Jävsdeklarationen läses från API:t (#270) och testas med konton i redaktionen.spec.ts. Utan redaktörer och
   // utgivare säger sidan det.
   const redaktion = await (await page.request.get('/api/redaktionen')).json()
