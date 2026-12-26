@@ -295,6 +295,21 @@ Sammanträdet märks "Läst med OCR, ej granskad". Avvikelsen "PDF:en saknar tex
 
 Lokalt: installera Tesseract (Windows: `winget install UB-Mannheim.TesseractOCR`) och lägg `swe.traineddata` från tessdata_best i en mapp som `TESSDATA_PREFIX` pekar på. Imagen och CI hämtar samma fil, låst med kontrollsumma.
 
+### Bildsidor i ett protokoll med text, och paragrafer som inte kan läsas (#358)
+
+Samhällsnämndens protokoll 2022–2025 har enstaka sidor som är bilder, oftast för att kommunen har maskerat uppgifter om enskilda. Sidorna läses med OCR var för sig (`bildsidor.py`), och resten av protokollet läses som vanligt.
+
+- **Bara det som syns läses.** Kommunens svarta rutor blir "[maskat]".
+- **Ärendelistans rubrik används inte** för en paragraf som börjar på en bildsida. Rubriken kan vara maskerad i paragrafen men inte i listan.
+- **Märkning:** paragrafer med text från en bildsida märks "Läst med OCR" (`sammantrade.ocr_paragrafer`). Tabeller läses inte ut därifrån, och namnens stavning kontrolleras inte.
+- **Inte OCR:** överförmyndarnämnden och valnämnden, eftersom ett läsfel kan göra att en uppgift som ska utelämnas inte känns igen, och inte heller bilagor och utdrag efter protokollet.
+
+En paragraf som står i ärendelistan men ändå inte hittades sparas i `sammantrade.olasta_paragrafer`. Den visas på sin plats bland behandlingarna med bara numret, texten "Paragrafen kan inte läsas" och en länk till sidan i kommunens PDF. Rubriken i ärendelistan visas inte, eftersom den kan peka ut en fastighet. Paragrafen är ingen behandling och räknas inte i statistiken, men antalet står i underlaget på Statistik och Topplistor. Finns den i ett paragrafprotokoll visas den därifrån.
+
+**Text från en paragraf som saknas hamnar inte på paragrafen före.** Saknas en paragraf mellan två andra räknas texten inte till någon från och med den första sidan som är en bild, kommer efter ett hopp i sidnumren eller är den som ärendelistan anger. Det gäller också röstlistor.
+
+I SAM 2022-04-13 (§ 72, sidorna 15–18) och 2022-12-15 (§ 210, sida 26) saknas sidorna helt i kommunens PDF. Vid paragrafen står "Sidan N saknas i kommunens PDF". Ett paragrafprotokoll har bara en del av paragraferna och får inga olästa.
+
 ## Avvikelser
 
 Det som inte stämmer med protokollets egna uppgifter visas på sammanträdet, t.ex. när paragraferna inte stämmer med protokollets paragrafintervall. Ett protokoll utan sammanträdesdatum eller behandlingar räknas som ej tolkat: det visas med länk till protokollet, och kontrollen för organet får status Delvis fel.

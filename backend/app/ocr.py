@@ -68,6 +68,79 @@ def _sidbilder(pdf: bytes, dpi: int):
         dok.close()
 
 
+def sidbild(pdf: bytes, index: int, dpi: int = DPI):
+    """En sida ur PDF:en som gråskalebild."""
+    import pypdfium2 as pdfium
+
+    dok = pdfium.PdfDocument(pdf)
+    try:
+        return dok[index].render(scale=dpi / 72, grayscale=True).to_pil()
+    finally:
+        dok.close()
+
+
+def tom_bild(bild) -> bool:
+    """Om sidan är blank."""
+    return bild.convert("L").getextrema()[0] > 200
+
+
+MASKAT = "[maskat]"
+_RUTA = 8  # bildpunkter per ruta i 400 dpi, en halv millimeter
+
+
+def utan_maskeringar(bild) -> tuple[object, list[Ord]]:
+    """Bilden utan kommunens svarta rutor, och "[maskat]" på rutornas plats (#358).
+
+    En svart ruta läses annars som bokstäver ("fastigheten MI till"). En maskering är minst fyra millimeter bred och
+    två hög, och helt svart, så text och figurer räknas inte."""
+    from PIL import ImageDraw
+
+    bild = bild.convert("L")
+    liten = bild.reduce(_RUTA)
+    bredd, hojd = liten.size
+    punkter = liten.tobytes()
+    oppna: list[list[int]] = []  # [vänster, höger, överst, nederst] i rutor
+    klara: list[list[int]] = []
+    for y in range(hojd):
+        rad = punkter[y * bredd:(y + 1) * bredd]
+        nya: list[list[int]] = []
+        x = 0
+        while x < bredd:
+            if rad[x] > 40:
+                x += 1
+                continue
+            start = x
+            while x < bredd and rad[x] <= 40:
+                x += 1
+            if x - start < 8:
+                continue
+            for o in oppna:
+                if abs(o[0] - start) <= 1 and abs(o[1] - x) <= 1:
+                    o[3] = y
+                    nya.append(o)
+                    break
+            else:
+                nya.append([start, x, y, y])
+        klara += [o for o in oppna if not any(o is n for n in nya)]
+        oppna = nya
+    rutor = [r for r in klara + oppna if r[3] - r[2] >= 3]
+    if not rutor:
+        return bild, []
+    bild = bild.copy()
+    rita = ImageDraw.Draw(bild)
+    ord_ = []
+    for v, h, o, n in rutor:
+        rita.rectangle([(v - 1) * _RUTA, (o - 1) * _RUTA, (h + 1) * _RUTA, (n + 2) * _RUTA], fill=255)
+        ord_.append(Ord(MASKAT, v * _RUTA, o * _RUTA, (h - v) * _RUTA, (n + 1 - o) * _RUTA))
+    return bild, ord_
+
+
+def bildtext(bild) -> tuple[str, str]:
+    """(löptext, layouttext) för en sida, med "[maskat]" där kommunen har maskerat."""
+    bild, maskat = utan_maskeringar(bild)
+    return _texter(_ord(bild) + maskat)
+
+
 def _ord(bild) -> list[Ord]:
     buf = io.BytesIO()
     bild.save(buf, format="PNG")
@@ -146,7 +219,7 @@ _RATTELSER = [
 _INTERVALL = re.compile(r"Paragrafer\s+§*\s*(\d{1,3})\s*[–-]+\s*([\dTIlOoSBZ|]{1,3})(?!\w)")
 _SIFFERLIKA = str.maketrans("TIl|OoSBZ", "711100582")
 # En rad med bara ett nummer, eventuellt följt av diarienumret: paragrafrubriken.
-_NUMMERRAD = re.compile(r"^(\s*)§?\s?(\d{1,5})((?:\s+\S*\d\S*)?)$")
+_NUMMERRAD = re.compile(r"^(\s*)§?\s?(\d{1,5})((?:\s+\S*\d\S*|\s+Dnr\s.*)?)$")
 
 
 def ratta(rad: str, intervall: tuple[int, int] | None = None) -> str:

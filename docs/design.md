@@ -233,6 +233,8 @@ Visuellt språk för hur säker en uppgift är. Det används konsekvent i tabell
 | Dokumenterad kostnad | Hel fyllning |
 | Uppskattad kostnad | Diagonal skraffering (45°) i samma färg, och texten "uppskattad" |
 | Automatiskt tolkad uppgift (ur protokoll, ej granskad) | Prickad kantlinje, ikonen ⚙ och texten "Automatiskt tolkad, ej granskad". Ett protokoll som inte gick att tolka får varningsikonen ! och texten "Kunde inte tolkas automatiskt" |
+| Paragraf på en bildsida (#358) | Etiketten "Läst med OCR" vid paragrafen i sammanträdets lista, och "Läst med OCR, ej granskad" på paragrafens sida |
+| Oläst paragraf (#358) | En rad på paragrafens plats i listan, i sekundär textfärg, med numret, "Paragrafen kan inte läsas" och en länk till sidan i kommunens PDF. Aldrig rubriken ur ärendelistan |
 | Granskat protokoll (#176) | Hel kantlinje i stället för prickad, ikonen ✓ och texten "Granskad av redaktionen ÅÅÅÅ-MM-DD", med " · läst med OCR" för ett protokoll läst med OCR. Den ersätter "Automatiskt tolkad, ej granskad". I listor bara "Granskad". Vem som granskade visas inte för läsaren |
 | Rättad av redaktionen | Ikonen ✎ och texten "Rättad av redaktionen" vid uppgiften. Den fälls ut och visar vad tolkningen sa, motiveringen och när rättelsen publicerades |
 | Protokoll med felaktigheter (publicerade rättelser av fel i protokollet, #74) | Varningsikonen ! och texten "Innehåller felaktigheter" i en ram, på sammanträdessidan och i protokollistan. Den länkar till listan över felaktigheterna under Avvikelser. Tonen är saklig: markeringen beskriver vad som står i protokollet, inte vem som gjort fel |

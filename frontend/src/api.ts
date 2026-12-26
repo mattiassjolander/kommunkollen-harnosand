@@ -918,8 +918,24 @@ export interface Beslutsdelar {
   att_satser: string[]
 }
 
+/**
+ * En paragraf i protokollets ärendelista som inte kunde läsas (#358). Rubriken visas inte, eftersom den kan peka ut
+ * en fastighet.
+ */
+export interface OlastParagraf {
+  paragraf: number
+  /** Sidan i PDF:en, från 1. null när PDF:en saknar sidan. */
+  sida: number | null
+  /** Sidnumret enligt ärendelistan, när PDF:en saknar sidan. */
+  saknad_sida: number | null
+  /** Protokollet hos kommunen, på sidan när den finns. */
+  url: string
+}
+
 export interface Behandlingsrad extends Beslutsdelar {
   paragraf: number
+  /** Paragrafen, eller en del av den, är läst med OCR ur en bild (#52, #358). */
+  ocr?: boolean
   rubrik: string
   /** Satt när rubriken inte hittades i paragrafen och är hämtad ur protokollets ärendelista. */
   rubrik_ur_arendelistan?: boolean
@@ -991,7 +1007,13 @@ export interface Behandlingsstatistik {
     antal: Record<Behandlingstyp | 'okand', number>
   }[]
   summa: { sammantraden: number; behandlingar: number; antal: Record<Behandlingstyp | 'okand', number> }
-  underlag: { ej_tolkade: Kortsammantrade[]; paragrafprotokoll: Kortsammantrade[]; utan_datum: number }
+  underlag: {
+    ej_tolkade: Kortsammantrade[]
+    paragrafprotokoll: Kortsammantrade[]
+    utan_datum: number
+    /** Paragrafer i protokollens ärendelistor som inte kunde läsas och därför inte räknas (#358). */
+    olasta_paragrafer: number
+  }
   /** Organen som inte räknas in i alla organ, tom när ett organ är valt (#355). */
   utanfor: Organ[]
   tillgangliga_ar: number[]
@@ -1171,6 +1193,8 @@ export interface Sittning extends Sittningsref {
 export interface Sammantrade extends Omit<Sammantradesrad, 'sammanstallning'> {
   narvaro: Person[]
   behandlingar: Behandlingsrad[]
+  /** Paragraferna i ärendelistan som inte kunde läsas (#358). De ingår inte i `behandlingar`. */
+  olasta_paragrafer: OlastParagraf[]
   /** Tom när protokollet har en enda sittning. */
   sittningar: Sittning[]
   sammanstallning: Sammanstallning | null
@@ -3738,6 +3762,8 @@ export interface Topplistor {
     ej_tolkade: Kortsammantrade[]
     paragrafprotokoll: Kortsammantrade[]
     utan_datum: number
+    /** Paragrafer i protokollens ärendelistor som inte kunde läsas och därför inte räknas (#358). */
+    olasta_paragrafer: number
   }
   listor: {
     langsta_beredning: Topplista<Arenderad & { dagar: number; fran: string; till: string }>

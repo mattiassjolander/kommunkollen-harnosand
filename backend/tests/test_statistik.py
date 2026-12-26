@@ -35,7 +35,7 @@ def test_behandlingar_per_ar_organ_och_typ(api):
     assert sum(kf_["antal"].values()) == kf_["behandlingar"]
     assert s["summa"] == {k: kf_[k] for k in ("sammantraden", "behandlingar", "antal")}
     assert [t["id"] for t in s["typer"]][-1] == "okand"
-    assert s["underlag"] == {"ej_tolkade": [], "paragrafprotokoll": [], "utan_datum": 0}
+    assert s["underlag"] == {"ej_tolkade": [], "paragrafprotokoll": [], "olasta_paragrafer": 0, "utan_datum": 0}
 
 
 def test_arsintervall_och_organ(api):

@@ -393,6 +393,10 @@ const fler = (totalt: number, visade: number) => (totalt > visade ? `De ${visade
           </li>
         </ul>
       </template>
+      <p v-if="t.underlag.olasta_paragrafer" data-testid="olasta-paragrafer">
+        {{ t.underlag.olasta_paragrafer }} {{ t.underlag.olasta_paragrafer === 1 ? 'paragraf' : 'paragrafer' }} i protokollen kunde inte
+        läsas och ingår inte i listorna.
+      </p>
       <p v-if="t.underlag.utan_datum">{{ t.underlag.utan_datum }} protokoll saknar datum och kan inte räknas till någon period.</p>
       <p><RouterLink to="/politik/avvikelser">Se alla avvikelser i protokollen</RouterLink></p>
     </section>

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+from dataclasses import asdict
 from datetime import date, datetime
 
 import psycopg
@@ -320,18 +321,22 @@ def _lagra_tolkning(conn: psycopg.Connection, d: Dokument, dokument_id: int, t: 
     sammantrade_id = conn.execute(
         """
         INSERT INTO sammantrade (organ, nyckel, datum, starttid, sluttid, plats, dokument_id, tolkning, avvikelser, tolkad,
-                                 ocr)
+                                 ocr, ocr_paragrafer, olasta_paragrafer)
         VALUES (%(organ)s, %(nyckel)s, %(datum)s, %(starttid)s, %(sluttid)s, %(plats)s, %(dokument_id)s,
-                %(tolkning)s, %(avvikelser)s, %(tolkad)s, %(ocr)s)
+                %(tolkning)s, %(avvikelser)s, %(tolkad)s, %(ocr)s, %(ocr_paragrafer)s, %(olasta_paragrafer)s)
         ON CONFLICT (organ, nyckel) DO UPDATE SET
             datum = EXCLUDED.datum, starttid = EXCLUDED.starttid, sluttid = EXCLUDED.sluttid, plats = EXCLUDED.plats,
             dokument_id = EXCLUDED.dokument_id, tolkning = EXCLUDED.tolkning, avvikelser = EXCLUDED.avvikelser,
-            tolkad = EXCLUDED.tolkad, ocr = EXCLUDED.ocr
+            tolkad = EXCLUDED.tolkad, ocr = EXCLUDED.ocr, ocr_paragrafer = EXCLUDED.ocr_paragrafer,
+            olasta_paragrafer = EXCLUDED.olasta_paragrafer
         RETURNING id
         """,
         {"organ": d.organ, "nyckel": nyckel, "datum": datum, "starttid": t.starttid, "sluttid": t.sluttid,
          "plats": t.plats, "dokument_id": dokument_id, "tolkning": "tolkad" if t.tolkad else "ej_tolkad",
-         "avvikelser": Jsonb(avvikelser), "tolkad": tolkad, "ocr": t.ocr},
+         "avvikelser": Jsonb(avvikelser), "tolkad": tolkad, "ocr": t.ocr,
+         "ocr_paragrafer": t.ocr_paragrafer,
+         # Ett paragrafprotokoll har bara en del av paragraferna, så där saknas inget (#358).
+         "olasta_paragrafer": Jsonb([asdict(p) for p in t.olasta_paragrafer] if roll == "protokoll" else [])},
     ).fetchone()["id"]
     if fore is not None and fore["dokument_id"] is not None and fore["dokument_id"] != dokument_id:
         # Den tidigare huvudkällan: ett paragrafprotokoll eller en del av protokollet hänger kvar på sammanträdet.
@@ -429,7 +434,7 @@ def _lagra_behandling(conn: psycopg.Connection, sammantrade_id: int, ordning: in
 
 _SAMMANTRADE = f"""
     SELECT s.id, s.organ, s.datum, s.starttid, s.sluttid, s.plats, s.tolkning, s.avvikelser, s.kallelse_avvikelser,
-           s.tolkad, s.ocr, d.id AS dokument_id, d.url AS dokument_url, d.filnamn, d.typ AS dokument_typ,
+           s.tolkad, s.ocr, s.ocr_paragrafer, s.olasta_paragrafer, d.id AS dokument_id, d.url AS dokument_url, d.filnamn, d.typ AS dokument_typ,
            d.version AS dokument_version,
            d.sha256, d.storlek, d.hamtad, d.datakalla_id, k.titel AS datakalla_titel,
            (SELECT count(*) FROM behandling b WHERE b.sammantrade_id = s.id
@@ -654,6 +659,14 @@ def olasta_tabeller(b: dict, rattad: dict, url: str | None) -> list[dict]:
     return [{"sida": s, "url": f"{url}#page={s}" if url else None} for s in b.get("olasta_tabeller") or []]
 
 
+def olasta_paragrafer(sammantrade: dict, funna: set[int]) -> list[dict]:
+    """Paragraferna i protokollets ärendelista som inte kunde läsas (#358), med en länk till sidan i kommunens PDF.
+    En paragraf som finns i ett paragrafprotokoll räknas inte."""
+    url = sammantrade["dokument_url"]
+    return [p | {"url": f"{url}#page={p['sida']}" if p["sida"] else url}
+            for p in sammantrade["olasta_paragrafer"] if p["paragraf"] not in funna]
+
+
 def protokoll_for(conn: psycopg.Connection, sammantrade_ids: list[int]) -> dict[int, dict | None]:
     """Protokollet (originalet och plattformens kopia) per sammanträde, None för ett sammanträde utan protokoll."""
     return {r["id"]: _sammantrade(r)["protokoll"]
@@ -693,6 +706,8 @@ def las_sammantrade(conn: psycopg.Connection, sammantrade_id: int) -> dict | Non
     for r in rattade:
         r["tidningsartiklar"] = artiklar.get(r["paragraf"], 0)
         r["underlag"] = underlag.get(r["paragraf"])
+        if r["paragraf"] in rad["ocr_paragrafer"]:
+            r["ocr"] = True  # paragrafen, eller en del av den, är läst ur en bild (#358)
         r |= beslutets_delar(r["beslut"])  # efter rättelserna (#296)
     dokumentens_url = {d["dokument_id"]: d["url"] for d in dokument_for(conn, sammantrade_id)}
     for b, r in zip(behandlingar, rattade):
@@ -707,6 +722,7 @@ def las_sammantrade(conn: psycopg.Connection, sammantrade_id: int) -> dict | Non
             for i, x in enumerate(_las_sittningar(conn, sammantrade_id))
         ],
         "behandlingar": rattade,
+        "olasta_paragrafer": olasta_paragrafer(rad, {b["paragraf"] for b in behandlingar}),
         "sammanstallning": protokollsammanstallning.for_sammantraden(conn, [rad])[sammantrade_id],
         # Alla sammanträdets dokument (#229): protokollet, paragrafprotokoll och delar av protokollet.
         "dokument": dokument_for(conn, sammantrade_id),
@@ -756,6 +772,7 @@ def las_behandling(conn: psycopg.Connection, sammantrade_id: int, paragraf: int)
     behandling["underlag"] = kallelseunderlag.underlag_per_paragraf(conn, sammantrade_id).get(paragraf)
     return behandling | _yrkanden_och_voteringar(conn, b, rad["datum"]) | {
         "sammantrade": _sammantrade(rad),
+        "ocr": rad["ocr"] or paragraf in rad["ocr_paragrafer"],
         # Dokumentet behandlingen kommer ifrån när det inte är sammanträdets protokoll (#229), annars None.
         "kalla": kalla,
         "beslutande": _enligt(beslutande_vid, narvaro, paragraf),

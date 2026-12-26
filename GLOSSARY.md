@@ -518,7 +518,10 @@ Ett protokoll där en person i redaktionen har jämfört tolkningen med protokol
 _Avoid_: Verifierat
 
 **Läst med OCR**:
-En uppgift som plattformen har läst med textigenkänning ur ett protokoll som bara innehåller bilder. Den kan innehålla läsfel utöver dem som tolkningen kan ge.
+En uppgift som plattformen har läst med textigenkänning ur ett protokoll som bara innehåller bilder, eller ur en enstaka sida som är en bild. Den kan innehålla läsfel utöver dem som tolkningen kan ge.
+
+**Oläst paragraf**:
+En paragraf som står i protokollets ärendelista men som plattformen inte kunde läsa, till exempel för att sidan saknas i kommunens PDF. Läsaren ser numret, "Paragrafen kan inte läsas" och en länk till protokollet. Den är ingen behandling och räknas inte i statistiken (#358).
 
 **Rättelse**:
 En redaktörs ändring av en automatiskt tolkad uppgift, med en motivering. Den går från utkast via granskad till publicerad, och en utgivare som inte skrev den godkänner den. En publicerad rättelse visas med markering, och läsaren kan se vad tolkningen sa. Tolkningen ändras inte. Rättelsen anger om felet finns i protokollet eller i inläsningen. En granskad eller publicerad rättelse ändras genom en ny version, som ersätter den gamla när den publiceras. En utgivare kan återkalla en publicerad rättelse, och då gäller tolkningen igen. En väntande rättelse som inte ska publiceras kasseras, och en ny rättelse av samma uppgift som en väntande rättelse avvisas.

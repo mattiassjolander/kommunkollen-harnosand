@@ -130,30 +130,31 @@ class Omfang:
 
 def _dokumenttext(conn: psycopg.Connection, dokument_id: int, korning_id: int, omf: Omfang) -> dict | None:
     """Dokumentets sidor ({sidor, ocr}), lästa nu om det behövs och får göras, annars None."""
-    rad = conn.execute("SELECT sidor, ocr, last FROM dokumenttext WHERE dokument_id = %s", (dokument_id,)).fetchone()
+    rad = conn.execute("SELECT sidor, ocr, ocr_sidor, last FROM dokumenttext WHERE dokument_id = %s", (dokument_id,)).fetchone()
     if rad is not None and (omf.ombyggnad is None or rad["last"] >= omf.ombyggnad):
         return rad
     if omf.extrahera is False or (omf.extrahera is not True and omf.extrahera != korning_id):
         return rad
     d = conn.execute("SELECT innehall, organ FROM dokument WHERE id = %s", (dokument_id,)).fetchone()
-    sidor, ocr, fel = _las_pdf(bytes(d["innehall"]), d["organ"])
+    sidor, ocr, fel, ocr_sidor = _las_pdf(bytes(d["innehall"]), d["organ"])
     conn.execute(
         """
-        INSERT INTO dokumenttext (dokument_id, sidor, ocr, fel, last) VALUES (%s, %s, %s, %s, now())
+        INSERT INTO dokumenttext (dokument_id, sidor, ocr, fel, ocr_sidor, last) VALUES (%s, %s, %s, %s, %s, now())
         ON CONFLICT (dokument_id) DO UPDATE SET sidor = EXCLUDED.sidor, ocr = EXCLUDED.ocr, fel = EXCLUDED.fel,
-            last = EXCLUDED.last
+            ocr_sidor = EXCLUDED.ocr_sidor, last = EXCLUDED.last
         """,
-        (dokument_id, sidor, ocr, fel),
+        (dokument_id, sidor, ocr, fel, ocr_sidor),
     )
-    return {"sidor": sidor, "ocr": ocr}
+    return {"sidor": sidor, "ocr": ocr, "ocr_sidor": ocr_sidor}
 
 
-def _las_pdf(pdf: bytes, organ: str | None = None) -> tuple[list[str], bool, str | None]:
+def _las_pdf(pdf: bytes, organ: str | None = None) -> tuple[list[str], bool, str | None, list[int]]:
+    """(sidor, ocr, fel, sidorna lästa med OCR, från 1)."""
     try:
-        lop, _, ocr = protokolltolkning.las_protokolltexter(pdf, layout=False, organ=organ)
+        text = protokolltolkning.las_protokolltext(pdf, layout=False, organ=organ)
     except protokolltolkning.EjLasbar as e:
-        return [], False, str(e)
-    return [_rensa(s) for s in lop], ocr, None
+        return [], False, str(e), []
+    return [_rensa(s) for s in text.lop], text.ocr, None, sorted(i + 1 for i in text.ocr_sidor)
 
 
 def _rensa(text: str) -> str:
@@ -207,7 +208,7 @@ def _sammantraden(conn: psycopg.Connection, omf: Omfang) -> dict[int, dict]:
     """Sammanträden med protokoll: dokument, OCR och om protokollet innehåller felaktigheter."""
     return {r["id"]: r for r in conn.execute(
         f"""
-        SELECT s.id, s.organ, s.datum, s.ocr, s.tolkning, s.dokument_id, d.typ AS dokument_typ, d.korning_id,
+        SELECT s.id, s.organ, s.datum, s.ocr, s.ocr_paragrafer, s.tolkning, s.dokument_id, d.typ AS dokument_typ, d.korning_id,
                EXISTS (SELECT 1 FROM rattelse r WHERE r.sammantrade_id = s.id AND r.status = 'publicerad'
                        AND r.felet_i = 'protokollet' AND {PARAGRAFEN_FINNS}) AS felaktigheter
         FROM sammantrade s JOIN dokument d ON d.id = s.dokument_id
@@ -242,7 +243,7 @@ def _behandlingar(conn: psycopg.Connection, omf: Omfang) -> Iterator[Grupp]:
         if s is None:
             continue
         x = extra.get(b["id"], {})
-        markeringar = ["ocr" if s["ocr"] else "automatiskt_tolkad"]
+        markeringar = ["ocr" if s["ocr"] or b["paragraf"] in s["ocr_paragrafer"] else "automatiskt_tolkad"]
         if b.get("rattelser"):
             markeringar.append("rattad")
         if b.get("diarienummer_kallelse"):
@@ -272,12 +273,12 @@ def _protokollsidor(conn: psycopg.Connection, omf: Omfang) -> Iterator[Grupp]:
             yield Grupp(f"{s['id']}:", None)
             continue
         namn = "Paragrafprotokoll" if s["dokument_typ"] == "paragrafprotokoll" else "Protokoll"
-        markeringar = (["ocr"] if t["ocr"] else []) + (["felaktigheter"] if s["felaktigheter"] else [])
+        felaktigheter = ["felaktigheter"] if s["felaktigheter"] else []
         yield Grupp(f"{s['id']}:", [
             Enhet(typ="protokollsida", nyckel=f"{s['id']}:{i}", rubrik=f"{namn}, sidan {i}", undertitel=f"Sidan {i}",
                   lank=f"/politik/sammantraden/{s['id']}", text_c=text, sammantrade_id=s["id"], organ=s["organ"],
                   datum=s["datum"], ar=_ar(s["datum"]), dokument=f"/api/dokument/{s['dokument_id']}#page={i}",
-                  sida=i, markeringar=markeringar)
+                  sida=i, markeringar=(["ocr"] if t["ocr"] or i in t["ocr_sidor"] else []) + felaktigheter)
             for i, text in enumerate(t["sidor"], start=1) if text.strip()
         ])
 
@@ -312,7 +313,7 @@ def _budgetforslag(conn: psycopg.Connection, omf: Omfang) -> Iterator[Grupp]:
                              text_c="\n".join(t for t, rubrik in stycken if not rubrik),
                              dokument=original, **bas)]
         else:
-            sidor, _, _ = _las_pdf(innehall)
+            sidor, *_ = _las_pdf(innehall)
             enheter = [Enhet(nyckel=f"{prefix}{i}", rubrik=f"{f['titel']}, sidan {i}", undertitel=f"Sidan {i}",
                              text_a=titel if i == 1 else "", text_c=text, dokument=f"{original}#page={i}", sida=i,
                              **bas)
