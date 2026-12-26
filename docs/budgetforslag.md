@@ -172,7 +172,7 @@ En redaktör rättar ett förslags utkast på samma sida. En ram kan anges i mnk
 
 Förslaget hänvisar till behandlingen där det ställdes (kravspec 18). Hänvisningen är en uppgift som redaktören anger och utgivaren granskar. Ur protokollet kopplas resten automatiskt och märks ⚙ *Automatisk koppling*:
 
-- **Yrkandet:** det yrkande vars förslagsställare tillhör något av förslagets partier, med dem som ställde sig bakom det. Majoritetens förslag är kommunstyrelsens förslag, som någon i majoriteten yrkar bifall till.
+- **Yrkandet:** det yrkande vars förslagsställare tillhör något av förslagets partier, med dem som ställde sig bakom det och dem som bara yrkar bifall till samma förslag. Yrkar någon bifall med en ändring eller ett tillägg är det ett eget förslag. Majoritetens förslag är kommunstyrelsens förslag, som någon i majoriteten yrkar bifall till.
 - **Voteringarna** i behandlingen, med siffrorna i voteringslistan och den sida (ja eller nej) där förslagsställarens namn står.
 
 Fullmäktige behandlade förslagen för 2027 den 2026-06-15 i § 108 utan votering: ordföranden ställde de fem förslagen mot varandra. Då visas "Ingen votering i protokollet". Är protokollet inte insamlat visas hänvisningen utan länk.
