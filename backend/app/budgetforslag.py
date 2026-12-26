@@ -722,6 +722,20 @@ def _yrkandegrupper(yrkanden: list[dict]) -> list[list[dict]]:
     return grupper
 
 
+# "yrkar bifall till majoritetens Årsplan 2027." och inget mer. Med en ändring eller ett tillägg är det ett eget förslag.
+_BARA_BIFALL = re.compile(r"\byrkar bifall till (\w+s) (?:års?plan|budget)\w*(?: 20\d\d)?\.?$", re.I)
+
+
+def _forslagets_yrkanden(yrkanden: list[dict], partier: list[str]) -> list[dict]:
+    """Yrkandet från något av partierna, de som ställer sig bakom det och de som yrkar bifall till samma förslag (#366)."""
+    grupper = _yrkandegrupper(yrkanden)
+    grupp = next((g for g in grupper if g[0]["personer"] and g[0]["personer"][0]["parti"] in partier), [])
+    if grupp and (m := _BARA_BIFALL.search(grupp[0]["text"])):
+        return grupp + [y for g in grupper if g is not grupp for y in g
+                        if (n := _BARA_BIFALL.search(y["text"])) and n[1].lower() == m[1].lower()]
+    return grupp
+
+
 def koppling(conn: psycopg.Connection, b: dict | None, partier: list[str]) -> dict | None:
     """Behandlingen där förslaget ställdes, med partiets yrkande och voteringarna.
 
@@ -739,8 +753,7 @@ def koppling(conn: psycopg.Connection, b: dict | None, partier: list[str]) -> di
     las = protokoll.las_behandling(conn, rad["id"], b["paragraf"]) if rad else None
     if las is None:
         return ut
-    grupp = next((g for g in _yrkandegrupper(las["yrkanden"])
-                  if g[0]["personer"] and g[0]["personer"][0]["parti"] in partier), [])
+    grupp = _forslagets_yrkanden(las["yrkanden"], partier)
     stallare = [p["namn"] for p in grupp[0]["personer"]] if grupp else []
 
     def sida(v: dict) -> str | None:
