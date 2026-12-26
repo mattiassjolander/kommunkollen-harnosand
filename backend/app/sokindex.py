@@ -50,7 +50,7 @@ from xml.etree import ElementTree
 import psycopg
 from psycopg.types.json import Jsonb
 
-from . import markningar as markningsregler, protokolltolkning, sokvektorer
+from . import markningar as markningsregler, protokolltolkning, sokvektorer, utelamnanden
 from .rattelser import PARAGRAFEN_FINNS
 from .sources.harnosand import ORGAN
 
@@ -169,7 +169,7 @@ def _word_stycken(docx: bytes) -> list[tuple[str, bool]]:
         rot = ElementTree.fromstring(z.read("word/document.xml"))
     ut = []
     for p in rot.iter(f"{w}p"):
-        text = "".join(t.text or "" for t in p.iter(f"{w}t")).strip()
+        text = utelamnanden.utan_personnummer("".join(t.text or "" for t in p.iter(f"{w}t")).strip())
         if not text:
             continue
         stil = p.find(f"{w}pPr/{w}pStyle")

@@ -30,7 +30,7 @@ from datetime import date, datetime
 import psycopg
 from psycopg.types.json import Jsonb
 
-from . import protokolltolkning, radval
+from . import protokolltolkning, radval, utelamnanden
 from .gallande_uppgifter import satt_rubriker
 from .sources.harnosand import ORGAN, organ_ref
 from .sources.styrande_dokument import SIDA, Dokumentlista, Lank
@@ -188,7 +188,7 @@ def _las_text(pdf: bytes) -> tuple[list[str], bool, str | None]:
         lop, _, ocr = protokolltolkning.las_sidtexter(pdf, layout=False)
     except protokolltolkning.EjLasbar as e:
         return [], False, str(e)
-    return [s.replace("\x00", "") for s in lop], ocr, None
+    return [s.replace("\x00", "") for s in utelamnanden.sidor_utan_personnummer(lop, [])[0]], ocr, None
 
 
 def _ny_version(conn: psycopg.Connection, dokument_id: int, lank: Lank, innehall: bytes, korning_id: int,
