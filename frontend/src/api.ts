@@ -420,6 +420,9 @@ export const sparaFoljdaOrgan = (organ: string[]) =>
 export const sparaNotisinstallningar = (avstangda: Notisval[]) =>
   skickaVal<{ avstangda: Notisval[] }>('/api/konto/notiser', 'PUT', { avstangda })
 
+/** Sorterna av notiser till enheten (#377). Rättelsen hör till påminnelsen. */
+export type Enhetsnotis = 'paminnelse' | 'kallelser' | 'bevakade'
+
 // Notiser till enheten (#376). Enhetens adress står i anropens innehåll, aldrig i adressen.
 export interface Enheter {
   /** Nyckeln som webbläsaren behöver. Null när notiser är avstängda på servern. */
@@ -428,10 +431,14 @@ export interface Enheter {
   antal: number
   /** Den här enheten är en av dem. */
   denna: boolean
+  /** Sorterna som kontot har påslagna. De gäller alla kontots enheter. */
+  val: Enhetsnotis[]
 }
 export const hamtaEnheter = (adress: string | null) => skickaVal<Enheter>('/api/konto/enheter/status', 'POST', { adress })
 export const laggTillEnhet = (enhet: { adress: string; p256dh: string; auth: string; ersatter: string | null }) =>
   skickaVal<Enheter>('/api/konto/enheter', 'POST', enhet)
+export const sparaEnhetsnotiser = (paslagna: Enhetsnotis[]) =>
+  skickaVal<{ val: Enhetsnotis[] }>('/api/konto/enheter/val', 'PUT', { paslagna })
 export const taBortEnheter = (val: { adress: string | null } | { alla: true }) =>
   skickaVal<Enheter>('/api/konto/enheter/borttagning', 'POST', val)
 

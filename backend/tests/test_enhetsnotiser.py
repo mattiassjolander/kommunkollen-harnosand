@@ -379,7 +379,8 @@ def test_utan_nyckel_eller_https_ar_funktionen_avstangd(database_url, google, mo
     api = TestClient(skapa_app(database_url, google))
     api.post("/api/auth/test/lasare")
     api.put("/api/konto/organ", json={"organ": ["KS"]})
-    assert api.post("/api/konto/enheter/status", json={}).json() == {"publik_nyckel": None, "antal": 0, "denna": False}
+    assert api.post("/api/konto/enheter/status", json={}).json() == {
+        "publik_nyckel": None, "antal": 0, "denna": False, "val": ["paminnelse"]}
     assert api.post("/api/konto/enheter", json=prenumeration()).status_code == 404
 
 
@@ -526,7 +527,7 @@ def test_enheten_sparas_med_pseudonym_kod_och_bara_efter_att_lasaren_slagit_pa(e
     svar = eva.post("/api/konto/enheter/status", json={"adress": FCM + "a"}).json()
     assert (svar["antal"], svar["denna"]) == (0, False) and svar["publik_nyckel"]
     assert eva.post("/api/konto/enheter", json=prenumeration()).json() | {"publik_nyckel": 0} == {
-        "publik_nyckel": 0, "antal": 1, "denna": True}
+        "publik_nyckel": 0, "antal": 1, "denna": True, "val": ["paminnelse"]}
     # Samma enhet igen ger ingen dubblett och behåller tiden, så att den inte får samma påminnelse igen.
     fore = sql(database_url, "SELECT * FROM notisenhet")
     eva.post("/api/konto/enheter", json=prenumeration())

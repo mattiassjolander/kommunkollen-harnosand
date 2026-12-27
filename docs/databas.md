@@ -1,6 +1,6 @@
 # Databasen: ER-diagram
 
-Schemat efter migrering `0070_olasta_tabeller.sql`: 83 tabeller och 88 främmande nycklar, uttaget ur databasen den 12 december 2026. Därefter är tabellerna för notiser till enheten (`0077_notiser_till_enheten.sql`) inlagda för hand. Migreringarna i `backend/app/migrations/` gäller om något skiljer sig.
+Schemat efter migrering `0070_olasta_tabeller.sql`: 83 tabeller och 88 främmande nycklar, uttaget ur databasen den 12 december 2026. Därefter är tabellerna för notiser till enheten (`0077_notiser_till_enheten.sql` och `0078_fler_notiser_till_enheten.sql`) inlagda för hand. Migreringarna i `backend/app/migrations/` gäller om något skiljer sig.
 
 - `PK` är primärnyckel och `FK` främmande nyckel. Texten på en linje är kolumnen med nyckeln.
 - Heldragen linje är en främmande nyckel. Streckad linje är en koppling som bara finns i koden.
@@ -1112,6 +1112,23 @@ erDiagram
     integer forsok
     timestamptz nasta_forsok
     timestamptz tid
+    jsonb sammantraden
+  }
+  enhetsnotisval {
+    text kod PK
+    text sort PK
+    boolean pa
+    timestamptz andrad
+  }
+  notishandelse {
+    text nyckel PK
+    text sort
+    text organ
+    date datum
+    integer paragraf
+    text diarienummer
+    timestamptz tid
+    date dag
   }
   utskickstillfalle {
     text sort PK
@@ -1119,6 +1136,7 @@ erDiagram
     timestamptz klart
   }
   notisenhet ||--o{ enhetsutskick : "enhet_id"
+  inloggningslogg |o..o{ enhetsnotisval : "kod"
   inloggningslogg |o..o{ notisenhet : "kod"
   inloggningslogg |o..o{ senast_aktiv : "kod"
   inloggningslogg |o..o{ lasmarkering : "kod"

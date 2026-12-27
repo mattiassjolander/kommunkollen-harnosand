@@ -207,6 +207,9 @@ test('Integritetspolicyn beskriver notiserna till enheten (#376)', async ({ page
   await expect(del).toContainText('utanför EU')
   await expect(del).toContainText('inte texten, som är krypterad')
   await expect(del).toContainText('Logga ut')
+  // #377
+  await expect(del).toContainText('vilka sorters notiser du har valt')
+  await expect(del).toContainText('varken ärendets rubrik eller diarienummer')
   await expect(page.getByTestId('enhetsnotiser-grund')).toContainText('samtycke')
   await expect(page.getByTestId('enhetsnotiser-grund')).toContainText('stänga av dem')
   await expect(page.getByTestId('enhetsnotiser-lagringstid')).toContainText('7 dagar')

@@ -20,7 +20,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import arenden, artikellankar, aterkommande, detaljplaner, hjalp, inloggningslogg, konton, lagvarningar, lasarval, protokollgranskning, krockar, motstridigheter, namnvarianter, nyheter, nytt, partiforslag, processer, partitillhorighet, auth, avvikelser, protokollavvikelser, budgetforslag, db, planforutsattningar, rankningar, rattelser, ekonomi, floden, ledamoter, motionarer, motioner, kalender, kommande, markningar, protokoll, publicering, resultatbro, sammansattning, sammantradesplan, serier, skatteunderlag, sokindex, sokvektorer, statistik, status, styrande_dokument, topplistor, undersokningar, uppfoljning
-from . import enhetsnotiser, kallelseunderlag, revision, revisionsanalys, sammanslagning, voteringsoversikt
+from . import enhetsnotiser, kallelseunderlag, notissorter, revision, revisionsanalys, sammanslagning, voteringsoversikt
 from .behandlingstyper import TYPER
 from .auth import Anvandare, Inloggning, krav_roll
 from .insamling import InsamlingPagar, kor_insamling
@@ -310,6 +310,16 @@ def create_app(
             raise HTTPException(422, str(e)) from None
         except enhetsnotiser.Nekad as e:
             raise HTTPException(409, str(e)) from None
+
+    @app.put("/api/konto/enheter/val")
+    def valj_notiser(data: dict, anv: Anvandare = Depends(inloggad)) -> dict:
+        """Sorterna av notiser som kontot vill ha på sina enheter (#377): {paslagna: ["paminnelse", …]}."""
+        try:
+            with db.connect(database_url) as conn:
+                return {"val": notissorter.spara_val(conn, inloggningslogg.kod(hemlighet, anv.epost),
+                                                     data.get("paslagna"))}
+        except lasarval.Ogiltigt as e:
+            raise valfel(e) from None
 
     @app.post("/api/konto/enheter/borttagning")
     def stang_av_enheter(data: dict, anv: Anvandare = Depends(inloggad)) -> dict:

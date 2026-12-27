@@ -303,7 +303,7 @@ watch(jag, (j) => {
           </form>
         </section>
 
-        <Enhetsnotiser :foljer="sparadeOrgan" />
+        <Enhetsnotiser :foljer="sparadeOrgan" :bevakar="bevakningar.length" />
 
         <Appinstruktion />
 

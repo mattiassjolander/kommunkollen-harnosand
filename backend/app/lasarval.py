@@ -210,11 +210,12 @@ def dolda_grupper(conn: psycopg.Connection, kod: str) -> set[str]:
 
 
 def radera(conn: psycopg.Connection, kod: str) -> None:
-    """Tar bort kontots val och enheterna med notiser (#376). Anropas av konton.radera_kod, när kontot tas bort."""
+    """Tar bort kontots val och enheterna med notiser (#376, #377). Anropas av konton.radera_kod, när kontot tas bort."""
     conn.execute("DELETE FROM foljt_organ WHERE kod = %s", (kod,))
     conn.execute("DELETE FROM bevakning WHERE kod = %s", (kod,))
     conn.execute("DELETE FROM avstangd_notis WHERE kod = %s", (kod,))
     conn.execute("DELETE FROM notisenhet WHERE kod = %s", (kod,))
+    conn.execute("DELETE FROM enhetsnotisval WHERE kod = %s", (kod,))
 
 
 def gallra(conn: psycopg.Connection, koder: set[str]) -> int:
@@ -228,4 +229,6 @@ def gallra(conn: psycopg.Connection, koder: set[str]) -> int:
         "DELETE FROM avstangd_notis WHERE NOT kod = ANY(%s) RETURNING kod", (lista,))}
     borttagna |= {r["kod"] for r in conn.execute(
         "DELETE FROM notisenhet WHERE NOT kod = ANY(%s) RETURNING kod", (lista,))}
+    borttagna |= {r["kod"] for r in conn.execute(
+        "DELETE FROM enhetsnotisval WHERE NOT kod = ANY(%s) RETURNING kod", (lista,))}
     return len(borttagna)

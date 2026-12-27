@@ -1,12 +1,11 @@
-"""Notiser till enheten (#376): en påminnelse kl. 17.00 svensk tid dagen före sammanträden i organ som läsaren följer.
+"""Notiser till enheten (#376, #377): enheterna, utskicket och notistjänsterna. Vad som skickas står i notissorter.py.
 
 - **Samtycke.** Notiser är avstängda tills läsaren själv slår på dem på sidan Mitt konto, enhet för enhet. Då sparas
   enhetens adress hos webbläsarens notistjänst och dess krypteringsnycklar, under kontots pseudonyma kod.
-- **En notis.** Alla följda organ som sammanträder nästa dag står i samma notis. Ett inställt eller borttaget
-  sammanträde ger ingen påminnelse.
-- **Tiden.** Mellan kl. 17.00 och 21.00 dagen före, aldrig senare. Var tjänsten nere kl. 17.00 skickas påminnelsen när
-  den är uppe igen. Notisen får en giltighetstid till kl. 21.00, så att notistjänsten inte levererar den för sent.
-  Bara enheter som hade notiser påslagna kl. 17.00 får den.
+- **Tiden.** Påminnelsen skickas mellan kl. 17.00 och 21.00 dagen före, de andra sorterna mellan kl. 08.00 och 12.00.
+  Var tjänsten nere skickas de när den är uppe igen, men aldrig senare. Notisen får en giltighetstid till samma klockslag,
+  så att notistjänsten inte levererar den för sent. Bara enheter som hade notiser påslagna när tiden började får den.
+- **Högst en notis** per sort, enhet och dag.
 - **Aldrig två gånger.** Utskicket till enheten skrivs i databasen innan notisen skickas. Avbryts tjänsten däremellan
   uteblir notisen hellre än att den kommer två gånger. Den skickas igen bara när det är säkert att notistjänsten inte
   tog emot den: den svarade med ett fel, eller gick inte att ansluta till.
@@ -34,7 +33,6 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
-from datetime import time as klockslag
 from urllib.parse import urlsplit
 
 import psycopg
@@ -43,17 +41,17 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from py_vapid import Vapid
 from pywebpush import WebPushException, webpush
+from psycopg.types.json import Jsonb
 from urllib3.exceptions import NewConnectionError
 
-from . import db, kalender, lasarval
+from . import db, lasarval, notissorter
 from .klocka import TZ
+from .notissorter import Sort
 
 log = logging.getLogger("kommunkollen.enhetsnotiser")
 # urllib3 skriver hela adressen på nivån DEBUG. Den ska inte hamna i loggen ens när felsökning är påslagen.
 logging.getLogger("urllib3").setLevel(logging.WARNING)
 
-PAMINNELSE = "paminnelse"  # sorten i tabellerna. Fler sorter kommer med #377.
-FRAN, TILL = klockslag(17, 0), klockslag(21, 0)
 MAX_ENHETER = 20  # per konto
 SPARAS = "7 days"  # utskicken, som bara behövs för att samma notis inte ska skickas igen
 SAMTIDIGA = 8
@@ -143,8 +141,8 @@ def sla_pa(conn: psycopg.Connection, kod: str, adress, p256dh, auth, ersatter=No
     """Sparar enheten. Finns adressen redan på ett annat konto, eftersom två personer delar webbläsare, flyttas den.
     `ersatter` är enhetens tidigare adress, som tas bort, så att enheten inte räknas två gånger."""
     _kontrollera(adress, p256dh, auth)
-    if not lasarval.foljda(conn, kod):
-        raise Nekad("Välj först minst ett organ att följa")
+    if not lasarval.foljda(conn, kod) and not lasarval.nycklar(conn, kod):
+        raise Nekad("Följ först minst ett organ eller bevaka ett ärende")
     if isinstance(ersatter, str) and ersatter != adress:
         conn.execute("DELETE FROM notisenhet WHERE adress = %s", (ersatter,))
     andra = conn.execute("SELECT count(*) AS n FROM notisenhet WHERE kod = %s AND adress <> %s", (kod, adress))
@@ -179,37 +177,17 @@ def logga_ut(conn: psycopg.Connection, adress: str) -> None:
 
 
 def status(conn: psycopg.Connection, kod: str, nycklar: Nycklar | None, adress=None) -> dict:
-    """För sidan Mitt konto: den publika nyckeln (null = avstängt), antalet enheter och om den här är en av dem."""
+    """För sidan Mitt konto: den publika nyckeln (null = avstängt), antalet enheter, om den här är en av dem och
+    sorterna som är påslagna."""
     rader = [r["adress"] for r in conn.execute("SELECT adress FROM notisenhet WHERE kod = %s", (kod,))]
-    return {"publik_nyckel": nycklar and nycklar.publik, "antal": len(rader), "denna": adress in rader}
+    return {"publik_nyckel": nycklar and nycklar.publik, "antal": len(rader), "denna": adress in rader,
+            "val": notissorter.paslagna(conn, kod)}
 
 
 def gallra(conn: psycopg.Connection) -> None:
     """Tar bort uppgifterna om gamla utskick."""
     conn.execute(f"DELETE FROM enhetsutskick WHERE tid < now() - interval '{SPARAS}'")
     conn.execute(f"DELETE FROM utskickstillfalle WHERE klart < now() - interval '{SPARAS}'")
-
-
-# Notisen
-
-
-def morgondagens(conn: psycopg.Connection, dag: date) -> list[dict]:
-    """Sammanträdena som ska hållas `dag`, i tidsordning. Inställda och borttagna ingår inte."""
-    return [h for h in kalender.handelser(conn, fran=dag)
-            if h["datum"] == dag.isoformat() and h["status"] == "planerat"]
-
-
-def notis(sammantraden: list[dict], dag: date) -> dict:
-    """Notisens innehåll. `tagg` gör att en notis om samma dag ersätter en tidigare på enheten."""
-    delar = [h["organ"]["namn"] + (f" kl. {h['starttid'].replace(':', '.')}" if h["starttid"] else "")
-             for h in sammantraden]
-    ett = len(sammantraden) == 1
-    return {
-        "titel": "Påminnelse om sammanträde" if ett else "Påminnelse om sammanträden",
-        "text": f"I morgon: {', '.join(delar)}",
-        "till": kalender.sida(sammantraden[0]) if ett else f"/politik/kalender?vy=dag&datum={dag.isoformat()}",
-        "tagg": f"{PAMINNELSE}-{dag.isoformat()}",
-    }
 
 
 # Utskicket
@@ -276,42 +254,49 @@ def _nu() -> datetime:
     return datetime.now(TZ)
 
 
-def _kvar(nu: datetime, dag: date) -> int:
-    """Sekunder kvar tills påminnelsen inför `dag` inte får skickas längre. 0 utanför tiden."""
+def _kvar(nu: datetime, sort: Sort, sandningsdag: date) -> int:
+    """Sekunder kvar tills sorten inte får skickas längre den dagen. 0 utanför tiden."""
     nu = nu.astimezone(timezone.utc)
-    dagen_fore = dag - timedelta(days=1)
-    start, slut = (datetime.combine(dagen_fore, t, TZ).astimezone(timezone.utc) for t in (FRAN, TILL))
+    start, slut = (datetime.combine(sandningsdag, t, TZ).astimezone(timezone.utc) for t in (sort.fran, sort.till))
     return int((slut - nu).total_seconds()) if start <= nu < slut else 0
 
 
-def _till_enhet(database_url: str, enhet_id: int, dag: date, sammantraden: list[dict], avsandare: Avsandare,
+def _till_enhet(database_url: str, enhet_id: int, sort: Sort, sandningsdag: date, underlag, avsandare: Avsandare,
                 klocka: Callable[[], datetime]) -> Svar | None:
-    """Skickar påminnelsen till en enhet, om den inte redan är skickad. None = inget att skicka."""
+    """Skickar sortens notis till en enhet, om den inte redan är skickad. None = inget att skicka."""
+    dag = sandningsdag + timedelta(days=sort.dagar_fore)
     nyckel = dag.isoformat()
     with db.connect(database_url) as conn:
         enhet = conn.execute("SELECT * FROM notisenhet WHERE id = %s", (enhet_id,)).fetchone()
         if enhet is None:
             return None
-        foljda = lasarval.foljda(conn, enhet["kod"])
-        valda = [h for h in sammantraden if h["organ"]["id"] in foljda]
+        pa, andrad = notissorter.lasval(conn, enhet["kod"])[sort.val]
         nu = klocka()
-        if not valda or _kvar(nu, dag) <= 0:
+        if not pa or _kvar(nu, sort, sandningsdag) <= 0:
             return None
+        bygd = sort.bygg(conn, enhet, underlag, dag, max(enhet["skapad"], andrad or enhet["skapad"]))
+        if bygd is None:
+            return None
+        innehall, sammantraden = bygd
+        # `tagg` gör att en notis av samma sort om samma dag ersätter en tidigare på enheten.
+        innehall["tagg"] = f"{sort.namn}-{nyckel}"
         # Raden är löftet att skicka. Bara den process som får skriva den skickar.
         tagen = conn.execute(
-            """INSERT INTO enhetsutskick (enhet_id, sort, nyckel, status, tid)
-               SELECT id, %(sort)s, %(nyckel)s, 'pagar', %(nu)s FROM notisenhet WHERE id = %(id)s
+            """INSERT INTO enhetsutskick (enhet_id, sort, nyckel, status, tid, sammantraden)
+               SELECT id, %(sort)s, %(nyckel)s, 'pagar', %(nu)s, %(sammantraden)s FROM notisenhet WHERE id = %(id)s
                ON CONFLICT (enhet_id, sort, nyckel) DO UPDATE
-               SET status = 'pagar', forsok = enhetsutskick.forsok + 1, tid = %(nu)s, nasta_forsok = NULL
+               SET status = 'pagar', forsok = enhetsutskick.forsok + 1, tid = %(nu)s, nasta_forsok = NULL,
+                   sammantraden = EXCLUDED.sammantraden
                WHERE enhetsutskick.status = 'vantar' AND enhetsutskick.nasta_forsok <= %(nu)s
                RETURNING forsok""",
-            {"id": enhet_id, "sort": PAMINNELSE, "nyckel": nyckel, "nu": nu},
+            {"id": enhet_id, "sort": sort.namn, "nyckel": nyckel, "nu": nu,
+             "sammantraden": None if sammantraden is None else Jsonb(sammantraden)},
         ).fetchone()
         conn.commit()
         if tagen is None:
             return None
         try:
-            svar = avsandare(enhet, notis(valda, dag), max(_kvar(klocka(), dag), 1))
+            svar = avsandare(enhet, innehall, max(_kvar(klocka(), sort, sandningsdag), 1))
         except Exception as e:  # ett fel för en enhet stoppar inte de andra
             svar = Svar("misslyckad", type(e).__name__)
         if svar.utfall == "borta":
@@ -324,45 +309,62 @@ def _till_enhet(database_url: str, enhet_id: int, dag: date, sammantraden: list[
                    WHERE enhet_id = %s AND sort = %s AND nyckel = %s""",
                 ("vantar" if svar.utfall == "senare" else svar.utfall,
                  nu + timedelta(seconds=min(vanta, 86400)) if svar.utfall == "senare" else None,
-                 enhet_id, PAMINNELSE, nyckel),
+                 enhet_id, sort.namn, nyckel),
             )
         conn.commit()
         return svar
 
 
 def kor(database_url: str, avsandare: Avsandare, klocka: Callable[[], datetime] = _nu) -> Counter | None:
-    """Skickar påminnelserna som ska skickas nu. Returnerar antalet per utfall, eller None utanför tiden.
+    """Skickar notiserna som ska skickas nu. Returnerar antalet per utfall, eller None utanför tiderna.
 
     Anropas varje minut. Första gången gås alla enheter igenom. Därefter bara de som väntar på ett nytt försök."""
     nu = klocka().astimezone(TZ)
-    dag = nu.date() + timedelta(days=1)
-    if not _kvar(nu, dag):
+    nu_aktuella = [s for s in notissorter.SORTER if _kvar(nu, s, nu.date())]
+    if not nu_aktuella:
         return None
+    if any(s.dagar_fore == 0 for s in nu_aktuella):
+        with db.connect(database_url) as conn:
+            notissorter.samla(conn, nu)
+    antal, fel = Counter(), None
+    for sort in nu_aktuella:
+        try:
+            antal += _kor_sort(database_url, sort, nu, avsandare, klocka)
+        except Exception as e:  # en sort som inte går att förbereda stoppar inte de andra
+            fel = e
+    if fel:
+        raise fel
+    return antal
+
+
+def _kor_sort(database_url: str, sort: Sort, nu: datetime, avsandare: Avsandare,
+              klocka: Callable[[], datetime]) -> Counter:
+    sandningsdag = nu.date()
+    dag = sandningsdag + timedelta(days=sort.dagar_fore)
     nyckel = dag.isoformat()
     with db.connect(database_url) as conn:
         klart = conn.execute("SELECT 1 FROM utskickstillfalle WHERE sort = %s AND nyckel = %s",
-                             (PAMINNELSE, nyckel)).fetchone() is not None
+                             (sort.namn, nyckel)).fetchone() is not None
         vantar = conn.execute(
             """SELECT 1 FROM enhetsutskick WHERE sort = %s AND nyckel = %s AND status = 'vantar' AND nasta_forsok <= %s
-               LIMIT 1""", (PAMINNELSE, nyckel, nu)).fetchone()
+               LIMIT 1""", (sort.namn, nyckel, nu)).fetchone()
         if klart and not vantar:
             return Counter()
-        sammantraden = morgondagens(conn, dag)
+        underlag, koder = sort.koder(conn, dag)
         enheter = [r["id"] for r in conn.execute(
             """SELECT e.id FROM notisenhet e
                LEFT JOIN enhetsutskick u ON u.enhet_id = e.id AND u.sort = %(sort)s AND u.nyckel = %(nyckel)s
-               WHERE e.skapad < %(start)s
+               WHERE e.skapad < %(start)s AND e.kod = ANY(%(koder)s)
                  AND CASE WHEN u.enhet_id IS NULL THEN NOT %(klart)s
                           ELSE u.status = 'vantar' AND u.nasta_forsok <= %(nu)s END
-                 AND EXISTS (SELECT 1 FROM foljt_organ f WHERE f.kod = e.kod AND f.organ = ANY(%(organ)s))
                ORDER BY e.id""",
-            {"sort": PAMINNELSE, "nyckel": nyckel, "klart": klart, "nu": nu,
-             "start": datetime.combine(nu.date(), FRAN, TZ), "organ": [h["organ"]["id"] for h in sammantraden]},
+            {"sort": sort.namn, "nyckel": nyckel, "klart": klart, "nu": nu, "koder": list(koder),
+             "start": datetime.combine(sandningsdag, sort.fran, TZ)},
         )]
 
     def en(enhet_id: int) -> Svar | None:
         try:
-            return _till_enhet(database_url, enhet_id, dag, sammantraden, avsandare, klocka)
+            return _till_enhet(database_url, enhet_id, sort, sandningsdag, underlag, avsandare, klocka)
         except Exception as e:  # databasen svarade inte: enheten tas nästa gång, om inget hann skickas
             return Svar("avbruten", type(e).__name__)
 
@@ -372,11 +374,11 @@ def kor(database_url: str, avsandare: Avsandare, klocka: Callable[[], datetime] 
     if not klart and not antal["avbruten"]:
         with db.connect(database_url) as conn:
             conn.execute("INSERT INTO utskickstillfalle (sort, nyckel, klart) VALUES (%s, %s, %s) ON CONFLICT DO NOTHING",
-                         (PAMINNELSE, nyckel, nu))
+                         (sort.namn, nyckel, nu))
             conn.commit()
     if svar:
         skal = Counter(s.skal for s in svar if s.skal)
-        log.info("Påminnelser inför %s: %s%s", nyckel, ", ".join(f"{n} {u}" for u, n in sorted(antal.items())),
+        log.info("%s %s: %s%s", sort.loggnamn, nyckel, ", ".join(f"{n} {u}" for u, n in sorted(antal.items())),
                  f" ({', '.join(f'{s}: {n}' for s, n in sorted(skal.items()))})" if skal else "")
     return antal
 
@@ -389,12 +391,18 @@ def starta(database_url: str, nycklar: Nycklar | None = None) -> threading.Threa
         return None
 
     def slinga() -> None:
+        grundat = False
         while True:
             try:
+                if not grundat:
+                    with db.connect(database_url) as conn:
+                        notissorter.grunda(conn, _nu())
+                        conn.commit()
+                    grundat = True
                 kor(database_url, lambda enhet, innehall, giltig: skicka(nycklar, enhet, innehall, giltig))
             except Exception as e:  # felets text kan innehålla uppgifter om en enhet och loggas inte
                 log.error("Utskicket av notiser misslyckades (%s), försöker igen om en minut", type(e).__name__)
-            time.sleep(60 - time.time() % 60)  # till nästa hela minut, så att notisen kommer kl. 17.00
+            time.sleep(60 - time.time() % 60)  # till nästa hela minut, så att notisen kommer i tid
 
     trad = threading.Thread(target=slinga, name="enhetsnotiser", daemon=True)
     trad.start()

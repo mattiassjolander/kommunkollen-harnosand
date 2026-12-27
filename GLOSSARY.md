@@ -522,6 +522,10 @@ _Avoid_: Push-notiser (i gränssnittet), prenumeration, aviseringar
 **Påminnelse**:
 Den notis till enheten som kommer kl. 17.00 svensk tid dagen före sammanträden i **följda organ**. Alla organ som sammanträder nästa dag står i samma notis (#376).
 
+**Rättelsenotis**:
+Den notis till enheten som kommer kl. 08.00 på mötesdagen när ett sammanträde i **påminnelsen** har ställts in, tagits bort, flyttats eller fått ny tid. Den går bara till enheter som fick påminnelsen (#377).
+_Avoid_: Rättelse (utan tillägg, det är redaktionens rättelse av en uppgift)
+
 Följda organ, bevakningar och notisinställningar sparas med kontots pseudonyma kod, raderas med kontot och syns inte för redaktionen.
 
 **Automatiskt tolkad uppgift**:
