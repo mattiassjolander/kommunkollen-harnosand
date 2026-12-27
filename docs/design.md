@@ -374,7 +374,7 @@ Den som är inloggad ser det som är nytt sedan förra gången via en notisikon 
 - **Sidan** har rubriken *Nytt sedan senast* (H1) och *Rensa alla* till höger om tiden. Varje grupp är en sektion med H2 och de 10 senaste posterna. Finns fler står knappen *Visa alla N* under, som fäller ut resten (`aria-expanded`). Sidan finns inte i navigeringen. Utloggade får veta att den kräver inloggning.
 - Grupperna står i ordningen sammanträden med nytt protokoll, kallelser, beslut, voteringar, nyheter från kommunen, publicerat av redaktionen och, för redaktör och utgivare, nya förslag som väntar i redaktionen och nya lagvarningar.
 - En post är organets namn och datumet i dämpad text och en länk: till sidan på plattformen, eller till kommunens dokument för en kallelse och till kommunens sida för en nyhet. Inga organ- eller partifärger.
-- **Notisinställningar** (#308): på sidan *Mitt konto* står rutan *Notiser* med en kryssruta per grupp under rubriken *Räknas som nytt*: protokoll och beslut i nämnderna du följer, voteringar, kallelser, bevakade ärenden, nyheter från kommunen och redaktionens publicerade uppgifter, och för redaktör och utgivare förslag som väntar och lagvarningar. Allt är ikryssat som standard. En avstängd grupp räknas inte i notisikonens antal och syns inte i panelen. På sidan står de avstängda grupperna sist, under en hopfälld rad (H2 med en knapp, ▸/▾ och `aria-expanded`): *Dolt enligt dina inställningar (N)*, där N är antalet poster. Utfälld visar den en rad med länk till *Mitt konto* och grupperna med H3. Notiserna finns bara i appen: ingen e-post, inga push-notiser och ingen ics.
+- **Notisinställningar** (#308): på sidan *Mitt konto* står rutan *Notisikonen* med en kryssruta per grupp under rubriken *Räknas som nytt*: protokoll och beslut i nämnderna du följer, voteringar, kallelser, bevakade ärenden, nyheter från kommunen och redaktionens publicerade uppgifter, och för redaktör och utgivare förslag som väntar och lagvarningar. Allt är ikryssat som standard. En avstängd grupp räknas inte i notisikonens antal och syns inte i panelen. På sidan står de avstängda grupperna sist, under en hopfälld rad (H2 med en knapp, ▸/▾ och `aria-expanded`): *Dolt enligt dina inställningar (N)*, där N är antalet poster. Utfälld visar den en rad med länk till *Mitt konto* och grupperna med H3. Notiser till enheten är en egen ruta, se *Notiser till enheten*.
 - Bara *Rensa alla* nollställer, också det som är dolt. Efteråt försvinner siffran och fokus går till notisikonen. Att öppna panelen eller sidan rensar ingenting.
 - Antalet hämtas när sidan laddas, vid inloggning och när panelen öppnas. Det uppdateras inte i bakgrunden.
 
@@ -429,6 +429,17 @@ Kommunkollen går att lägga på mobilens hemskärm (#375).
 - **Instruktionen** (`Appinstruktion.vue`) är ett kort på Mitt konto som alltid visas, med stegen för iPhone och Android som numrerade listor, i två kolumner på dator och en på mobil. Knappen *Installera appen* (fylld med `--accent`, 44 px) visas bara när webbläsaren har en egen installationsfråga. I appen står också "Du använder appen nu."
 - **Utan internet** visar appen en fristående sida (`utan-internet.html`) i samma form som beskedet om för många inloggningsförsök, med knappen *Försök igen*.
 - **Telefonens statusrad** har sidhuvudets blå (`theme-color`), och startbilden har samma blå bakom ikonen.
+
+## Notiser till enheten
+
+Kortet *Notiser till enheten* (#376, `Enhetsnotiser.vue`) står på Mitt konto mellan *Notisikonen* och *Kommunkollen som app*. Det visas inte när funktionen är avstängd på servern.
+
+- **Avstängt:** en mening om påminnelsen, en om samtycket med länk till integritetspolicyn, och knappen *Slå på notiser på den här enheten* (fylld med `--accent`, 44 px). Webbläsarens fråga ställs först när läsaren trycker på knappen, aldrig när sidan öppnas.
+- **I stället för knappen** står en mening med en länk när något saknas: den som inte följer något organ får först välja ett, och på iPhone utanför appen leder länken till stegen under *Kommunkollen som app*. En webbläsare utan stöd får veta det.
+- **Påslaget:** "Notiserna är på på den här enheten." i fetstil och knappen *Stäng av på den här enheten*.
+- **Längst ner**, under en hårlinje, står hur många enheter som har notiser, med knappen *Stäng av på alla enheter* när det finns någon. Alla knappar är minst 44 px höga.
+- **Besked** står i texten med `role="status"` och fel med `role="alert"`. När knappen byts ut går fokus till rubriken.
+- **Notisen** har rubriken *Påminnelse om sammanträde* (eller *sammanträden*) och texten "I morgon: Skolnämnden kl. 13.00, Socialnämnden kl. 13.15", i tidsordning. Saknas starttid står bara organet. Ett tryck öppnar sammanträdet, eller dagen i kalendern när det är flera. Den har Kommunkollens ikon och inga partier, färger eller värderande ord.
 
 ## Nyhetslistan
 

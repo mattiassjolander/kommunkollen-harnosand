@@ -24,6 +24,7 @@ import Temavaljare from './components/Temavaljare.vue'
 import Tomteluva from './components/Tomteluva.vue'
 import { useHogtidstema } from './hogtidstema'
 import { malEfterInloggning } from './inloggning'
+import { glomEnheten, notisadress } from './enhetsnotiser'
 import { dokumenttitel, LANKRAD } from './navigering'
 import LoggaIn from './views/LoggaIn.vue'
 import OppenStartsida from './views/OppenStartsida.vue'
@@ -69,7 +70,9 @@ provide('oppenLasning', oppenLasning)
 const { tema: hogtid, visaTeman, sattVisaTeman } = useHogtidstema()
 
 async function loggaUtOchStanna() {
-  await loggaUt()
+  // Notiserna (#376) stängs av på den här enheten, både på servern och i webbläsaren.
+  await loggaUt(await notisadress())
+  await glomEnheten()
   jag.value = null
   if (stangd.value) await router.push('/')
 }

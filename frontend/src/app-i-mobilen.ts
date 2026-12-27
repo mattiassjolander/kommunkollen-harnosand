@@ -60,17 +60,20 @@ export function useAppruta() {
   return computed(() => mobil.value && !stangd.value && !nyssInstallerad.value && !arInstallerad())
 }
 
+/** Vites utvecklingsserver får ingen service worker, utom i e2e-testerna (VITE_SERVICE_WORKER). */
+export const serviceWorkerKanRegistreras = !!(import.meta.env.PROD || import.meta.env.VITE_SERVICE_WORKER)
+
 /**
- * Registrerar service workern. Det görs bara i den installerade appen, så att inget sparas hos den som bara besöker
- * webbplatsen. Vites utvecklingsserver får ingen, utom i e2e-testerna (VITE_SERVICE_WORKER).
+ * Registrerar service workern. Det görs bara i den installerade appen, och när läsaren själv slår på notiser
+ * (enhetsnotiser.ts), så att inget sparas hos den som bara besöker webbplatsen.
  */
-async function registreraServiceWorker() {
-  if (!('serviceWorker' in navigator)) return
-  if (!import.meta.env.PROD && !import.meta.env.VITE_SERVICE_WORKER) return
+export async function registreraServiceWorker(): Promise<ServiceWorkerRegistration | null> {
+  if (!('serviceWorker' in navigator) || !serviceWorkerKanRegistreras) return null
   try {
-    await navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
+    return await navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
   } catch {
     // Appen fungerar utan, men visar då webbläsarens egen sida när internet saknas.
+    return null
   }
 }
 

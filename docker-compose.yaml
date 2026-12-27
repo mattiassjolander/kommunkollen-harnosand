@@ -49,6 +49,8 @@ services:
       LASARKONTON: ${LASARKONTON:-false}
       # true = testinloggning utan lösenord. Aldrig true på en publik server.
       TESTENV: ${TESTENV:-false}
+      # Notiser till enheten (#376): den privata nyckeln för utskicket. Tomt = avstängt. Kräver https i PUBLIK_URL.
+      NOTIS_PRIVAT_NYCKEL: ${NOTIS_PRIVAT_NYCKEL:-}
       # Schemalagd insamling (svensk tid). INSAMLING_DAGAR är "alla" (varje dag) eller t.ex. 1,15. Tomt stänger av schemat.
       INSAMLING_DAGAR: ${INSAMLING_DAGAR-alla}
       INSAMLING_KLOCKAN: ${INSAMLING_KLOCKAN:-03:00}

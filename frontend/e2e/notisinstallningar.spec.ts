@@ -90,7 +90,7 @@ test('läsaren stänger av Kallelser och ser att klockans antal ändras', async 
 
   // Allt är påslaget som standard. En läsare ser inte redaktionens grupper.
   const notiser = page.getByTestId('notisinstallningar')
-  await expect(notiser.getByRole('heading', { name: 'Notiser', level: 2 })).toBeVisible()
+  await expect(notiser.getByRole('heading', { name: 'Notisikonen', level: 2 })).toBeVisible()
   expect(await notiser.locator('label').allInnerTexts()).toEqual([
     'Protokoll och beslut i nämnderna du följer',
     'Voteringar',

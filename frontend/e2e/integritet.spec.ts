@@ -14,6 +14,7 @@ const AVSNITT = [
   'Inloggningsloggen',
   'Nytt sedan senast',
   'Följ nämnder, bevaka ärenden och notiser', // #307, #308
+  'Notiser till enheten', // #376
   'Hur länge vi sparar uppgifterna',
   'Kakor och lagring',
   'Besöksstatistik',
@@ -69,6 +70,7 @@ test('listan över kakor och lokal lagring stämmer med vad webbplatsen sparar',
     'kommunkollen-hogtidsteman',
     'kommunkollen-appruta', // #375: testas i app.spec.ts, liksom det som den installerade appen sparar
     'kommunkollen-utan-internet',
+    'sw.js', // #375, #376: testas i app.spec.ts och enhetsnotiser.spec.ts
   ])
   await expect(page.getByTestId('appen-sparar')).toContainText('inga sidor, inga uppgifter och inga dokument')
 
@@ -196,4 +198,16 @@ test('Integritetspolicyn beskriver följda organ och bevakade ärenden (#307)', 
   await expect(val).toContainText('partier eller enskilda politiker')
   await expect(val).toContainText('raderas direkt när kontot tas bort')
   await expect(page.getByTestId('val-lagringstid')).toHaveText('Tills du ändrar dem eller kontot tas bort.')
+})
+
+test('Integritetspolicyn beskriver notiserna till enheten (#376)', async ({ page }) => {
+  await page.goto('/integritet')
+  const del = page.getByTestId('enhetsnotiser-policy')
+  await expect(del).toContainText('pseudonyma kod')
+  await expect(del).toContainText('utanför EU')
+  await expect(del).toContainText('inte texten, som är krypterad')
+  await expect(del).toContainText('Logga ut')
+  await expect(page.getByTestId('enhetsnotiser-grund')).toContainText('samtycke')
+  await expect(page.getByTestId('enhetsnotiser-grund')).toContainText('stänga av dem')
+  await expect(page.getByTestId('enhetsnotiser-lagringstid')).toContainText('7 dagar')
 })

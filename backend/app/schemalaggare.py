@@ -8,6 +8,8 @@ Varje minut kontrolleras om en planerad tidpunkt har passerat utan att en schema
 gjorts för den. Var tjänsten nere vid en tidpunkt körs insamlingen när den startar igen, en gång.
 Samtidigt gallras inloggningsloggen (#227) på poster äldre än 3 månader, och läsarkonton (#306) som inte har
 loggat in på 12 månader, med läsarens val (#307, #308). Gallringen görs också när schemat är avstängt.
+
+Notiserna till enheten (#376) skickas i en egen tråd, så att en pågående insamling inte fördröjer dem.
 """
 
 from __future__ import annotations
@@ -20,7 +22,7 @@ from datetime import datetime
 import httpx
 import psycopg
 
-from . import db, inloggningslogg, konton, lasarval
+from . import db, enhetsnotiser, inloggningslogg, konton, lasarval
 from .insamling import InsamlingPagar, Korningsresultat, kor_insamling
 from .main import standardkallor
 from .schema import SVERIGE, Schema
@@ -54,6 +56,7 @@ def gallra(conn: psycopg.Connection, hemlighet: str | None = None, testenv: bool
     kod inte hör till något konto, till exempel efter en ändrad e-postadress. Med TESTENV finns testanvändarna inte
     i tabellen med konton, så deras val gallras inte på det sättet."""
     inloggningslogg.gallra(conn)
+    enhetsnotiser.gallra(conn)
     antal = konton.gallra_lasarkonton(conn, hemlighet)
     if hemlighet and not testenv:
         lasarval.gallra(conn, konton.koder(conn, hemlighet))
@@ -73,6 +76,7 @@ def main() -> None:
     url = os.environ["DATABASE_URL"]
     schema = Schema.fran_miljo()
     db.migrate(url)
+    enhetsnotiser.starta(url)
     if schema is None:
         log.info("Schemat är avstängt (INSAMLING_DAGAR är tomt). Ingen automatisk insamling, bara gallring.")
         while True:

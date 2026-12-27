@@ -20,7 +20,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import arenden, artikellankar, aterkommande, detaljplaner, hjalp, inloggningslogg, konton, lagvarningar, lasarval, protokollgranskning, krockar, motstridigheter, namnvarianter, nyheter, nytt, partiforslag, processer, partitillhorighet, auth, avvikelser, protokollavvikelser, budgetforslag, db, planforutsattningar, rankningar, rattelser, ekonomi, floden, ledamoter, motionarer, motioner, kalender, kommande, markningar, protokoll, publicering, resultatbro, sammansattning, sammantradesplan, serier, skatteunderlag, sokindex, sokvektorer, statistik, status, styrande_dokument, topplistor, undersokningar, uppfoljning
-from . import kallelseunderlag, revision, revisionsanalys, sammanslagning, voteringsoversikt
+from . import enhetsnotiser, kallelseunderlag, revision, revisionsanalys, sammanslagning, voteringsoversikt
 from .behandlingstyper import TYPER
 from .auth import Anvandare, Inloggning, krav_roll
 from .insamling import InsamlingPagar, kor_insamling
@@ -129,7 +129,12 @@ def create_app(
     def auth_klient() -> httpx.Client:
         return httpx.Client(transport=auth_transport, timeout=15.0)
 
-    app.include_router(auth.router(auth_klient, inloggningslogg.Inloggningslogg(database_url, hemlighet)))
+    def stang_av_notiser(adress: str) -> None:
+        with db.connect(database_url) as conn:
+            enhetsnotiser.logga_ut(conn, adress)
+
+    app.include_router(auth.router(auth_klient, inloggningslogg.Inloggningslogg(database_url, hemlighet),
+                                   stang_av_notiser))
 
     # Redaktionen (#270): utgivaren hanterar kontona. Ändringarna gäller direkt och sparas i historiken.
     def utgivare(anv: Anvandare = Depends(krav_roll("utgivare"))) -> Anvandare:
@@ -279,6 +284,43 @@ def create_app(
                                                               data.get("avstangda"))}
         except lasarval.Ogiltigt as e:
             raise valfel(e) from None
+
+    # Notiser till enheten (#376). Enhetens adress står i innehållet, aldrig i adressen, och loggas inte.
+    notisnycklar = enhetsnotiser.nycklar_fran_miljo()
+
+    @app.post("/api/konto/enheter/status")
+    def las_enheter(data: dict, anv: Anvandare = Depends(inloggad)) -> dict:
+        """Den publika nyckeln (null = notiser är avstängda), antalet enheter och om enheten med `adress` är en av dem."""
+        with db.connect(database_url) as conn:
+            return enhetsnotiser.status(conn, inloggningslogg.kod(hemlighet, anv.epost), notisnycklar,
+                                        data.get("adress"))
+
+    @app.post("/api/konto/enheter")
+    def sla_pa_notiser(data: dict, anv: Anvandare = Depends(inloggad)) -> dict:
+        """Slår på notiser på en enhet: {adress, p256dh, auth} ur webbläsarens PushSubscription, och
+        `ersatter`, enhetens tidigare adress om den har en."""
+        if notisnycklar is None:
+            raise HTTPException(404, "Notiser är avstängda")
+        kod, adress = inloggningslogg.kod(hemlighet, anv.epost), data.get("adress")
+        try:
+            with db.connect(database_url) as conn:
+                enhetsnotiser.sla_pa(conn, kod, adress, data.get("p256dh"), data.get("auth"), data.get("ersatter"))
+                return enhetsnotiser.status(conn, kod, notisnycklar, adress)
+        except enhetsnotiser.Ogiltig as e:
+            raise HTTPException(422, str(e)) from None
+        except enhetsnotiser.Nekad as e:
+            raise HTTPException(409, str(e)) from None
+
+    @app.post("/api/konto/enheter/borttagning")
+    def stang_av_enheter(data: dict, anv: Anvandare = Depends(inloggad)) -> dict:
+        """Med `alla` stängs notiserna av på alla kontots enheter, annars på enheten med `adress`."""
+        kod = inloggningslogg.kod(hemlighet, anv.epost)
+        with db.connect(database_url) as conn:
+            if data.get("alla") is True:
+                enhetsnotiser.stang_av_alla(conn, kod)
+            else:
+                enhetsnotiser.stang_av(conn, kod, data.get("adress"))
+            return enhetsnotiser.status(conn, kod, notisnycklar)
 
     @app.post("/api/konto/bevakningar")
     def bevaka_arende(data: dict, anv: Anvandare = Depends(inloggad)) -> dict:

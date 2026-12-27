@@ -79,7 +79,7 @@ Med `LASARKONTON=true` får varje Google-konto som klarar inloggningen och inte 
 - Läsningen kräver fortfarande inloggning (`ANONYM_LASNING=false`).
 - Om ett läsarkonto sparas e-postadressen och namnet från Google, när kontot skapades och när det senast loggade in (datum). Läsaren tar bort kontot på sidan Mitt konto (`/konto`), och då raderas kontot och läsmarkeringen direkt. Inloggningsloggen behåller sina rader med den pseudonyma koden och gallras efter 3 månader.
 - Schemaläggaren gallrar läsarkonton som inte har loggat in på 12 månader, också när schemat för insamlingen är avstängt.
-- Följda organ, bevakade ärenden (#307) och notisinställningar (#308, tabellen `avstangd_notis`) sparas med kontots pseudonyma kod och raderas med kontot, också när det gallras. Schemaläggaren tar dessutom bort val vars kod inte hör till något konto, till exempel efter en ändrad e-postadress eller ett nytt `SESSION_SECRET`. Ett nytt `SESSION_SECRET` raderar alltså alla val. Valen står i anropens innehåll, inte i adressen, så de hamnar inte i serverloggen.
+- Följda organ, bevakade ärenden (#307) och notisinställningar (#308, tabellen `avstangd_notis`) sparas med kontots pseudonyma kod och raderas med kontot, också när det gallras. Schemaläggaren tar dessutom bort val vars kod inte hör till något konto, till exempel efter en ändrad e-postadress eller ett nytt `SESSION_SECRET`. Ett nytt `SESSION_SECRET` raderar alltså alla val. Valen står i anropens innehåll, inte i adressen, så de hamnar inte i serverloggen. Enheterna med notiser (#376, tabellen `notisenhet`) raderas och gallras på samma sätt.
 - Sidan Redaktionen visar bara redaktionens konton och antalet läsarkonton, aldrig läsarnas e-postadresser eller val. Utgivaren ger en läsare rollen redaktör genom att lägga till ett konto med läsarens e-postadress. Läsarkontot blir då redaktionens och räknas inte längre som läsarkonto. Med `LASARKONTON=false` syns läsarna på sidan Redaktionen som förut, eftersom utgivaren själv hanterar dem där.
 
 **Grundinstallationen (i Cloudflare och Google)**
@@ -210,7 +210,7 @@ Bilden cachas hårt av tjänsterna. Byts bilden ut kan förhandsvisningen behöv
 
 Webbplatsen går att installera som app i mobilen (#375). Inget behöver ställas in på servern.
 
-- **Service workern** (`frontend/public/sw.js`) registreras bara i den installerade appen. Den sparar bara sidan `utan-internet.html` och `tema.js`. Ändras någon av dem ska `VERSION` i `sw.js` ändras. Testet `frontend/e2e/app.spec.ts` säger vad den ska vara.
+- **Service workern** (`frontend/public/sw.js`) registreras bara i den installerade appen och när läsaren slår på notiser (#376). Den sparar bara sidan `utan-internet.html` och `tema.js`. Ändras någon av dem ska `VERSION` i `sw.js` ändras. Testet `frontend/e2e/app.spec.ts` säger vad den ska vara.
 - **Ny version:** sidorna hämtas alltid från servern, så appen får den nya versionen när den öppnas. Har den legat öppen i mer än fyra timmar laddas den om vid nästa byte av sida.
 - **Cachning** (`$cachning` i `frontend/nginx.conf`): sidorna, `tema.js` och manifestet har `no-cache`, `sw.js` har `no-store` och filerna i `/assets` sparas i ett år, eftersom namnet ändras med innehållet. En fil i `/assets` som inte finns ger 404. Cloudflare sparar annars `.js`-filer i fyra timmar.
 - **Öppet utan inloggning:** manifestet, ikonerna, service workern och sidan utan internet. De innehåller inga uppgifter.
@@ -222,6 +222,44 @@ curl -sI https://kommunkollen.mattiastech.se/sw.js | grep -i 'cache-control\|cf-
 ```
 
 Svaret ska ha `no-store` och inte `HIT`.
+
+## Notiser till enheten
+
+Påminnelsen kl. 17.00 dagen före ett sammanträde (#376). Funktionen är avstängd, och knappen på Mitt konto syns inte, tills `NOTIS_PRIVAT_NYCKEL` finns i `.env` och `PUBLIK_URL` är en https-adress. Inga andra variabler behövs: den publika nyckeln räknas fram ur den privata.
+
+**Skapa nyckeln** (en gång, på servern). Kommandona skriver nyckeln direkt i `.env` utan att visa den. Finns raden redan med ett värde: gör inget, se nedan.
+
+```bash
+ssh kommunkollen
+cd /opt/kommunkollen
+grep -q '^NOTIS_PRIVAT_NYCKEL=.' .env && echo "Nyckeln finns redan, gör inget mer"
+```
+
+Finns den inte:
+
+```bash
+umask 077
+printf '\nNOTIS_PRIVAT_NYCKEL=%s\n' "$(openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -outform DER | base64 -w0 | tr '+/' '-_' | tr -d '=')" >> .env
+grep -c '^NOTIS_PRIVAT_NYCKEL=.' .env
+```
+
+Den sista raden ska svara `1`. Starta sedan om med samma version (`TAG`, se Vanliga åtgärder), och läs loggen:
+
+```bash
+docker compose up -d
+docker compose logs insamlare | grep -i notiser
+```
+
+Där ska stå "Notiser till enheten är påslagna". Går nyckeln inte att läsa, eller saknas https i `PUBLIK_URL`, står det i stället varför de är avstängda, aldrig vad som står i nyckeln.
+
+- **Nyckeln är hemlig.** Den får bara finnas i `.env` på servern, aldrig i repot, i en issue eller i en chatt. Spara en kopia på samma sätt som resten av `.env`.
+- **Byt den inte i onödan.** Med en ny nyckel slutar alla notiser att komma fram, och varje läsare måste slå på dem igen. Har nyckeln läckt: ta bort raden, skapa en ny, starta om och töm sedan tabellen `notisenhet`.
+- **Stänga av allt:** töm `NOTIS_PRIVAT_NYCKEL` och starta om. Enheterna finns kvar i databasen tills läsaren stänger av notiserna eller kontot tas bort.
+- **Utskicket** görs av tjänsten `insamlare` i en egen tråd (`backend/app/enhetsnotiser.py`), så en pågående insamling fördröjer det inte. Var tjänsten nere kl. 17.00 skickas påminnelsen när den är uppe igen, men aldrig efter kl. 21.00. Avbryts tjänsten precis när en notis skickas uteblir den notisen, så att ingen får samma två gånger.
+- **Utgående trafik:** servern anropar bara Google (`fcm.googleapis.com`, `jmt17.google.com`), Mozilla (`updates.push.services.mozilla.com`), Apple (`*.push.apple.com`) och Microsoft (`*.notify.windows.com`), på port 443. Listan står i `TJANSTER` och `TJANSTEDOMANER`. Slutar en webbläsare att fungera med "Webbläsarens notistjänst stöds inte" kan tillverkaren ha bytt adress.
+- **Loggen** har bara antalet per utfall och svarskoderna, till exempel "Påminnelser inför 2026-12-08: 1 borta, 14 skickad (410: 1)". Enheternas adresser, nycklar och koder loggas aldrig. Många `403` betyder oftast att nyckeln har bytts.
+
+**Prova efter driftsättning:** slå på notiserna på Mitt konto på en egen enhet före kl. 17.00 dagen före ett sammanträde i ett organ som du följer. Den som slår på dem efter kl. 17.00 får sin första påminnelse nästa gång.
 
 ## Schemalagd insamling
 

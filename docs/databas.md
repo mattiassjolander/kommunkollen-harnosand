@@ -1,6 +1,6 @@
 # Databasen: ER-diagram
 
-Schemat efter migrering `0070_olasta_tabeller.sql`: 83 tabeller och 88 främmande nycklar, uttaget ur databasen den 12 december 2026. Migreringarna i `backend/app/migrations/` gäller om något skiljer sig.
+Schemat efter migrering `0070_olasta_tabeller.sql`: 83 tabeller och 88 främmande nycklar, uttaget ur databasen den 12 december 2026. Därefter är tabellerna för notiser till enheten (`0077_notiser_till_enheten.sql`) inlagda för hand. Migreringarna i `backend/app/migrations/` gäller om något skiljer sig.
 
 - `PK` är primärnyckel och `FK` främmande nyckel. Texten på en linje är kolumnen med nyckeln.
 - Heldragen linje är en främmande nyckel. Streckad linje är en koppling som bara finns i koden.
@@ -1096,6 +1096,30 @@ erDiagram
     text kod PK
     text grupp PK
   }
+  notisenhet {
+    bigint id PK
+    text kod
+    text adress
+    text p256dh
+    text auth
+    timestamptz skapad
+  }
+  enhetsutskick {
+    bigint enhet_id PK, FK
+    text sort PK
+    text nyckel PK
+    text status
+    integer forsok
+    timestamptz nasta_forsok
+    timestamptz tid
+  }
+  utskickstillfalle {
+    text sort PK
+    text nyckel PK
+    timestamptz klart
+  }
+  notisenhet ||--o{ enhetsutskick : "enhet_id"
+  inloggningslogg |o..o{ notisenhet : "kod"
   inloggningslogg |o..o{ senast_aktiv : "kod"
   inloggningslogg |o..o{ lasmarkering : "kod"
   inloggningslogg |o..o{ foljt_organ : "kod"

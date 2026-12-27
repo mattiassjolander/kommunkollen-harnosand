@@ -232,6 +232,13 @@ def beslutstext(b: dict) -> str:
     return f"Enligt beslut i protokollet ({b['organ']['namn'].lower()} {b['datum']} § {b['paragraf']})"
 
 
+def sida(h: dict) -> str:
+    """Sammanträdessidan när protokollet finns eller kallelsen är läst (#314), annars sammanträdet i kalendern."""
+    if h["protokoll"] or h["kallelsens_punkter"]:
+        return f"/politik/sammantraden/{h['id']}"
+    return f"/kalender?sammantrade={h['id']}"
+
+
 def _vevent(h: dict, bas: str) -> list[str]:
     namn = h["organ"]["namn"]
     installt = h["status"] in ("installt", "borttaget")
@@ -253,9 +260,7 @@ def _vevent(h: dict, bas: str) -> list[str]:
         d = date.fromisoformat(h["datum"])
         rader += [f"DTSTART;VALUE=DATE:{d.strftime('%Y%m%d')}",
                   f"DTEND;VALUE=DATE:{(d + timedelta(days=1)).strftime('%Y%m%d')}"]
-    # Sammanträdessidan när protokollet finns eller kallelsen är läst (#314), annars sammanträdet i kalendern.
-    sida = (f"{bas}/politik/sammantraden/{h['id']}" if h["protokoll"] or h["kallelsens_punkter"]
-            else f"{bas}/kalender?sammantrade={h['id']}")
+    adress = bas + sida(h)
     beskrivning = []
     if h["status"] == "installt":
         beskrivning.append("Sammanträdet är inställt.")
@@ -274,9 +279,9 @@ def _vevent(h: dict, bas: str) -> list[str]:
         etikett = "Inspelning" if h["webbsandning"]["inspelning"] else "Webbsänds, webb-tv"
         beskrivning.append(f"{etikett}: {h['webbsandning']['url']}")
     if h["protokoll"]:
-        beskrivning.append(f"Protokoll: {sida}")
+        beskrivning.append(f"Protokoll: {adress}")
     else:
-        beskrivning.append(f"Sammanträdet i Kommunkollen: {sida}")
+        beskrivning.append(f"Sammanträdet i Kommunkollen: {adress}")
     if b := h["beslut"]:
         beskrivning.append(f"{beslutstext(b)}: {bas}/politik/sammantraden/{b['sammantrade_id']}/paragraf/{b['paragraf']}")
     if h["plan_url"]:
@@ -288,7 +293,7 @@ def _vevent(h: dict, bas: str) -> list[str]:
     ]
     if h["plats"]:
         rader.append(f"LOCATION:{text(h['plats'])}")
-    rader += [f"DESCRIPTION:{text(chr(10).join(beskrivning))}", f"URL:{sida}", "TRANSP:OPAQUE", "END:VEVENT"]
+    rader += [f"DESCRIPTION:{text(chr(10).join(beskrivning))}", f"URL:{adress}", "TRANSP:OPAQUE", "END:VEVENT"]
     return rader
 
 
