@@ -225,7 +225,7 @@ Svaret ska ha `no-store` och inte `HIT`.
 
 ## Notiser till enheten
 
-Påminnelsen kl. 17.00 dagen före ett sammanträde (#376). Funktionen är avstängd, och knappen på Mitt konto syns inte, tills `NOTIS_PRIVAT_NYCKEL` finns i `.env` och `PUBLIK_URL` är en https-adress. Inga andra variabler behövs: den publika nyckeln räknas fram ur den privata.
+Påminnelsen kl. 17.00 dagen före ett sammanträde (#376), och nya kallelser, bevakade ärenden och rättelser kl. 08.00 (#377). Funktionen är avstängd, och knappen på Mitt konto syns inte, tills `NOTIS_PRIVAT_NYCKEL` finns i `.env` och `PUBLIK_URL` är en https-adress. Inga andra variabler behövs: den publika nyckeln räknas fram ur den privata.
 
 **Skapa nyckeln** (en gång, på servern). Kommandona skriver nyckeln direkt i `.env` utan att visa den. Finns raden redan med ett värde: gör inget, se nedan.
 
@@ -255,7 +255,8 @@ Där ska stå "Notiser till enheten är påslagna". Går nyckeln inte att läsa,
 - **Nyckeln är hemlig.** Den får bara finnas i `.env` på servern, aldrig i repot, i en issue eller i en chatt. Spara en kopia på samma sätt som resten av `.env`.
 - **Byt den inte i onödan.** Med en ny nyckel slutar alla notiser att komma fram, och varje läsare måste slå på dem igen. Har nyckeln läckt: ta bort raden, skapa en ny, starta om och töm sedan tabellen `notisenhet`.
 - **Stänga av allt:** töm `NOTIS_PRIVAT_NYCKEL` och starta om. Enheterna finns kvar i databasen tills läsaren stänger av notiserna eller kontot tas bort.
-- **Utskicket** görs av tjänsten `insamlare` i en egen tråd (`backend/app/enhetsnotiser.py`), så en pågående insamling fördröjer det inte. Var tjänsten nere kl. 17.00 skickas påminnelsen när den är uppe igen, men aldrig efter kl. 21.00. Avbryts tjänsten precis när en notis skickas uteblir den notisen, så att ingen får samma två gånger.
+- **Utskicket** görs av tjänsten `insamlare` i en egen tråd (`backend/app/enhetsnotiser.py`), så en pågående insamling fördröjer det inte. Var tjänsten nere kl. 17.00 skickas påminnelsen när den är uppe igen, men aldrig efter kl. 21.00. Notiserna kl. 08.00 skickas på samma sätt till kl. 12.00. Var tjänsten nere hela förmiddagen kommer nya kallelser och bevakade ärenden nästa dag. Avbryts tjänsten precis när en notis skickas uteblir den notisen, så att ingen får samma två gånger.
+- **Kända händelser:** tabellen `notishandelse` har alla kallelser och behandlingar som utskicket känner till. Den fylls när tjänsten startar första gången, och det som finns då skickas aldrig. Töm den inte: då räknas allt som känt på nytt och dagens nyheter uteblir.
 - **Utgående trafik:** servern anropar bara Google (`fcm.googleapis.com`, `jmt17.google.com`), Mozilla (`updates.push.services.mozilla.com`), Apple (`*.push.apple.com`) och Microsoft (`*.notify.windows.com`), på port 443. Listan står i `TJANSTER` och `TJANSTEDOMANER`. Slutar en webbläsare att fungera med "Webbläsarens notistjänst stöds inte" kan tillverkaren ha bytt adress.
 - **Loggen** har bara antalet per utfall och svarskoderna, till exempel "Påminnelser inför 2026-12-08: 1 borta, 14 skickad (410: 1)". Enheternas adresser, nycklar och koder loggas aldrig. Många `403` betyder oftast att nyckeln har bytts.
 

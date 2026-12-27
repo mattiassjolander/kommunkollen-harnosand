@@ -61,6 +61,7 @@ const antal = async (page: Page) =>
 async function nollstall(page: Page) {
   await loggaIn(page)
   await folj(page, [])
+  await page.request.put('/api/konto/enheter/val', { data: { paslagna: ['paminnelse'] } })
   await page.request.post('/api/konto/enheter/borttagning', { data: { alla: true } })
 }
 test.beforeEach(({ page }) => nollstall(page))
@@ -118,10 +119,10 @@ test('läsaren väljer först ett organ, slår på, stänger av och slår på ig
   await page.reload()
   await expect(del(page).getByTestId('enhetsnotiser-pa')).toBeVisible()
 
-  // Utan följda organ kommer inget, och det står på sidan.
+  // Utan följda organ och bevakade ärenden kommer inget, och det står på sidan.
   await page.getByRole('checkbox', { name: 'Skolnämnden' }).uncheck()
   await page.getByTestId('spara-organ').click()
-  await expect(del(page).getByTestId('enhetsnotiser-inget-organ')).toBeVisible()
+  await expect(del(page).getByTestId('enhetsnotiser-inget-kommer')).toBeVisible()
   await page.getByRole('checkbox', { name: 'Skolnämnden' }).check()
   await page.getByTestId('spara-organ').click()
 
@@ -137,6 +138,40 @@ test('läsaren väljer först ett organ, slår på, stänger av och slår på ig
   await slaPa(page).click()
   await expect(del(page).getByTestId('enhetsnotiser-pa')).toBeVisible()
   await expect.poll(() => sparat(page)).toEqual(['/tema.js', '/utan-internet.html'])
+})
+
+test('läsaren väljer vilka sorter som ska komma (#377)', async ({ page }) => {
+  await medNotistjanst(page)
+  await folj(page, ['KS'])
+  await page.goto('/konto')
+  const sort = (namn: string) => del(page).getByRole('checkbox', { name: namn, exact: true })
+  // Bara påminnelsen är vald från början. Rättelsen hör till den och har ingen egen ruta.
+  await expect(del(page).getByRole('checkbox')).toHaveCount(3)
+  await expect(sort('Påminnelse dagen före')).toBeChecked()
+  await expect(sort('Nya kallelser')).not.toBeChecked()
+  await expect(sort('Bevakade ärenden')).not.toBeChecked()
+  await granska(page)
+
+  await sort('Nya kallelser').check()
+  await sort('Påminnelse dagen före').uncheck()
+  await del(page).getByRole('button', { name: 'Spara valen' }).click()
+  await expect(del(page).getByRole('status')).toHaveText('Sparat. Valen gäller alla dina enheter.')
+  await page.reload()
+  await expect(sort('Nya kallelser')).toBeChecked()
+  await expect(sort('Påminnelse dagen före')).not.toBeChecked()
+
+  // Den som följer ett organ men bara har valt bevakade ärenden, och inte bevakar något, får veta att inget kommer.
+  // Ett kryss som inte är sparat gäller när notiserna slås på.
+  await sort('Bevakade ärenden').check()
+  await slaPa(page).click()
+  await expect(del(page).getByTestId('enhetsnotiser-pa')).toBeVisible()
+  await expect(del(page).getByTestId('enhetsnotiser-inget-kommer')).toHaveCount(0)
+  const status = await page.request.post('/api/konto/enheter/status', { data: {} })
+  expect((await status.json()).val).toEqual(['kallelser', 'bevakade'])
+  await sort('Nya kallelser').uncheck()
+  await del(page).getByRole('button', { name: 'Spara valen' }).click()
+  await expect(del(page).getByTestId('enhetsnotiser-inget-kommer')).toBeVisible()
+  await granska(page)
 })
 
 test('stäng av på alla enheter', async ({ page }) => {
@@ -188,7 +223,7 @@ for (const [svar, text] of [
 
 test('utan nycklar på servern syns inte avsnittet', async ({ page }) => {
   await page.route('**/api/konto/enheter/status', (r) =>
-    r.fulfill({ json: { publik_nyckel: null, antal: 0, denna: false } }),
+    r.fulfill({ json: { publik_nyckel: null, antal: 0, denna: false, val: ['paminnelse'] } }),
   )
   await folj(page, ['KS'])
   await page.goto('/konto')

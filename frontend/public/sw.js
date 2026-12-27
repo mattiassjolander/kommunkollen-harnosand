@@ -66,7 +66,7 @@ self.addEventListener('push', (e) => {
   }
   e.waitUntil(
     self.registration.showNotification(n.titel || 'Kommunkollen', {
-      body: n.text || 'Det finns en ny påminnelse.',
+      body: n.text || 'Det finns något nytt att läsa.',
       icon: '/ikoner/ikon-192.png',
       lang: 'sv',
       // Två notiser om samma dag blir en på enheten.

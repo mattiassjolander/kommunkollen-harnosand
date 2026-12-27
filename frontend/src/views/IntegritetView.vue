@@ -207,7 +207,7 @@ const LAGRING = [
           bevakar och dina notisinställningar.
         </li>
         <li>
-          <strong>Notiser till enheten:</strong> för att skicka de påminnelser som du själv har slagit på.
+          <strong>Notiser till enheten:</strong> för att skicka de notiser som du själv har slagit på.
         </li>
         <li><strong>Den som kontaktar oss:</strong> för att kunna svara och rätta fel.</li>
       </ul>
@@ -326,25 +326,31 @@ const LAGRING = [
     <section class="kort" aria-labelledby="ip-enhetsnotiser">
       <h2 id="ip-enhetsnotiser">Notiser till enheten</h2>
       <p>
-        På sidan <RouterLink to="/konto">Mitt konto</RouterLink> kan den som är inloggad slå på en påminnelse i mobilen
-        eller datorn dagen före sammanträden i de organ som den följer. Notiserna är avstängda tills du själv slår på dem,
+        På sidan <RouterLink to="/konto">Mitt konto</RouterLink> kan den som är inloggad slå på notiser i mobilen eller
+        datorn: en påminnelse dagen före sammanträden i de organ som den följer, nya kallelser i de organen och nytt i
+        bevakade ärenden. Notiserna är avstängda tills du själv slår på dem,
         enhet för enhet.
       </p>
       <ul data-testid="enhetsnotiser-policy">
         <li>
           När du slår på dem sparar vi enhetens notisadress, två krypteringsnycklar och tiden, med kontots pseudonyma kod
-          och aldrig med e-postadressen. Vi sparar också i 7 dagar att en påminnelse har skickats till enheten, så att du
-          inte får samma två gånger. Uppgifterna skrivs inte i någon logg, och redaktionen ser dem inte.
+          och aldrig med e-postadressen. Vi sparar också vilka sorters notiser du har valt och när du ändrade valet, så
+          att du bara får det som är nytt därefter. I 7 dagar sparar vi att en notis har skickats till enheten och vilka
+          sammanträden som stod i påminnelsen, så att du inte får samma två gånger och kan få en rättelse. Uppgifterna skrivs inte i någon logg, och redaktionen ser dem inte.
         </li>
         <li>
           Notisen går via webbläsarens tillverkare, till exempel Apple, Google, Microsoft eller Mozilla. Tillverkaren ser
           att enheten får en notis från Kommunkollen och när, men inte texten, som är krypterad. Tillverkaren kan finnas
           utanför EU, till exempel i USA.
         </li>
-        <li>I notisen står organen och starttiderna. Texten kan synas på låst skärm.</li>
+        <li>
+          I notisen kan organ, dagar och tider stå. Texten kan synas på låst skärm. Vid nytt i ett bevakat ärende står
+          varken ärendets rubrik eller diarienummer i texten.
+        </li>
         <li>
           Uppgifterna raderas när du stänger av notiserna, väljer <em>Logga ut</em> på enheten eller tar bort kontot, när
-          kontot tas bort automatiskt och när tillverkaren meddelar att adressen inte gäller längre.
+          kontot tas bort automatiskt och när tillverkaren meddelar att adressen inte gäller längre. Valet av sorter finns
+          kvar tills kontot tas bort.
         </li>
         <li>
           Går inloggningen ut av sig själv fortsätter notiserna. På sidan Mitt konto ser du hur många enheter som har
@@ -371,8 +377,8 @@ const LAGRING = [
         <dd data-testid="val-lagringstid">Tills du ändrar dem eller kontot tas bort.</dd>
         <dt>Enheterna med notiser</dt>
         <dd data-testid="enhetsnotiser-lagringstid">
-          Tills du stänger av notiserna, loggar ut på enheten eller kontot tas bort. Uppgiften om att en påminnelse har
-          skickats sparas i 7 dagar.
+          Tills du stänger av notiserna, loggar ut på enheten eller kontot tas bort. Uppgiften om att en notis har
+          skickats sparas i 7 dagar. Valet av sorter sparas så länge kontot finns.
         </dd>
         <dt>Läsarkontona</dt>
         <dd data-testid="lasarkonto-lagringstid">

@@ -434,12 +434,15 @@ Kommunkollen går att lägga på mobilens hemskärm (#375).
 
 Kortet *Notiser till enheten* (#376, `Enhetsnotiser.vue`) står på Mitt konto mellan *Notisikonen* och *Kommunkollen som app*. Det visas inte när funktionen är avstängd på servern.
 
-- **Avstängt:** en mening om påminnelsen, en om samtycket med länk till integritetspolicyn, och knappen *Slå på notiser på den här enheten* (fylld med `--accent`, 44 px). Webbläsarens fråga ställs först när läsaren trycker på knappen, aldrig när sidan öppnas.
-- **I stället för knappen** står en mening med en länk när något saknas: den som inte följer något organ får först välja ett, och på iPhone utanför appen leder länken till stegen under *Kommunkollen som app*. En webbläsare utan stöd får veta det.
+- **Sorterna** (#377) väljs med kryssrutor: *Påminnelse dagen före*, *Nya kallelser* och *Bevakade ärenden*, var och en med en förklarande rad i `--ink-secondary`, och knappen *Spara valen*. De gäller alla enheter och är skilda från rutan *Notisikonen*. Bara påminnelsen är vald från början.
+- **Avstängt:** en mening om samtycket med länk till integritetspolicyn, och knappen *Slå på notiser på den här enheten* (fylld med `--accent`, 44 px). Webbläsarens fråga ställs först när läsaren trycker på knappen, aldrig när sidan öppnas.
+- **I stället för knappen** står en mening med en länk när något saknas: den som varken följer något organ eller bevakar något ärende får först göra det, och på iPhone utanför appen leder länken till stegen under *Kommunkollen som app*. En webbläsare utan stöd får veta det.
 - **Påslaget:** "Notiserna är på på den här enheten." i fetstil och knappen *Stäng av på den här enheten*.
 - **Längst ner**, under en hårlinje, står hur många enheter som har notiser, med knappen *Stäng av på alla enheter* när det finns någon. Alla knappar är minst 44 px höga.
 - **Besked** står i texten med `role="status"` och fel med `role="alert"`. När knappen byts ut går fokus till rubriken.
-- **Notisen** har rubriken *Påminnelse om sammanträde* (eller *sammanträden*) och texten "I morgon: Skolnämnden kl. 13.00, Socialnämnden kl. 13.15", i tidsordning. Saknas starttid står bara organet. Ett tryck öppnar sammanträdet, eller dagen i kalendern när det är flera. Den har Kommunkollens ikon och inga partier, färger eller värderande ord.
+- **Notisen** har rubriken *Påminnelse om sammanträde* (eller *sammanträden*) och texten "I morgon: Skolnämnden kl. 13.00, Socialnämnden kl. 13.15", i tidsordning. Saknas starttid står bara organet. Ett tryck öppnar sammanträdet, eller dagen i kalendern när det är flera.
+- **Notiserna kl. 08.00:** *Ny kallelse* med "Skolnämnden 15 december", *Nytt i ett ärende du bevakar* utan rubrik eller diarienummer, och *Ändrat sammanträde* med till exempel "Skolnämnden: sammanträdet i dag är inställt." Rättelsen säger bara vad som har ändrats, aldrig varför.
+- **Alla notiser** har Kommunkollens ikon och inga partier, färger eller värderande ord.
 
 ## Nyhetslistan
 
