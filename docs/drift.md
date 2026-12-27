@@ -206,6 +206,23 @@ En länk till Kommunkollen som delas i sociala medier visar ett gemensamt kort f
 
 Bilden cachas hårt av tjänsterna. Byts bilden ut kan förhandsvisningen behöva hämtas om i verktygen ovan.
 
+## Kommunkollen som app
+
+Webbplatsen går att installera som app i mobilen (#375). Inget behöver ställas in på servern.
+
+- **Service workern** (`frontend/public/sw.js`) registreras bara i den installerade appen. Den sparar bara sidan `utan-internet.html` och `tema.js`. Ändras någon av dem ska `VERSION` i `sw.js` ändras. Testet `frontend/e2e/app.spec.ts` säger vad den ska vara.
+- **Ny version:** sidorna hämtas alltid från servern, så appen får den nya versionen när den öppnas. Har den legat öppen i mer än fyra timmar laddas den om vid nästa byte av sida.
+- **Cachning** (`$cachning` i `frontend/nginx.conf`): sidorna, `tema.js` och manifestet har `no-cache`, `sw.js` har `no-store` och filerna i `/assets` sparas i ett år, eftersom namnet ändras med innehållet. En fil i `/assets` som inte finns ger 404. Cloudflare sparar annars `.js`-filer i fyra timmar.
+- **Öppet utan inloggning:** manifestet, ikonerna, service workern och sidan utan internet. De innehåller inga uppgifter.
+
+**Kontrollera efter driftsättning**
+
+```bash
+curl -sI https://kommunkollen.mattiastech.se/sw.js | grep -i 'cache-control\|cf-cache-status'
+```
+
+Svaret ska ha `no-store` och inte `HIT`.
+
 ## Schemalagd insamling
 
 Tjänsten `insamlare` (samma image som backend) startar insamlingen varje dag kl 03:00 svensk tid, efter säkerhetskopian kl 02:15. En körning hämtar bara nya och ändrade dokument och tar några minuter. Schemat ändras med `INSAMLING_DAGAR` och `INSAMLING_KLOCKAN` i `.env`, följt av `docker compose up -d` med `TAG` (se ovan). Tomt `INSAMLING_DAGAR` stänger av schemat.

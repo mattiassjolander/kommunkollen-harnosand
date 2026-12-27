@@ -9,7 +9,7 @@
 //
 // Notiser (#308): läsaren väljer vilka grupper i Nytt sedan senast som räknas som nytt. Allt är påslaget som
 // standard. Avstängda grupper räknas inte i notisikonen och syns inte i panelen, men står under en hopfälld rad i
-// vyn /nytt. Notiserna finns bara i appen, utan e-post och push-notiser.
+// vyn /nytt. Notiserna finns bara på webbplatsen, utan e-post och push-notiser.
 import { computed, inject, nextTick, onMounted, ref, watch, type Ref } from 'vue'
 import { useRouter } from 'vue-router'
 import {
@@ -25,6 +25,7 @@ import {
   type MittKonto,
   type Notisval,
 } from '../api'
+import Appinstruktion from '../components/Appinstruktion.vue'
 import { datum } from '../format'
 import { foljda, hamtaOrganlista, organlista, visaAllt } from '../lasarval'
 import { NOTISVAL, uppdateraNytt } from '../nytt'
@@ -295,6 +296,8 @@ watch(jag, (j) => {
             <p v-if="notisfel" class="fel" role="alert">{{ notisfel }}</p>
           </form>
         </section>
+
+        <Appinstruktion />
 
         <section v-if="konto.lasarkonto" class="kort" aria-labelledby="konto-ta-bort">
           <h2 id="konto-ta-bort">Ta bort mitt konto</h2>

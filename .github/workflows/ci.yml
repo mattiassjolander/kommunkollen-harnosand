@@ -179,7 +179,7 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       # Sökorden i serverloggen: testet läser containerns logg med docker logs.
-      - name: Besöksstatistik, delning och serverloggen – Playwright mot nginx
+      - name: Besöksstatistik, delning, serverloggen och appen – Playwright mot nginx
         working-directory: frontend
         env:
           NGINX_MED_TOKEN: http://127.0.0.1:8084

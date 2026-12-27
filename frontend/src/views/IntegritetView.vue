@@ -2,7 +2,9 @@
 // Integritetspolicy (#198). Sidan beskriver vad webbplatsen faktiskt gör, inte vad den borde göra. Ändras något av
 // detta ska sidan ändras samtidigt, och SENAST_ANDRAD uppdateras:
 // - kakan kommunkollen_session (backend/app/main.py, SessionMiddleware) och nycklarna i localStorage
-//   (Temavaljare.vue och hogtidstema.ts). frontend/e2e/integritet.spec.ts kontrollerar att listan stämmer.
+//   (Temavaljare.vue, hogtidstema.ts och app-i-mobilen.ts). frontend/e2e/integritet.spec.ts kontrollerar att listan stämmer.
+// - det som den installerade appen sparar i enheten (#375, public/sw.js): bara sidan om att internet saknas och
+//   tema.js. frontend/e2e/app.spec.ts kontrollerar det.
 // - serverloggen och lagringstiden (docker-compose.yaml, x-loggning, och log_format i nginx.conf). Sökorden:
 //   nginx.conf, UtanSokfragor i backend/app/sokindex.py och frontend/e2e-nginx/sokord-i-loggen.spec.ts.
 // - gränserna för inloggningsförsök (nginx.conf) och sökningar (sokindex.Fragegrans), som räknar per IP-adress i minnet.
@@ -22,7 +24,7 @@ import { datum } from '../format'
 import { arPlatshallare, REDAKTIONSUPPGIFTER as u } from '../redaktionsuppgifter'
 import { webbanalysPa } from '../webbanalys'
 
-const SENAST_ANDRAD = '2026-12-26'
+const SENAST_ANDRAD = '2026-12-27'
 const epostIfylld = computed(() => !arPlatshallare(u.epost))
 const statistik = webbanalysPa()
 
@@ -48,6 +50,18 @@ const LAGRING = [
     typ: 'Lokal lagring',
     syfte: 'Att du har stängt av högtidstemana.',
     livslangd: 'Tills du slår på temana igen eller rensar webbläsarens lagring.',
+  },
+  {
+    namn: 'kommunkollen-appruta',
+    typ: 'Lokal lagring',
+    syfte: 'Att du har stängt rutan om Kommunkollen som app på Översikten.',
+    livslangd: 'Tills du rensar webbläsarens lagring.',
+  },
+  {
+    namn: 'kommunkollen-utan-internet',
+    typ: 'Sparade filer, bara om du har installerat appen',
+    syfte: 'Sidan som visas när internet saknas, och filen som väljer ljust eller mörkt läge på den.',
+    livslangd: 'Tills du tar bort appen eller rensar webbläsarens lagring.',
   },
 ]
 </script>
@@ -332,7 +346,7 @@ const LAGRING = [
     <section class="kort" aria-labelledby="ip-kakor">
       <h2 id="ip-kakor">Kakor och lagring</h2>
       <p>
-        Kommunkollen sätter bara en kaka, inloggningskakan, och bara när du loggar in, som läsare eller i redaktionen. Dessutom sparas två val i
+        Kommunkollen sätter bara en kaka, inloggningskakan, och bara när du loggar in, som läsare eller i redaktionen. Dessutom sparas tre val i
         webbläsarens lokala lagring (localStorage), men bara om du själv gör dem. Den lokala lagringen skickas aldrig till
         servern.
       </p>
@@ -356,8 +370,13 @@ const LAGRING = [
           </tbody>
         </table>
       </div>
+      <p data-testid="appen-sparar">
+        Du kan installera Kommunkollen som app i mobilen. Appen är samma webbplats och använder samma slags kaka och
+        lagring. Dessutom sparar den en sida som säger att internet saknas. Appen sparar inget innehåll från
+        Kommunkollen i din enhet: inga sidor, inga uppgifter och inga dokument.
+      </p>
       <p>
-        Kakan och valen behövs för funktioner som du själv har valt att använda. Därför frågar vi inte om samtycke (lagen
+        Kakan, valen och appens sida behövs för funktioner som du själv har valt att använda. Därför frågar vi inte om samtycke (lagen
         om elektronisk kommunikation 9 kap. 28 §).
       </p>
       <p v-if="statistik" data-testid="ingen-sparning">

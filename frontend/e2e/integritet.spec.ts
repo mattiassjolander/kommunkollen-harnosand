@@ -63,7 +63,14 @@ test('Integritetspolicyn har avsnitten i ordning och visar platshållarna tydlig
 test('listan över kakor och lokal lagring stämmer med vad webbplatsen sparar', async ({ page, context }) => {
   await page.goto('/integritet')
   const listade = await page.getByTestId('lagringspost').evaluateAll((rader) => rader.map((r) => r.getAttribute('data-namn')))
-  expect(listade).toEqual(['kommunkollen_session', 'kommunkollen-tema', 'kommunkollen-hogtidsteman'])
+  expect(listade).toEqual([
+    'kommunkollen_session',
+    'kommunkollen-tema',
+    'kommunkollen-hogtidsteman',
+    'kommunkollen-appruta', // #375: testas i app.spec.ts, liksom det som den installerade appen sparar
+    'kommunkollen-utan-internet',
+  ])
+  await expect(page.getByTestId('appen-sparar')).toContainText('inga sidor, inga uppgifter och inga dokument')
 
   // En läsare får ingen kaka och ingenting i den lokala lagringen.
   for (const adress of ['/', '/politik', '/ekonomi', '/sok?q=budget', '/integritet']) {
