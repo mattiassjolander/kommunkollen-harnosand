@@ -6,6 +6,7 @@ import './styles/tokens.css'
 import App from './App.vue'
 import { dokumenttitel, FLYTTADE } from './navigering'
 import { laddaOmVidRedaktionsgrans } from './webbanalys'
+import { laddaOmGammalApp, startaApp } from './app-i-mobilen'
 import DatakallorView from './views/DatakallorView.vue'
 import EkonomiView from './views/EkonomiView.vue'
 import SkatteunderlagView from './views/SkatteunderlagView.vue'
@@ -160,6 +161,9 @@ const router = createRouter({
 })
 
 laddaOmVidRedaktionsgrans(router)
+// Kommunkollen som app i mobilen (#375).
+laddaOmGammalApp(router)
+startaApp()
 
 router.afterEach((to) => {
   document.title = dokumenttitel(to.path, to.meta.titel as string | undefined)

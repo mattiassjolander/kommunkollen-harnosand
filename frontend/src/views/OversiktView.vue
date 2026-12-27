@@ -14,6 +14,7 @@ import {
   varianter,
 } from '../api'
 import { datumTid, filstorlek } from '../format'
+import Apprutan from '../components/Apprutan.vue'
 import Nyhetslistan from '../components/Nyhetslista.vue'
 import Statkort from '../components/Statkort.vue'
 import StatusMarkering from '../components/StatusMarkering.vue'
@@ -146,6 +147,7 @@ const medFel = computed(() => (status.value ? status.value.kallor_kontrollerade 
 </script>
 
 <template>
+  <Apprutan />
   <figure class="platsbild">
     <img
       src="/platsvarumarke/kvall-i-harnosand.jpg"

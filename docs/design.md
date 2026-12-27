@@ -397,7 +397,7 @@ Kalendern (`/politik/kalender`, `KalenderView.vue`, #68, #269) visar när organe
 
 Startsidan (`/`, `OversiktView.vue`) är en översikt över hela plattformen, inte bara ekonomin (#263).
 
-- **Ordningen** är bilden ur platsvarumärket, rubriken och ingressen, raden *Visar* (#307, bara när den inloggade följer några organ), *Kommande sammanträden* (#307), *Nyheter från kommunen* (#276), *Hitta i Kommunkollen*, *Nyckeltal* och *Datainsamling*.
+- **Ordningen** är rutan om appen (#375, bara på mobil, se *Kommunkollen som app*), bilden ur platsvarumärket, rubriken och ingressen, raden *Visar* (#307, bara när den inloggade följer några organ), *Kommande sammanträden* (#307), *Nyheter från kommunen* (#276), *Hitta i Kommunkollen*, *Nyckeltal* och *Datainsamling*.
 - **Raden Visar** (`Urvalsrad.vue`) står också överst i Nytt sedan senast, i kalendern och i notispanelen: "Visar: Kommunstyrelsen, Skolnämnden · Visa allt · Ändra på Mitt konto". Organen står med namn i appens ordning. *Visa allt* är en knapp som ser ut som en länk och gäller bara för stunden, tills sidan laddas om. Den byts då mot "Visar: alla organ · Visa bara …". Raden har `--surface`, hårlinjekant och en vänsterkant i `--accent`, och klickytorna är minst 24 px höga.
 - **Kommande sammanträden** är en ruta med de högst fem närmaste sammanträdena ur kalendern, utan borttagna, och länken *Hela kalendern*. Varje rad har organets namn med organfärgen som vänsterkant, datumet som länk till sammanträdet i kalenderns lista och tiden (13 px, `--ink-secondary`), eller *Inställt*. Följer den inloggade några organ visas bara deras sammanträden.
 - **Länkarna till ärenden och handlingar** (#331) står till höger på raden på dator och på en egen rad under datumet på mobil (högst 640 px).
@@ -419,6 +419,16 @@ Den som inte är inloggad möter den öppna startsidan (`OppenStartsida.vue`) n�
 - **Ramen** (`OppenRam.vue`) är gemensam med Om, Integritet och Tillgänglighet före inloggningen: det blå sidhuvudet med namnet, *Logga in* (inte på startsidan) och temaknappen, innehållet i högst 1120 px, och sidfoten med avsändartexten och länkarna till de tre sidorna. Den har ingen meny, sökruta eller statusrad, eftersom de leder till stängda sidor.
 - **Ordningen** är bilden ur platsvarumärket, rubriken och ingressen, rutan *Logga in för att läsa*, *Det här kan du göra* och tre kort: *Vem står bakom?*, *Varför behöver jag logga in?* och *Vad sparas om mig?* Rutan står till höger på dator, och under 900 px direkt efter ingressen.
 - **Inga uppgifter ur protokollen** visas, varken på sidan eller i dokumentets titel. På en länk till en stängd sida säger rutan att läsaren kommer dit efter inloggningen.
+
+## Kommunkollen som app
+
+Kommunkollen går att lägga på mobilens hemskärm (#375).
+
+- **Ikonen** är en lupp över raderna i ett protokoll: vit lupp och rader i ljusblått (`#6cb6ea`) på sidhuvudets djupblå. Beställaren valde den 2026-12-27. Den är Kommunkollens egen och har varken kommunens märke, platsvarumärket eller något partis form eller färg. Motivet ligger inom Androids säkra yta, så att det syns helt också i en rund ikon. Bilderna görs med `frontend/scripts/appikon.mjs`. Under ikonen står *Kommunkollen*.
+- **Rutan** (`Apprutan.vue`) står överst på Översikten med rubriken *Kommunkollen som app* (H2, 15 px), en mening och länken *Så gör du*, som leder till avsnittet på Mitt konto. Den har `--surface`, hårlinjekant och en vänsterkant i `--accent`, som raden *Visar*. Länken och stängknappen är minst 44 px höga och breda. Rutan visas bara på en pekskärm som är högst 900 px bred, bara för inloggade och aldrig i den installerade appen. Stängs den kommer den inte tillbaka på enheten, och fokus flyttas till innehållet.
+- **Instruktionen** (`Appinstruktion.vue`) är ett kort på Mitt konto som alltid visas, med stegen för iPhone och Android som numrerade listor, i två kolumner på dator och en på mobil. Knappen *Installera appen* (fylld med `--accent`, 44 px) visas bara när webbläsaren har en egen installationsfråga. I appen står också "Du använder appen nu."
+- **Utan internet** visar appen en fristående sida (`utan-internet.html`) i samma form som beskedet om för många inloggningsförsök, med knappen *Försök igen*.
+- **Telefonens statusrad** har sidhuvudets blå (`theme-color`), och startbilden har samma blå bakom ikonen.
 
 ## Nyhetslistan
 

@@ -92,6 +92,7 @@ Vyerna ligger i `frontend/src/views/politik/`, adresserna under `/redaktion/`.
 - `/om` → `/api/redaktionen` → `backend/app/konton.py`, och uppgifterna för hand i `frontend/src/redaktionsuppgifter.ts`.
 - Gränsen för inloggningsförsök: `limit_req` i `frontend/nginx.conf`, och beskedet `frontend/public/for-manga-forsok.html`. Testet: `frontend/e2e-nginx/inloggningsgrans.spec.ts`.
 - Före inloggningen, när läsningen kräver den (#367): startsidan `frontend/src/views/OppenStartsida.vue` i ramen `frontend/src/components/OppenRam.vue`. Sidor med `oppen` i `frontend/src/main.ts` går att läsa. Knapparna och beskeden: `frontend/src/components/Inloggningsval.vue`. Målet efter inloggningen: `frontend/src/inloggning.ts`, kontrollen i `backend/app/auth.py`.
+- Kommunkollen som app (#375): `frontend/src/app-i-mobilen.ts` (installerad eller inte, installationsfrågan, omladdning av en gammal app), rutan `frontend/src/components/Apprutan.vue`, instruktionen `frontend/src/components/Appinstruktion.vue`, manifestet `frontend/public/manifest.webmanifest`, service workern `frontend/public/sw.js` och dess sida `frontend/public/utan-internet.html`. Ikonerna i `frontend/public/ikoner/` görs med `frontend/scripts/appikon.mjs`. Cachehuvudena: `$cachning` i `frontend/nginx.conf`. Testerna: `frontend/e2e/app.spec.ts` och `frontend/e2e-nginx/app.spec.ts`.
 - `/integritet`, `/tillganglighet` → vyer utan API. Kakor, lagring och loggar beskrivs i `frontend/src/views/IntegritetView.vue`.
 
 ## 2. Design i koden
@@ -121,6 +122,7 @@ Reglerna står i [design.md](design.md). Här står bara var de finns.
 - **Sidhuvud:** layouten i `frontend/src/App.vue` (tokens `--sidhuvud`, `--sidhuvud-ink`, `--sokfalt`). Statusraden `frontend/src/components/Statusindikator.vue`, notisikonen `frontend/src/components/Notisikon.vue`, sökrutan `frontend/src/components/Sokruta.vue` med fältet och förslagen i `frontend/src/components/Sokfalt.vue`. Att bara en panel är öppen styrs av `frontend/src/sidhuvudpanel.ts`. Se [Sidhuvudet](design.md#sidhuvudet).
 - **Högtidsteman:** datumlogiken i `frontend/src/hogtider.ts`, valet av tema (`?tema=`, `?datum=`, "Visa inte teman") i `frontend/src/hogtidstema.ts`. Raden `frontend/src/components/Hogtidsrad.vue`, symbolen `frontend/src/components/Hogtidssymbol.vue`, och adventens `frontend/src/components/Tomteluva.vue`, `frontend/src/components/Adventsljusstake.vue`, `frontend/src/components/Julpaket.vue`. Tokens `--hogtid-*` och `--flagga-*`. Se [Högtidsteman](design.md#högtidsteman).
 - **Begreppsförklaringar:** `frontend/src/begrepp.ts`, `frontend/src/components/BegreppText.vue`, `frontend/src/components/Begrepp.vue`. Se [Begreppsförklaringar](design.md#begreppsförklaringar).
+- **Rutan och instruktionen om appen:** se [Kommunkollen som app](design.md#kommunkollen-som-app).
 - **Talformat:** `frontend/src/format.ts`.
 - **Tillgänglighet i e2e:** axe-taggarna i `frontend/e2e/wcag.ts`.
 

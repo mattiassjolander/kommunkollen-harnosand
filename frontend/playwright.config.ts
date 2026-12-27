@@ -16,6 +16,8 @@ export default defineConfig({
   use: {
     baseURL: `http://127.0.0.1:${WEB_PORT}`,
     trace: 'retain-on-failure',
+    // Service workern (#375) testas i app.spec.ts, som släpper fram den.
+    serviceWorkers: 'block',
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: [
@@ -32,7 +34,7 @@ export default defineConfig({
     {
       command: `npx vite --port ${WEB_PORT} --strictPort --host 127.0.0.1`,
       url: `http://127.0.0.1:${WEB_PORT}`,
-      env: { API_PORT },
+      env: { API_PORT, VITE_SERVICE_WORKER: '1' },
       reuseExistingServer: !process.env.CI,
     },
   ],
