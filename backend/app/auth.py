@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from urllib.parse import unquote, urlencode
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
 
 ROLLER = ("lasare", "redaktor", "utgivare")
@@ -149,8 +149,9 @@ def _jwt_innehall(token: str) -> dict:
     return json.loads(base64.urlsafe_b64decode(del_ + "=" * (-len(del_) % 4)))
 
 
-def router(http_klient, logg=None) -> APIRouter:
-    """`logg` är inloggningsloggen (inloggningslogg.Inloggningslogg). Utan den loggas inget."""
+def router(http_klient, logg=None, stang_av_notiser=None) -> APIRouter:
+    """`logg` är inloggningsloggen (inloggningslogg.Inloggningslogg). Utan den loggas inget. `stang_av_notiser` tar
+    bort en enhet med notiser (#376) när läsaren loggar ut på den."""
     r = APIRouter(prefix="/api/auth")
 
     def misslyckad(mal: str) -> RedirectResponse:
@@ -180,8 +181,12 @@ def router(http_klient, logg=None) -> APIRouter:
         return {"epost": anv.epost, "namn": anv.namn, "roller": sorted(anv.roller)}
 
     @r.post("/logga-ut")
-    def logga_ut(request: Request) -> dict:
+    def logga_ut(request: Request, data: dict | None = Body(None)) -> dict:
+        """`notisadress` är enhetens adress, om den har notiser. Den står i innehållet, så att den inte loggas."""
         request.session.clear()
+        adress = (data or {}).get("notisadress")
+        if stang_av_notiser and isinstance(adress, str):
+            stang_av_notiser(adress)
         return {"ok": True}
 
     @r.get("/google/start")

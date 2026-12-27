@@ -14,6 +14,8 @@
 //   Mitt konto (KontoView.vue), där läsaren tar bort sitt konto.
 // - följda organ och bevakade ärenden (#307, backend/app/lasarval.py): vad som sparas och att det raderas med kontot.
 // - notisinställningarna (#308, backend/app/lasarval.py): de avstängda grupperna i Nytt sedan senast, som valen ovan.
+// - notiserna till enheten (#376, backend/app/enhetsnotiser.py och src/enhetsnotiser.ts): vad som sparas på servern och i
+//   webbläsaren, samtycket, när uppgifterna raderas och att notiserna går via webbläsarens tillverkare.
 // - besöksstatistiken med Cloudflare Web Analytics (#242, nginx.conf och webbanalys.ts). Sidan säger om den är på,
 //   utifrån markeringen som nginx lägger in när WEBBANALYS_TOKEN är satt.
 // - personnumren som utelämnas ur kommunens dokument (#360, backend/app/utelamnanden.py).
@@ -59,9 +61,15 @@ const LAGRING = [
   },
   {
     namn: 'kommunkollen-utan-internet',
-    typ: 'Sparade filer, bara om du har installerat appen',
+    typ: 'Sparade filer, bara om du har installerat appen eller slagit på notiser',
     syfte: 'Sidan som visas när internet saknas, och filen som väljer ljust eller mörkt läge på den.',
-    livslangd: 'Tills du tar bort appen eller rensar webbläsarens lagring.',
+    livslangd: 'Tills du tar bort appen, stänger av notiserna eller rensar webbläsarens lagring.',
+  },
+  {
+    namn: 'sw.js',
+    typ: 'Skript i webbläsaren (service worker), bara om du har installerat appen eller slagit på notiser',
+    syfte: 'Visar notiserna, och sidan om att internet saknas. Med notiser sparar webbläsaren också enhetens notisadress.',
+    livslangd: 'Tills du tar bort appen, stänger av notiserna eller rensar webbläsarens lagring.',
   },
 ]
 </script>
@@ -133,8 +141,8 @@ const LAGRING = [
         <li>
           För ditt läsarkonto sparar vi e-postadressen och namnet från Google-kontot, och när kontot skapades och när du
           senast loggade in (datum). Följer du nämnder, bevakar ärenden eller ändrar notisinställningarna sparas också
-          de valen, se <a href="#ip-folj-och-bevaka">Följ nämnder, bevaka ärenden och notiser</a>. Inget annat sparas
-          om kontot.
+          de valen, se <a href="#ip-folj-och-bevaka">Följ nämnder, bevaka ärenden och notiser</a>. Slår du på notiser
+          sparas enheten, se <a href="#ip-enhetsnotiser">Notiser till enheten</a>. Inget annat sparas om kontot.
         </li>
         <li>
           Redaktionen ser inte läsarnas e-postadresser eller val, bara hur många läsarkonton det finns. Utgivarna ser
@@ -142,8 +150,8 @@ const LAGRING = [
         </li>
         <li>
           Du tar själv bort ditt konto på sidan <RouterLink to="/konto">Mitt konto</RouterLink>. Då raderas kontot och
-          allt som hör till det direkt, också läsmarkeringen, Senast aktiv, nämnderna du följer, ärendena du bevakar och
-          dina notisinställningar.
+          allt som hör till det direkt, också läsmarkeringen, Senast aktiv, nämnderna du följer, ärendena du bevakar,
+          dina notisinställningar och enheterna med notiser.
           Inloggningsloggen behåller sina rader med
           den pseudonyma koden, och de tas bort efter 3 månader som vanligt.
         </li>
@@ -198,6 +206,9 @@ const LAGRING = [
           att komma ihåg det du själv väljer, som läsmarkeringen för Nytt sedan senast, nämnderna du följer, ärendena du
           bevakar och dina notisinställningar.
         </li>
+        <li>
+          <strong>Notiser till enheten:</strong> för att skicka de påminnelser som du själv har slagit på.
+        </li>
         <li><strong>Den som kontaktar oss:</strong> för att kunna svara och rätta fel.</li>
       </ul>
     </section>
@@ -219,6 +230,10 @@ const LAGRING = [
       <p data-testid="lasarkonton-grund">
         Läsarkontona behandlas med stöd av avtal: du ber om tjänsten när du loggar in, och uppgifterna behövs för att
         ge dig den (dataskyddsförordningen artikel 6.1 b).
+      </p>
+      <p data-testid="enhetsnotiser-grund">
+        Notiserna till enheten bygger på ditt samtycke (artikel 6.1 a), som du ger när du slår på dem. Du tar tillbaka det
+        när du vill genom att stänga av dem på sidan <RouterLink to="/konto">Mitt konto</RouterLink>.
       </p>
     </section>
 
@@ -274,8 +289,9 @@ const LAGRING = [
         </li>
         <li>Läsmarkeringen tas bort automatiskt efter 3 månader, och direkt när kontot tas bort.</li>
         <li>
-          Notiserna finns bara här på webbplatsen. Vi skickar ingen e-post och inga push-notiser, och det finns ingen
-          personlig kalenderlänk.
+          Notisikonen finns bara här på webbplatsen. Påminnelser i mobilen eller datorn är en egen sak, se
+          <a href="#ip-enhetsnotiser">Notiser till enheten</a>. Vi skickar ingen e-post, och det finns ingen personlig
+          kalenderlänk.
         </li>
       </ul>
     </section>
@@ -307,6 +323,36 @@ const LAGRING = [
       </ul>
     </section>
 
+    <section class="kort" aria-labelledby="ip-enhetsnotiser">
+      <h2 id="ip-enhetsnotiser">Notiser till enheten</h2>
+      <p>
+        På sidan <RouterLink to="/konto">Mitt konto</RouterLink> kan den som är inloggad slå på en påminnelse i mobilen
+        eller datorn dagen före sammanträden i de organ som den följer. Notiserna är avstängda tills du själv slår på dem,
+        enhet för enhet.
+      </p>
+      <ul data-testid="enhetsnotiser-policy">
+        <li>
+          När du slår på dem sparar vi enhetens notisadress, två krypteringsnycklar och tiden, med kontots pseudonyma kod
+          och aldrig med e-postadressen. Vi sparar också i 7 dagar att en påminnelse har skickats till enheten, så att du
+          inte får samma två gånger. Uppgifterna skrivs inte i någon logg, och redaktionen ser dem inte.
+        </li>
+        <li>
+          Notisen går via webbläsarens tillverkare, till exempel Apple, Google, Microsoft eller Mozilla. Tillverkaren ser
+          att enheten får en notis från Kommunkollen och när, men inte texten, som är krypterad. Tillverkaren kan finnas
+          utanför EU, till exempel i USA.
+        </li>
+        <li>I notisen står organen och starttiderna. Texten kan synas på låst skärm.</li>
+        <li>
+          Uppgifterna raderas när du stänger av notiserna, väljer <em>Logga ut</em> på enheten eller tar bort kontot, när
+          kontot tas bort automatiskt och när tillverkaren meddelar att adressen inte gäller längre.
+        </li>
+        <li>
+          Går inloggningen ut av sig själv fortsätter notiserna. På sidan Mitt konto ser du hur många enheter som har
+          notiser och kan stänga av dem på alla samtidigt.
+        </li>
+      </ul>
+    </section>
+
     <section class="kort" aria-labelledby="ip-lagringstid">
       <h2 id="ip-lagringstid">Hur länge vi sparar uppgifterna</h2>
       <dl class="uppgifter">
@@ -323,6 +369,11 @@ const LAGRING = [
         <dd>3 månader, eller tills kontot tas bort.</dd>
         <dt>Följda organ, bevakade ärenden och notisinställningar</dt>
         <dd data-testid="val-lagringstid">Tills du ändrar dem eller kontot tas bort.</dd>
+        <dt>Enheterna med notiser</dt>
+        <dd data-testid="enhetsnotiser-lagringstid">
+          Tills du stänger av notiserna, loggar ut på enheten eller kontot tas bort. Uppgiften om att en påminnelse har
+          skickats sparas i 7 dagar.
+        </dd>
         <dt>Läsarkontona</dt>
         <dd data-testid="lasarkonto-lagringstid">
           Tills du tar bort kontot på sidan Mitt konto, eller 12 månader efter din senaste inloggning.
@@ -377,7 +428,7 @@ const LAGRING = [
       </p>
       <p>
         Kakan, valen och appens sida behövs för funktioner som du själv har valt att använda. Därför frågar vi inte om samtycke (lagen
-        om elektronisk kommunikation 9 kap. 28 §).
+        om elektronisk kommunikation 9 kap. 28 §). Undantaget är notiserna, som du samtycker till när du slår på dem.
       </p>
       <p v-if="statistik" data-testid="ingen-sparning">
         Besöksstatistiken sätter ingen kaka och sparar inget i webbläsaren, se nedan. Vi har inga annonser och ingen
@@ -436,6 +487,10 @@ const LAGRING = [
           <template v-if="statistik">Cloudflare tar också emot besöksstatistiken, se ovan.</template>
         </li>
         <li><strong>Google</strong> får veta när någon loggar in, se ovan.</li>
+        <li>
+          <strong>Webbläsarens tillverkare</strong> förmedlar notiserna, om du har slagit på dem, se
+          <a href="#ip-enhetsnotiser">Notiser till enheten</a>.
+        </li>
         <li>Allt annat finns bara på vår egen server. Vi säljer inga uppgifter och lämnar inte ut dem till någon annan.</li>
       </ul>
     </section>

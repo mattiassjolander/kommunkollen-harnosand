@@ -101,8 +101,13 @@ export async function testinloggning(roll: string): Promise<void> {
   if (!svar.ok) throw new Error(`Testinloggning misslyckades (${svar.status})`)
 }
 
-export async function loggaUt(): Promise<void> {
-  await fetch('/api/auth/logga-ut', { method: 'POST' })
+/** `notisadress` är enhetens adress när den har notiser (#376). Servern raderar den. */
+export async function loggaUt(notisadress: string | null = null): Promise<void> {
+  await fetch('/api/auth/logga-ut', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ notisadress }),
+  })
 }
 
 export async function hamtaSerie(mattId: string): Promise<Serie | null> {
@@ -414,6 +419,22 @@ export const sparaFoljdaOrgan = (organ: string[]) =>
   skickaVal<{ organ: string[] }>('/api/konto/organ', 'PUT', { organ })
 export const sparaNotisinstallningar = (avstangda: Notisval[]) =>
   skickaVal<{ avstangda: Notisval[] }>('/api/konto/notiser', 'PUT', { avstangda })
+
+// Notiser till enheten (#376). Enhetens adress står i anropens innehåll, aldrig i adressen.
+export interface Enheter {
+  /** Nyckeln som webbläsaren behöver. Null när notiser är avstängda på servern. */
+  publik_nyckel: string | null
+  /** Antalet enheter på kontot som har notiser. */
+  antal: number
+  /** Den här enheten är en av dem. */
+  denna: boolean
+}
+export const hamtaEnheter = (adress: string | null) => skickaVal<Enheter>('/api/konto/enheter/status', 'POST', { adress })
+export const laggTillEnhet = (enhet: { adress: string; p256dh: string; auth: string; ersatter: string | null }) =>
+  skickaVal<Enheter>('/api/konto/enheter', 'POST', enhet)
+export const taBortEnheter = (val: { adress: string | null } | { alla: true }) =>
+  skickaVal<Enheter>('/api/konto/enheter/borttagning', 'POST', val)
+
 export const bevakaArende = (arende_id: number) => skickaVal<unknown>('/api/konto/bevakningar', 'POST', { arende_id })
 export const slutaBevakaArende = (arende_id: number) =>
   skickaVal<unknown>('/api/konto/bevakningar/borttagning', 'POST', { arende_id })

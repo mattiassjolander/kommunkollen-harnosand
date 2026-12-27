@@ -10,8 +10,8 @@
 - Partier och politiker kan inte bevakas (#307, beslut 3): det kan avslöja en politisk åsikt.
 - **Notisinställningar (#308).** Läsaren väljer vilka grupper i Nytt sedan senast som räknas som nytt. Allt är
   påslaget som standard, och bara de avstängda sparas. En avstängd grupp räknas inte i notisikonens antal och syns
-  inte i panelen. I vyn /nytt står den under raden "Dolt enligt dina inställningar". Notiserna finns bara i appen:
-  ingen e-post, inga push-notiser och ingen ics.
+  inte i panelen. I vyn /nytt står den under raden "Dolt enligt dina inställningar". Notiser till enheten (#376) är en
+  egen sak, i enhetsnotiser.py.
 
 Valen sparas under kontots pseudonyma kod (`inloggningslogg.kod`), aldrig med e-postadressen, och skrivs inte i
 någon logg. De raderas med kontot (`konton.radera_kod`), och val vars kod inte längre hör till något konto gallras
@@ -210,10 +210,11 @@ def dolda_grupper(conn: psycopg.Connection, kod: str) -> set[str]:
 
 
 def radera(conn: psycopg.Connection, kod: str) -> None:
-    """Tar bort kontots val. Anropas av konton.radera_kod, när kontot tas bort."""
+    """Tar bort kontots val och enheterna med notiser (#376). Anropas av konton.radera_kod, när kontot tas bort."""
     conn.execute("DELETE FROM foljt_organ WHERE kod = %s", (kod,))
     conn.execute("DELETE FROM bevakning WHERE kod = %s", (kod,))
     conn.execute("DELETE FROM avstangd_notis WHERE kod = %s", (kod,))
+    conn.execute("DELETE FROM notisenhet WHERE kod = %s", (kod,))
 
 
 def gallra(conn: psycopg.Connection, koder: set[str]) -> int:
@@ -225,4 +226,6 @@ def gallra(conn: psycopg.Connection, koder: set[str]) -> int:
         "DELETE FROM bevakning WHERE NOT kod = ANY(%s) RETURNING kod", (lista,))}
     borttagna |= {r["kod"] for r in conn.execute(
         "DELETE FROM avstangd_notis WHERE NOT kod = ANY(%s) RETURNING kod", (lista,))}
+    borttagna |= {r["kod"] for r in conn.execute(
+        "DELETE FROM notisenhet WHERE NOT kod = ANY(%s) RETURNING kod", (lista,))}
     return len(borttagna)

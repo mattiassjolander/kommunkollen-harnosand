@@ -7,9 +7,9 @@
 // notisikonen visar då bara dem. Bevakade ärenden listas med en länk och Sluta bevaka. Partier och politiker kan inte
 // bevakas. Valen hör till kontot och raderas med det.
 //
-// Notiser (#308): läsaren väljer vilka grupper i Nytt sedan senast som räknas som nytt. Allt är påslaget som
+// Notisikonen (#308): läsaren väljer vilka grupper i Nytt sedan senast som räknas som nytt. Allt är påslaget som
 // standard. Avstängda grupper räknas inte i notisikonen och syns inte i panelen, men står under en hopfälld rad i
-// vyn /nytt. Notiserna finns bara på webbplatsen, utan e-post och push-notiser.
+// vyn /nytt. Notiser till enheten (#376) är en egen sak, i Enhetsnotiser.vue.
 import { computed, inject, nextTick, onMounted, ref, watch, type Ref } from 'vue'
 import { useRouter } from 'vue-router'
 import {
@@ -26,6 +26,8 @@ import {
   type Notisval,
 } from '../api'
 import Appinstruktion from '../components/Appinstruktion.vue'
+import Enhetsnotiser from '../components/Enhetsnotiser.vue'
+import { glomEnheten } from '../enhetsnotiser'
 import { datum } from '../format'
 import { foljda, hamtaOrganlista, organlista, visaAllt } from '../lasarval'
 import { NOTISVAL, uppdateraNytt } from '../nytt'
@@ -48,6 +50,7 @@ const taBortKnapp = ref<HTMLButtonElement | null>(null)
 
 // Följ nämnder och bevakade ärenden (#307).
 const valda = ref<string[]>([])
+const sparadeOrgan = ref<string[]>([]) // valda har också det som är ikryssat men inte sparat
 const sparar = ref(false)
 const sparat = ref('')
 const valfel = ref('')
@@ -71,6 +74,7 @@ async function hamta() {
     const [k, val] = await Promise.all([hamtaMittKonto(), hamtaLasarval(), hamtaOrganlista()])
     konto.value = k
     valda.value = val.organ
+    sparadeOrgan.value = val.organ
     bevakningar.value = val.bevakningar
     pa.value = NOTISVAL.map((n) => n.val).filter((v) => !val.avstangda.includes(v))
   } catch (e) {
@@ -88,6 +92,7 @@ async function sparaOrgan() {
   try {
     const { organ } = await sparaFoljdaOrgan(valda.value)
     valda.value = organ
+    sparadeOrgan.value = organ
     foljda.value = organ
     visaAllt.value = false
     sparat.value = organ.length ? 'Sparat. Du följer nu de valda organen.' : 'Sparat. Du ser alla organ.'
@@ -155,6 +160,7 @@ async function taBort() {
   fel.value = ''
   try {
     await taBortMittKonto()
+    await glomEnheten()
     borttaget.value = true
     konto.value = null
     jag.value = null
@@ -210,14 +216,14 @@ watch(jag, (j) => {
           </dl>
           <p>
             Vi sparar också en läsmarkering när du rensar <RouterLink to="/nytt">Nytt sedan senast</RouterLink>, när
-            du senast använde plattformen, nämnderna du följer, ärendena du bevakar och dina notisinställningar. Inget
-            annat sparas om kontot. Redaktionen ser inte dina val. Läs mer i
+            du senast använde plattformen, nämnderna du följer, ärendena du bevakar, dina notisinställningar och
+            enheterna där du har slagit på notiser. Inget annat sparas om kontot. Redaktionen ser inte dina val. Läs mer i
             <RouterLink to="/integritet#ip-lasarkonton">integritetspolicyn</RouterLink>.
           </p>
         </section>
 
         <section id="folj-namnder" class="kort" aria-labelledby="konto-folj" data-testid="folj-namnder">
-          <h2 id="konto-folj">Följ nämnder</h2>
+          <h2 id="konto-folj" tabindex="-1">Följ nämnder</h2>
           <p>
             Välj de organ som du vill följa. Översikten, Nytt sedan senast, kalendern och notisikonen visar då bara
             dem, med raden "Visar" överst och en knapp för att visa allt för stunden. Väljer du inget visas allt.
@@ -276,12 +282,12 @@ watch(jag, (j) => {
         </section>
 
         <section id="notiser" class="kort" aria-labelledby="konto-notiser" data-testid="notisinstallningar">
-          <h2 id="konto-notiser">Notiser</h2>
+          <h2 id="konto-notiser">Notisikonen</h2>
           <p>
             Välj vad som räknas som nytt i notisikonen och i Nytt sedan senast. Det du stänger av räknas inte i
             notisikonen och visas inte i panelen. I <RouterLink to="/nytt">Nytt sedan senast</RouterLink> står det
-            under raden Dolt enligt dina inställningar. Notiserna finns bara här på webbplatsen. Vi skickar ingen
-            e-post och inga push-notiser.
+            under raden Dolt enligt dina inställningar. Valen här gäller bara webbplatsen, inte notiserna till enheten.
+            Vi skickar ingen e-post.
           </p>
           <form @submit.prevent="sparaNotiser">
             <fieldset class="organval notisval">
@@ -297,6 +303,8 @@ watch(jag, (j) => {
           </form>
         </section>
 
+        <Enhetsnotiser :foljer="sparadeOrgan" />
+
         <Appinstruktion />
 
         <section v-if="konto.lasarkonto" class="kort" aria-labelledby="konto-ta-bort">
@@ -304,7 +312,7 @@ watch(jag, (j) => {
           <ul>
             <li>
               Kontot och allt som hör till det raderas direkt, också läsmarkeringen, nämnderna du följer, ärendena du
-              bevakar och dina notisinställningar. Det går inte att ångra.
+              bevakar, dina notisinställningar och enheterna med notiser. Det går inte att ångra.
             </li>
             <li>
               Inloggningsloggen behåller sina rader om dina inloggningar, med namnet från Google och en pseudonym kod
@@ -452,6 +460,7 @@ watch(jag, (j) => {
   color: var(--ink-secondary);
   font-size: 13px;
 }
+#konto-folj:focus,
 #konto-bevakade:focus {
   outline: none;
 }

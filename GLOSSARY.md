@@ -508,8 +508,19 @@ _Avoid_: Prenumeration, filter (om valet på kontot)
 Ett ärende som ett inloggat konto bevakar. Ärendet pekas ut med sina diarienummer, i ärendespårningens diarieserie, eftersom ärendets id kan ändras. Nya behandlingar och kallelsepunkter i ärendet visas i gruppen *Bevakade ärenden* i Nytt sedan senast, oavsett följda organ. Partier och politiker kan inte bevakas (#307).
 
 **Notisinställningar**:
-De grupper i Nytt sedan senast som ett inloggat konto räknar som nytt, valda på sidan **Mitt konto**. Allt är påslaget som standard. En avstängd grupp räknas inte i notisikonens antal och syns inte i panelen, men står under raden *Dolt enligt dina inställningar* på sidan Nytt sedan senast. Notiserna finns bara i appen, utan e-post och push-notiser (#308).
+De grupper i Nytt sedan senast som ett inloggat konto räknar som nytt, valda på sidan **Mitt konto**. Allt är påslaget som standard. En avstängd grupp räknas inte i notisikonens antal och syns inte i panelen, men står under raden *Dolt enligt dina inställningar* på sidan Nytt sedan senast. De gäller notisikonen på webbplatsen, inte **notiser till enheten** (#308).
 _Avoid_: Prenumeration, aviseringar
+
+**Notisikonen**:
+Klockan i sidhuvudet, med antalet nya saker i **Nytt sedan senast**. Den finns bara på webbplatsen och skickar inget till enheten.
+_Avoid_: Notiser (om ikonen, utan att säga vilken sort)
+
+**Notiser till enheten**:
+Meddelanden som visas i mobilen eller datorn också när Kommunkollen inte är öppet. Läsaren slår själv på dem på sidan **Mitt konto**, enhet för enhet. De går krypterade via webbläsarens tillverkare och bygger på samtycke. Enhetens adress och nycklar sparas med kontots pseudonyma kod (#376).
+_Avoid_: Push-notiser (i gränssnittet), prenumeration, aviseringar
+
+**Påminnelse**:
+Den notis till enheten som kommer kl. 17.00 svensk tid dagen före sammanträden i **följda organ**. Alla organ som sammanträder nästa dag står i samma notis (#376).
 
 Följda organ, bevakningar och notisinställningar sparas med kontots pseudonyma kod, raderas med kontot och syns inte för redaktionen.
 
