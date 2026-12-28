@@ -80,8 +80,8 @@ const csv = computed(() => {
     <p class="beskrivning">{{ beskrivning }}</p>
 
     <ul class="forklaring" aria-label="Teckenförklaring">
-      <li><span class="ruta" style="background: var(--series-1)" />Kvinnor</li>
-      <li><span class="ruta" style="background: var(--series-2)" />Män</li>
+      <li><span class="ruta kvinnor" />Kvinnor</li>
+      <li><span class="ruta man" />Män</li>
       <li><span class="ruta saknas-ruta" />Uppgift saknas</li>
       <li v-for="(g, i) in aldersgrupper" :key="g"><span class="ruta" :style="{ background: ALDERSFARG[i] }" />{{ g }} år</li>
     </ul>
@@ -259,6 +259,12 @@ h2 {
   height: 10px;
   border-radius: 2px;
   display: inline-block;
+}
+.ruta.kvinnor {
+  background: var(--series-1);
+}
+.ruta.man {
+  background: var(--series-2);
 }
 .saknas-ruta {
   background: repeating-linear-gradient(45deg, var(--ink-muted) 0 2px, transparent 2px 5px);

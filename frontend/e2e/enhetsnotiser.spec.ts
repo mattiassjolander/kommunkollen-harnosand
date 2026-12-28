@@ -114,7 +114,7 @@ test('läsaren väljer först ett organ, slår på, stänger av och slår på ig
   await expect(del(page).getByTestId('enhetsnotiser-antal')).toHaveText('1 enhet har notiser.')
   await expect(page.locator('#konto-enhetsnotiser')).toBeFocused()
   expect(await antal(page)).toBe(1)
-  await expect.poll(() => sparat(page)).toEqual(['/tema.js', '/utan-internet.html'])
+  await expect.poll(() => sparat(page)).toEqual(['/fristaende.css', '/tema.js', '/utan-internet.html'])
   await granska(page)
   await page.reload()
   await expect(del(page).getByTestId('enhetsnotiser-pa')).toBeVisible()
@@ -137,7 +137,7 @@ test('läsaren väljer först ett organ, slår på, stänger av och slår på ig
   // På igen utan omladdning: sidan om att internet saknas sparas på nytt.
   await slaPa(page).click()
   await expect(del(page).getByTestId('enhetsnotiser-pa')).toBeVisible()
-  await expect.poll(() => sparat(page)).toEqual(['/tema.js', '/utan-internet.html'])
+  await expect.poll(() => sparat(page)).toEqual(['/fristaende.css', '/tema.js', '/utan-internet.html'])
 })
 
 test('läsaren väljer vilka sorter som ska komma (#377)', async ({ page }) => {
@@ -260,7 +260,7 @@ test.describe('på iPhone', () => {
     await del(page).getByTestId('stang-av-notiser').click()
     await expect(slaPa(page)).toBeVisible()
     expect(await registreringar(page)).toBe(1)
-    expect(await sparat(page)).toEqual(['/tema.js', '/utan-internet.html'])
+    expect(await sparat(page)).toEqual(['/fristaende.css', '/tema.js', '/utan-internet.html'])
   })
 })
 
@@ -307,7 +307,7 @@ test('service workern visar notisen och öppnar bara den egna webbplatsen', asyn
   expect(await oppnad('/kalender?sammantrade=7')).toBe(new URL('/kalender?sammantrade=7', page.url()).href)
   expect(await oppnad('https://example.se/x')).toBe('/')
   expect(await oppnad('//example.se/x')).toBe('/')
-  expect(await sparat(page)).toEqual(['/tema.js', '/utan-internet.html'])
+  expect(await sparat(page)).toEqual(['/fristaende.css', '/tema.js', '/utan-internet.html'])
 })
 
 test('den som trycker på en notis utan att vara inloggad får logga in och kommer till sidan', async ({ page }) => {

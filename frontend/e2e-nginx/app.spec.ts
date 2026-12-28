@@ -28,7 +28,7 @@ test('manifestet och ikonerna går att hämta utan inloggning', async ({ request
 
 test('cachehuvudena låter en ny version nå fram', async ({ request }) => {
   const cachning = async (sokvag: string) => (await request.get(`${STANGD}${sokvag}`)).headers()['cache-control']
-  for (const sokvag of ['/', '/politik/kalender', '/index.html', '/utan-internet.html', '/tema.js', '/manifest.webmanifest']) {
+  for (const sokvag of ['/', '/politik/kalender', '/index.html', '/utan-internet.html', '/tema.js', '/fristaende.css', '/manifest.webmanifest']) {
     expect(await cachning(sokvag), sokvag).toBe('no-cache')
   }
   expect(await cachning('/sw.js')).toBe('no-store')
@@ -85,9 +85,12 @@ test('service workern fungerar med CSP:n, sparar bara sidan utan internet och be
       for (const r of await (await caches.open(n)).keys()) ut.push(new URL(r.url).pathname)
     return ut.sort()
   })
-  expect(sparat).toEqual(['/tema.js', '/utan-internet.html'])
+  expect(sparat).toEqual(['/fristaende.css', '/tema.js', '/utan-internet.html'])
 
   await context.setOffline(true)
   await page.goto(`${MED_TOKEN}/politik`)
   await expect(page.getByRole('heading', { name: 'Internet saknas', level: 1 })).toBeVisible()
+  // Stilen kommer från den sparade filen, eftersom CSP:n stoppar stilar i sidan (#385).
+  await expect(page.getByRole('link', { name: 'Försök igen' })).toHaveCSS('background-color', 'rgb(0, 112, 179)')
+  await expect(page.getByRole('main')).toHaveCSS('max-width', '400px')
 })

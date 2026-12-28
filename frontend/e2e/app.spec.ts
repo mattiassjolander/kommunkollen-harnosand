@@ -159,7 +159,7 @@ const fil = (namn: string) =>
   readFileSync(fileURLToPath(new URL(`../public/${namn}`, import.meta.url)), 'utf8').replace(/\r\n/g, '\n')
 
 test('VERSION i sw.js följer filerna som sparas', () => {
-  const version = createHash('sha256').update(fil('utan-internet.html')).update(fil('tema.js')).digest('hex').slice(0, 12)
+  const version = createHash('sha256').update(fil('utan-internet.html') + fil('tema.js') + fil('fristaende.css')).digest('hex').slice(0, 12)
   expect(fil('sw.js'), `Ändra VERSION i public/sw.js till ${version}`).toContain(`const VERSION = '${version}'`)
 })
 
@@ -210,7 +210,7 @@ test.describe('service workern', () => {
       ['/api/status', '/api/kalender', `/kalender/sammantraden/${sammantraden[0].id}.ics`, '/delning.png'],
     )
     expect(status).toEqual([200, 200, 200, 200])
-    expect(await sparat(page)).toEqual(['/tema.js', '/utan-internet.html'])
+    expect(await sparat(page)).toEqual(['/fristaende.css', '/tema.js', '/utan-internet.html'])
     // Ingen annan lagring heller: varken lokal lagring, databaser eller sessionslagring. vue-router skriver ett tomt
     // objekt i sessionslagringen. Med scrollBehavior i routern skulle det innehålla adresser, även sökord.
     expect(
@@ -242,7 +242,7 @@ test.describe('service workern', () => {
     await knapp.click()
     await expect(page).toHaveURL(/\/ekonomi$/)
     await expect(page.getByRole('heading', { level: 1 })).not.toHaveText('Internet saknas')
-    expect(await sparat(page)).toEqual(['/tema.js', '/utan-internet.html'])
+    expect(await sparat(page)).toEqual(['/fristaende.css', '/tema.js', '/utan-internet.html'])
   })
 
   test('byte av vy utan internet visar sidan om att internet saknas', async ({ page, context }) => {
@@ -265,7 +265,7 @@ test.describe('service workern', () => {
     })
     // Samma skript med en annan adress är en ny service worker för webbläsaren.
     await page.evaluate(() => navigator.serviceWorker.register('/sw.js?ny'))
-    await expect.poll(() => sparat(page)).toEqual(['/tema.js', '/utan-internet.html'])
+    await expect.poll(() => sparat(page)).toEqual(['/fristaende.css', '/tema.js', '/utan-internet.html'])
     await expect
       .poll(() => page.evaluate(() => navigator.serviceWorker.controller?.scriptURL.endsWith('/sw.js?ny')))
       .toBe(true)
