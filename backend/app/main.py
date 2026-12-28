@@ -771,7 +771,7 @@ def create_app(
                 resultat = kallelseunderlag.kommande(conn, sammantrade_id)
         if till is not None:
             # Sammanträdet har slagits ihop med ett annat (#229).
-            return RedirectResponse(f"/api/sammantraden/{till}", status_code=308)
+            return RedirectResponse(app.url_path_for("sammantrade", sammantrade_id=till), status_code=308)
         if resultat is None:
             raise HTTPException(404, f"Sammanträdet {sammantrade_id} finns inte")
         return resultat
@@ -801,7 +801,7 @@ def create_app(
                 resultat["artikellankar"] = artikellankar.for_behandling(conn, sammantrade_id, paragraf)
             till = sammanslagning.omdirigering(conn, sammantrade_id) if resultat is None else None
         if till is not None:
-            return RedirectResponse(f"/api/sammantraden/{till}/behandlingar/{paragraf}", status_code=308)
+            return RedirectResponse(app.url_path_for("behandling", sammantrade_id=till, paragraf=paragraf), status_code=308)
         if resultat is None:
             raise HTTPException(404, f"§ {paragraf} finns inte i sammanträdet {sammantrade_id}")
         return resultat
