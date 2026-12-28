@@ -100,6 +100,9 @@ test('läsaren får ett besked på svenska och kan försöka igen med samma mål
   await expect(page.getByRole('heading', { name: 'För många inloggningsförsök' })).toBeVisible()
   await expect(page.getByText('Vänta en minut och försök igen.')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Till startsidan' })).toHaveAttribute('href', '/')
+  // Stilen kommer från en egen fil, eftersom CSP:n stoppar stilar i sidan (#385).
+  await expect(page.getByRole('link', { name: 'Försök igen' })).toHaveCSS('background-color', 'rgb(0, 112, 179)')
+  await expect(page.getByRole('main')).toHaveCSS('max-width', '400px')
   expect((await new AxeBuilder({ page }).withTags(WCAG).analyze()).violations).toEqual([])
 
   // Efter väntan (här en ny adress) leder Försök igen till inloggningen med samma mål.

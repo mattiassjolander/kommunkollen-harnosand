@@ -173,13 +173,23 @@ jobs:
             --entrypoint nginx kommunkollen-frontend:ci -g 'daemon off;'
           docker run -d --name grans --network grans -p 8089:80 -e ANONYM_LASNING=false kommunkollen-frontend:ci
           curl -fsS --retry 20 --retry-all-errors --retry-delay 1 -o /dev/null http://127.0.0.1:8089/api/halsa
+      # Stilarna (#385): sidor med innehåll bakom nginx, mot en riktig backend med inspelade källsvar och inbäddad Postgres.
+      # Containern delar nätverk med värden, så att den når backend på 127.0.0.1, och lyssnar därför på port 80.
+      - uses: astral-sh/setup-uv@v7
+      - name: Stilar – backend och container
+        run: |
+          uv sync --locked --directory backend
+          KOMMUNKOLLEN_IDAG=2026-11-20 SOKMODELL=test nohup uv run --directory backend kommunkollen-dev --port 8000 \
+            --inspelningar tests/recordings --databas "$RUNNER_TEMP/stilar-db" > /tmp/stilar-backend.log 2>&1 &
+          docker run -d --name stilar --network host --add-host backend:127.0.0.1 -e ANONYM_LASNING=true kommunkollen-frontend:ci
+          curl -fsS --retry 60 --retry-all-errors --retry-delay 1 -o /dev/null http://127.0.0.1/api/halsa
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       # Sökorden i serverloggen: testet läser containerns logg med docker logs.
-      - name: Besöksstatistik, delning, serverloggen och appen – Playwright mot nginx
+      - name: Besöksstatistik, delning, serverloggen, appen och stilarna – Playwright mot nginx
         working-directory: frontend
         env:
           NGINX_MED_TOKEN: http://127.0.0.1:8084
@@ -190,6 +200,7 @@ jobs:
           NGINX_DELNING_HTTP: http://127.0.0.1:8087
           NGINX_DELNING_FEL: http://127.0.0.1:8088
           NGINX_GRANS: http://127.0.0.1:8089
+          NGINX_MED_BACKEND: http://127.0.0.1
           WEBBANALYS_TOKEN: 0123456789abcdef0123456789abcdef
         run: |
           npm ci
@@ -204,7 +215,7 @@ jobs:
           grep -q '"GET /api/auth/google/callback HTTP/1.1" 429 ' /tmp/grans.log
       - name: nginx-loggar vid fel
         if: failure()
-        run: for c in stangd standard oppen statistik felaktig delning delning-http delning-fel eko grans; do docker logs "$c" 2>&1 | tail -20 || true; done
+        run: for c in stangd standard oppen statistik felaktig delning delning-http delning-fel eko grans stilar; do docker logs "$c" 2>&1 | tail -20 || true; done; tail -50 /tmp/stilar-backend.log || true
 
   backup:
     name: Säkerhetskopia och återläsning

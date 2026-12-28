@@ -9,10 +9,10 @@
 // (src/enhetsnotiser.ts).
 
 // Räknas ur innehållet i FILER, så att en ändrad fil når enheterna. e2e/app.spec.ts säger vad den ska vara.
-const VERSION = 'ccd2366aa24c'
+const VERSION = '222662fdde48'
 const CACHE = `kommunkollen-utan-internet-${VERSION}`
 const SIDA = '/utan-internet.html'
-const FILER = [SIDA, '/tema.js']
+const FILER = [SIDA, '/tema.js', '/fristaende.css']
 
 /** Hämtas förbi webbläsarens cache, så att en ny version aldrig sparar en gammal fil. */
 const sparaFilerna = () =>
@@ -52,8 +52,8 @@ self.addEventListener('fetch', (e) => {
   // API:t rörs aldrig, inte heller inloggningen med Google, som är en sidladdning under /api/auth.
   if (url.pathname.startsWith('/api/')) return
   if (e.request.mode === 'navigate') e.respondWith(franNatet(e.request, SIDA))
-  // Sidan utan internet hämtar tema.js, så att läsarens val av ljust eller mörkt läge gäller också där.
-  else if (url.pathname === '/tema.js') e.respondWith(franNatet(e.request, '/tema.js'))
+  // Sidan utan internet hämtar sin stil och tema.js, så att läsarens val av ljust eller mörkt läge gäller också där.
+  else if (FILER.includes(url.pathname)) e.respondWith(franNatet(e.request, url.pathname))
 })
 
 // Notiser till enheten (#376). Innehållet kommer krypterat från servern (backend/app/enhetsnotiser.py) och sparas inte.

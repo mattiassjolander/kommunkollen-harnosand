@@ -4,7 +4,7 @@
 // - kakan kommunkollen_session (backend/app/main.py, SessionMiddleware) och nycklarna i localStorage
 //   (Temavaljare.vue, hogtidstema.ts och app-i-mobilen.ts). frontend/e2e/integritet.spec.ts kontrollerar att listan stämmer.
 // - det som den installerade appen sparar i enheten (#375, public/sw.js): bara sidan om att internet saknas och
-//   tema.js. frontend/e2e/app.spec.ts kontrollerar det.
+//   filerna tema.js och fristaende.css som den behöver. frontend/e2e/app.spec.ts kontrollerar det.
 // - serverloggen och lagringstiden (docker-compose.yaml, x-loggning, och log_format i nginx.conf). Sökorden:
 //   nginx.conf, UtanSokfragor i backend/app/sokindex.py och frontend/e2e-nginx/sokord-i-loggen.spec.ts.
 // - gränserna för inloggningsförsök (nginx.conf) och sökningar (sokindex.Fragegrans), som räknar per IP-adress i minnet.
@@ -26,7 +26,7 @@ import { datum } from '../format'
 import { arPlatshallare, REDAKTIONSUPPGIFTER as u } from '../redaktionsuppgifter'
 import { webbanalysPa } from '../webbanalys'
 
-const SENAST_ANDRAD = '2026-12-27'
+const SENAST_ANDRAD = '2026-12-28'
 const epostIfylld = computed(() => !arPlatshallare(u.epost))
 const statistik = webbanalysPa()
 
@@ -62,7 +62,7 @@ const LAGRING = [
   {
     namn: 'kommunkollen-utan-internet',
     typ: 'Sparade filer, bara om du har installerat appen eller slagit på notiser',
-    syfte: 'Sidan som visas när internet saknas, och filen som väljer ljust eller mörkt läge på den.',
+    syfte: 'Sidan som visas när internet saknas, och filerna som ger den dess utseende och väljer ljust eller mörkt läge.',
     livslangd: 'Tills du tar bort appen, stänger av notiserna eller rensar webbläsarens lagring.',
   },
   {

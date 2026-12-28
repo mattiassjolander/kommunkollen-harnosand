@@ -53,3 +53,8 @@ def test_lankarna_i_manualen_ar_interna():
     for href in re.findall(r'href="([^"]+)"', html):
         assert href.startswith(("/", "#")), href
     assert "@" not in re.sub(r"<[^>]+>", "", html), "inga e-postadresser i manualen"
+
+
+def test_manualen_har_inga_stilar_i_html():
+    """CSP:n stoppar <style> och style="…" (#385). En tabell med justerade kolumner (|---:|) ger till exempel style."""
+    assert re.findall(r"<style\b|<[^>]*\sstyle\s*=", hjalp.las()["html"], re.IGNORECASE) == []
