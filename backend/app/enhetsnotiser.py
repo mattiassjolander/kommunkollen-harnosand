@@ -26,6 +26,7 @@ import json
 import logging
 import os
 import re
+import string
 import threading
 import time
 from collections import Counter
@@ -107,7 +108,7 @@ TJANSTEDOMANER = (".notify.windows.com", ".push.apple.com")
 # Hela adressen kontrolleras tecken för tecken, så att den inte kan läsas på olika sätt här och i biblioteket som
 # skickar: inget användarnamn, ingen annan port, inget omvänt snedstreck och ingen procentkodning i värdnamnet.
 _ADRESS = re.compile(r"https://((?:[a-z0-9-]+\.)+[a-z]+)(?::443)?/[A-Za-z0-9._~:/?&=%+,;@!$'()*-]+")
-_NYCKEL = re.compile(r"[A-Za-z0-9_-]+={0,2}")
+_NYCKELTECKEN = frozenset(string.ascii_letters + string.digits + "_-")
 
 
 def kand_adress(adress) -> bool:
@@ -119,10 +120,12 @@ def kand_adress(adress) -> bool:
 
 
 def _avkodad(varde) -> bytes:
-    if not isinstance(varde, str) or len(varde) > 200 or not _NYCKEL.fullmatch(varde):
+    if not isinstance(varde, str) or len(varde) > 200:
         raise ValueError
-    varde = varde.rstrip("=")
-    return base64.urlsafe_b64decode(varde + "=" * (-len(varde) % 4))
+    tecken = varde.rstrip("=")
+    if not tecken or len(varde) - len(tecken) > 2 or not _NYCKELTECKEN.issuperset(tecken):
+        raise ValueError
+    return base64.urlsafe_b64decode(tecken + "=" * (-len(tecken) % 4))
 
 
 def _kontrollera(adress, p256dh, auth) -> None:

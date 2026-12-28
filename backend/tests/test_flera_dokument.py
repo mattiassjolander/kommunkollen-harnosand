@@ -216,6 +216,9 @@ def test_omtolkning_slar_ihop_dubbletter_och_omdirigerar_gamla_adresser(api, kal
     # De gamla adresserna leder till det sammanslagna sammanträdet, också paragrafsidorna och kalendern.
     svar = api.get(f"/api/sammantraden/{gammal_155}", follow_redirects=False)
     assert (svar.status_code, svar.headers["location"]) == (308, f"/api/sammantraden/{s2026['id']}")
+    svar = api.get(f"/api/sammantraden/{gammal_155}/behandlingar/155", follow_redirects=False)
+    assert (svar.status_code, svar.headers["location"]) == (
+        308, f"/api/sammantraden/{s2026['id']}/behandlingar/155")
     assert api.get(f"/api/sammantraden/{gammal_155}").json()["id"] == s2026["id"]
     assert api.get(f"/api/sammantraden/{gammal_justerat}").json()["id"] == s2022["id"]
     b = api.get(f"/api/sammantraden/{gammal_155}/behandlingar/155")

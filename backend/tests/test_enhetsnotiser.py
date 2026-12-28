@@ -404,6 +404,13 @@ OKANDA = ["http://fcm.googleapis.com/x", "https://example.se/x", "https://fcm.go
           FCM + "x" * 2000, None, 7, ["x"]]
 
 
+def test_enhetens_nycklar_avkodas_med_och_utan_utfyllnad():
+    assert enhetsnotiser._avkodad("_-8") == enhetsnotiser._avkodad("_-8=") == b"\xff\xef"
+    for fel in ["", "=", "==", "_-8===", "_=-8", "+/8=", "_-8\n", " _-8", "åäö", "a" * 201, None, 1]:
+        with pytest.raises(ValueError):
+            enhetsnotiser._avkodad(fel)
+
+
 def test_bara_kanda_notistjanster_godtas():
     assert [a for a in KANDA if not enhetsnotiser.kand_adress(a)] == []
     assert [a for a in OKANDA if enhetsnotiser.kand_adress(a)] == []
