@@ -6,6 +6,6 @@
     "test": "uv run --directory backend pytest && npm --prefix frontend run e2e"
   },
   "devDependencies": {
-    "concurrently": "^10.0.7"
+    "concurrently": "^10.1.0"
   }
 }
